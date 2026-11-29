@@ -188,7 +188,7 @@ export function deviceId(store: Store): string | null {
   return metaValue(store.db, "device") ?? null;
 }
 
-function recordFacts(store: Store, facts: Facts, at: number): void {
+export function recordFacts(store: Store, facts: Facts, at: number): void {
   appendEvent(store, {
     kind: "stored",
     type: MACHINE_EVENT,

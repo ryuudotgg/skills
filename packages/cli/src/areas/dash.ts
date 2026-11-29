@@ -56,6 +56,7 @@ export const dash: Area = {
         "packages/cli/src/audit/numbers.ts",
         "packages/cli/src/hooks/payload.ts",
         "packages/cli/src/hooks/text.ts",
+        "packages/cli/src/install/environment.ts",
         "packages/cli/src/pr/github.ts",
         "packages/cli/src/pr/green.ts",
         "packages/cli/src/pr/policy.ts",
