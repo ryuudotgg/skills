@@ -68,8 +68,10 @@ function placeUnder(path: string, source: string, target: string): string {
 
 export function writePending(plans: string, sources: readonly string[], target: string): void {
   const moving = new Set(sources);
-  const kept = readRelocations(plans).filter(
-    (row) => row.target !== target || !moving.has(row.source),
+  const kept = readRelocations(plans).filter((row) =>
+    row.at === null
+      ? row.target !== target && (!moving.has(row.source) || existsSync(row.target))
+      : !moving.has(row.source) || row.target !== target,
   );
 
   writeRelocations(plans, [

@@ -407,6 +407,21 @@ export const plans: Area = {
       },
     },
     {
+      name: ["relocate"],
+      allow: false,
+      usage: "skills relocate <from> <to> [--dry-run]",
+      grammar: [
+        "moved <from> to <to>",
+        "recorded <Project> at <to>",
+        "repaired <n> worktrees",
+        "left <path>: <why>",
+      ],
+      async run(args) {
+        const { relocateVerb } = await import("../plans/relocate.ts");
+        return relocateVerb(args, this.usage, processIo());
+      },
+    },
+    {
       name: ["device"],
       allow: true,
       usage: "skills device ios|android [--type <type>]",

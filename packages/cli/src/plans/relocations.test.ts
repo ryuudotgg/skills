@@ -247,3 +247,34 @@ test("only ASCII letters fold when a reader compares a row", () => {
   expect(record.placesOf(join(root, "RéPO/app"))).toEqual([]);
   expect(record.formerPathsOf(join(root, "MöVED"))).toEqual([]);
 });
+
+test("a pending row a killed run left is dropped when the same source moves elsewhere", () => {
+  const root = scratch();
+  const [a, x, y] = paths(root, "a", "x", "y");
+  writePending(root, [a], x);
+  writePending(root, [a], y);
+
+  expect(readRelocations(root)).toEqual([{ source: a, target: y, at: null }]);
+});
+
+test("a pending row another source left on the same target is dropped", () => {
+  const root = scratch();
+  const [a, b, t] = paths(root, "a", "b", "t");
+  writePending(root, [a], t);
+  writePending(root, [b], t);
+
+  expect(readRelocations(root)).toEqual([{ source: b, target: t, at: null }]);
+});
+
+test("a pending row whose target holds the moved checkout survives a new move from its source", () => {
+  const root = scratch();
+  const [a, b, c] = paths(root, "a", "b", "c");
+  writePending(root, [a], b);
+  mkdirSync(b);
+  writePending(root, [a], c);
+
+  expect(readRelocations(root)).toEqual([
+    { source: a, target: b, at: null },
+    { source: a, target: c, at: null },
+  ]);
+});
