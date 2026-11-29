@@ -25,7 +25,7 @@ export type Scope = { readonly label: string; readonly entries: readonly Entry[]
 
 export type HostFormat = {
   scopes(text: string, places: Places): Scope[];
-  token(place: string): string;
+  token(place: string, was: string): string;
   check(before: string, after: string, places: Places): boolean;
 };
 
@@ -75,7 +75,12 @@ function clash(scopes: readonly Scope[], places: Places): string | undefined {
 
 function spliced(text: string, moving: readonly Entry[], format: HostFormat): string {
   const edits = moving
-    .flatMap((entry) => entry.spans.map((span) => ({ ...span, token: format.token(entry.place!) })))
+    .flatMap((entry) =>
+      entry.spans.map((span) => ({
+        ...span,
+        token: format.token(entry.place!, text.slice(span.start, span.end)),
+      })),
+    )
     .sort((a, b) => b.start - a.start);
 
   let next = text;
@@ -264,6 +269,105 @@ export const claudeState: HostFormat = {
   check(before, after, places) {
     try {
       return sameJson(claudeMoved(parseJson(before), places), parseJson(after));
+    } catch {
+      return false;
+    }
+  },
+};
+
+type Table = Record<string, unknown>;
+
+const KEY = String.raw`(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')`;
+const DOT = String.raw`[ \t]*\.[ \t]*`;
+const HEADER = new RegExp(
+  String.raw`^\uFEFF?[ \t]*\[[ \t]*(${KEY})${DOT}(${KEY})(?:${DOT}${KEY})*[ \t]*\][ \t]*(?:#[^\n]*)?\r?$`,
+  "dgm",
+);
+
+function table(value: unknown): Table | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null ? (value as Table) : undefined;
+}
+
+function keyName(token: string): string | undefined {
+  if (token.startsWith("'")) return token.slice(1, -1);
+  if (!token.startsWith('"')) return token;
+
+  try {
+    const { key } = Bun.TOML.parse(`key = ${token}`) as Table;
+    return typeof key === "string" ? key : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function probeKey(projects: Table): string {
+  let key = "\0probe";
+  while (Object.hasOwn(projects, key)) key += "\0";
+  return key;
+}
+
+// A line shaped like a header can sit in a multi-line string or a comment, and only a parse tells them apart.
+function realHeader(text: string, { start, end }: Span, probe: string): boolean {
+  try {
+    const probed = Bun.TOML.parse(text.slice(0, start) + JSON.stringify(probe) + text.slice(end));
+    return Object.hasOwn(table((probed as Table).projects) ?? {}, probe);
+  } catch {
+    return false;
+  }
+}
+
+function codexScopes(text: string, places: Places): Scope[] {
+  const projects = table((Bun.TOML.parse(text) as Table).projects);
+  if (projects === undefined) return [];
+
+  const moves = new Map(Object.keys(projects).map((key) => [key, places.placeOf(key)]));
+  const probe = probeKey(projects);
+  const spans = new Map<string, Span[]>();
+  for (const match of text.matchAll(HEADER)) {
+    const name = keyName(match[2]!);
+    if (keyName(match[1]!) !== "projects" || name === undefined || !moves.get(name)) continue;
+
+    const [start, end] = match.indices![2]!;
+    if (!realHeader(text, { start, end }, probe)) continue;
+    if (!spans.has(name)) spans.set(name, []);
+    spans.get(name)!.push({ start, end });
+  }
+
+  const entries = [...moves].map(([value, place]) => ({
+    value,
+    place,
+    spans: spans.get(value) ?? [],
+  }));
+
+  return [{ label: "projects", entries }];
+}
+
+function literal(place: string): boolean {
+  return [...place].every(
+    (char) => char === "\t" || (char >= " " && char !== "'" && char !== "\x7f"),
+  );
+}
+
+function codexMoved(value: Table, places: Places): Table {
+  const projects = table(value.projects);
+  if (projects === undefined) return value;
+
+  const moved = Object.entries(projects).map(([key, entry]) => [places.placeOf(key) ?? key, entry]);
+  return { ...value, projects: Object.fromEntries(moved) };
+}
+
+export const codexConfig: HostFormat = {
+  scopes: codexScopes,
+  token: (place, was) =>
+    was.startsWith("'") && literal(place)
+      ? `'${place}'`
+      : JSON.stringify(place).replaceAll("\x7f", "\\u007F"),
+  check(before, after, places) {
+    try {
+      const moved = codexMoved(Bun.TOML.parse(before) as Table, places);
+      return Bun.deepEquals(moved, Bun.TOML.parse(after), true);
     } catch {
       return false;
     }

@@ -1133,6 +1133,222 @@ describe("relocate", () => {
   });
 });
 
+const configPath = () => join(root, "home/.codex/config.toml");
+function writeConfig(...lines: string[]): string {
+  const text = `${lines.join("\n")}\n`;
+  mkdirSync(dirname(configPath()), { recursive: true });
+  writeFileSync(configPath(), text);
+  return text;
+}
+
+describe("Codex entries", () => {
+  test("moves the checkout's codex table after the claude entries, in a dry run too", async () => {
+    writeState(hostState(checkout));
+    const text = writeConfig(
+      "# kept",
+      'model = "kept"',
+      `[projects."${checkout}"]`,
+      'trust_level = "trusted"',
+    );
+
+    const to = join(root, "work/org/demo");
+    const expected = {
+      code: 0,
+      stdout: `moved ${checkout} to ${to}\nrepaired 0 worktrees\nrewrote ${statePath()}: 3 entries\nrewrote ${configPath()}: 1 entries\n`,
+      stderr: "",
+    };
+
+    expect(await relocate("--dry-run", "work/Demo", "work/org/demo")).toEqual(expected);
+    expect(readFileSync(configPath(), "utf8")).toBe(text);
+
+    expect(await relocate("work/Demo", "work/org/demo")).toEqual(expected);
+    expect(readFileSync(configPath(), "utf8")).toBe(text.replace(checkout, to));
+  });
+
+  test("moves a codex key written in single quotes", async () => {
+    const text = writeConfig(`[projects.'${checkout}']`, 'trust_level = "trusted"');
+
+    expect((await relocate("work/Demo", "work/renamed")).code).toBe(0);
+    expect(readFileSync(configPath(), "utf8")).toBe(
+      text.replace(checkout, join(root, "work/renamed")),
+    );
+  });
+
+  test("moves a codex header naming a table inside the checkout's table", async () => {
+    const text = writeConfig(
+      `[projects."${checkout}"]`,
+      'trust_level = "trusted"',
+      `[ projects . "${checkout}" . extra ]`,
+      "x = 1",
+    );
+
+    const result = await relocate("work/Demo", "work/renamed");
+
+    expect(result.stdout).toContain(`rewrote ${configPath()}: 1 entries\n`);
+    expect(readFileSync(configPath(), "utf8")).toBe(
+      text.replaceAll(checkout, join(root, "work/renamed")),
+    );
+  });
+
+  test("moves the codex table of a directory inside the checkout", async () => {
+    const text = writeConfig(
+      `[projects."${checkout}/sub"]`,
+      'trust_level = "untrusted"',
+      '[projects."/elsewhere"]',
+      'trust_level = "trusted"',
+    );
+
+    const result = await relocate("work/Demo", "work/renamed");
+
+    expect(result.stdout).toContain(`rewrote ${configPath()}: 1 entries\n`);
+    expect(readFileSync(configPath(), "utf8")).toBe(
+      text.replace(checkout, join(root, "work/renamed")),
+    );
+  });
+
+  test("writes a codex config that is a symlink at its target and keeps its mode", async () => {
+    const real = join(root, "dotfiles/config.toml");
+    const text = `[projects."${checkout}"]\ntrust_level = "trusted"\n`;
+    mkdirSync(dirname(real), { recursive: true });
+    writeFileSync(real, text);
+    chmodSync(real, 0o640);
+
+    mkdirSync(dirname(configPath()), { recursive: true });
+    symlinkSync(real, configPath());
+
+    expect((await relocate("work/Demo", "work/renamed")).code).toBe(0);
+
+    expect(lstatSync(configPath()).isSymbolicLink()).toBe(true);
+    expect(readFileSync(real, "utf8")).toBe(text.replace(checkout, join(root, "work/renamed")));
+    expect(statSync(real).mode & 0o777).toBe(0o640);
+  });
+
+  test("keeps a comment and a blank line between codex tables", async () => {
+    const text = writeConfig(
+      `[projects."${checkout}"]   # the checkout`,
+      'trust_level = "trusted"',
+      "",
+      "# a comment between tables",
+      "",
+      '[projects."/elsewhere"]',
+      'trust_level = "trusted"\r',
+    );
+
+    expect((await relocate("work/Demo", "work/renamed")).code).toBe(0);
+    expect(readFileSync(configPath(), "utf8")).toBe(
+      text.replace(checkout, join(root, "work/renamed")),
+    );
+  });
+
+  test("names a directory elsewhere in the codex config in a left line", async () => {
+    const text = writeConfig(
+      "[sandbox_workspace_write]",
+      `writable_roots = ["${checkout}/out"]`,
+      `[projects."${checkout}"]`,
+      'trust_level = "trusted"',
+    );
+
+    const to = join(root, "work/renamed");
+    const result = await relocate("work/Demo", "work/renamed");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`rewrote ${configPath()}: 1 entries\n`);
+    expect(result.stdout).toMatch(/^left .*config\.toml: /m);
+    expect(readFileSync(configPath(), "utf8")).toBe(text.replace(`"${checkout}"]`, `"${to}"]`));
+  });
+
+  test("leaves a header shaped line in a comment or a multi-line string", async () => {
+    const header = `[projects."${checkout}"]`;
+    const text = writeConfig(
+      '[projects."\\u0000probe".keep]',
+      `# example ${header}`,
+      'basic = """',
+      header,
+      '"""',
+      "literal = '''",
+      header,
+      "'''",
+      header,
+      'trust_level = "trusted"',
+    );
+
+    const to = join(root, "work/renamed");
+    const kept = text.slice(0, text.lastIndexOf(header));
+
+    expect((await relocate("work/Demo", "work/renamed")).code).toBe(0);
+    expect(readFileSync(configPath(), "utf8")).toBe(
+      `${kept}[projects."${to}"]\ntrust_level = "trusted"\n`,
+    );
+  });
+
+  test("refuses a codex entry written as an array of tables before the checkout moves", async () => {
+    const text = writeConfig(`[[projects."${checkout}"]]`, 'trust_level = "trusted"');
+
+    expectRefused(
+      await relocate("work/Demo", "work/renamed"),
+      /config\.toml: the edit does not reach every entry it moves/,
+    );
+
+    expect(readFileSync(configPath(), "utf8")).toBe(text);
+  });
+
+  test("moves a codex header after a byte order mark", async () => {
+    const text = writeConfig(`﻿[projects."${checkout}"]`, 'trust_level = "trusted"');
+
+    expect((await relocate("work/Demo", "work/renamed")).code).toBe(0);
+    expect(readFileSync(configPath(), "utf8")).toBe(
+      text.replace(checkout, join(root, "work/renamed")),
+    );
+  });
+
+  test("escapes a delete character in a moved codex key", async () => {
+    writeConfig(`[projects."${checkout}/sub\\u007F"]`);
+
+    expect((await relocate("work/Demo", "work/renamed")).code).toBe(0);
+    expect(readFileSync(configPath(), "utf8")).toBe(
+      `[projects."${join(root, "work/renamed")}/sub\\u007F"]\n`,
+    );
+  });
+
+  test("writes a moved single quoted codex key in double quotes when it holds a quote", async () => {
+    writeConfig(`[projects.'${checkout}']`);
+
+    expect((await relocate("work/Demo", "work/o'brien")).code).toBe(0);
+    expect(readFileSync(configPath(), "utf8")).toBe(
+      `[projects.${JSON.stringify(join(root, "work/o'brien"))}]\n`,
+    );
+  });
+
+  test("refuses a codex entry written as a dotted key before the checkout moves", async () => {
+    const text = writeConfig(`projects."${checkout}".trust_level = "trusted"`);
+
+    expectRefused(
+      await relocate("work/Demo", "work/renamed"),
+      /config\.toml: the edit does not reach every entry it moves/,
+    );
+
+    expect(readFileSync(configPath(), "utf8")).toBe(text);
+  });
+
+  test("relocate refuses a codex table already at the new path", async () => {
+    const text = writeConfig(
+      `[projects."${checkout}"]`,
+      'trust_level = "trusted"',
+      `[projects."${join(root, "work/renamed")}"]`,
+      'trust_level = "untrusted"',
+    );
+
+    expectRefused(await relocate("--dry-run", "work/Demo", "work/renamed"), /config\.toml/);
+    expectRefused(await relocate("work/Demo", "work/renamed"), /config\.toml/);
+    expect(readFileSync(configPath(), "utf8")).toBe(text);
+  });
+
+  test("refuses a codex config it cannot parse before the checkout moves", async () => {
+    writeConfig(`[projects."${checkout}"`);
+    expectRefused(await relocate("work/Demo", "work/renamed"), /config\.toml: cannot parse it/);
+  });
+});
+
 describe("a relocation refuses", () => {
   test("with no plans directory", async () => {
     env.PLANS_DIR = join(root, "missing");
