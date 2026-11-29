@@ -527,6 +527,19 @@ describe("a relocation carries Claude folders", () => {
     expect([existsSync(own), existsSync(sub)]).toEqual([false, false]);
   });
 
+  test("a second relocation carries what the first carried", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    const middle = join(root, "work/middle");
+    const last = join(root, "work/last");
+
+    expect((await relocate("work/Demo", "work/middle")).code).toBe(0);
+    const second = await relocate("work/middle", "work/last");
+
+    expect(second.code).toBe(0);
+    expect(second.stdout).toContain(`carried ${claudeFolder(middle)} to ${claudeFolder(last)}\n`);
+    expect(readdirSync(claudeProjects())).toEqual([encodedName(last)]);
+  });
+
   test("a dry run names the carry and moves no folder", async () => {
     const own = transcriptAt(claudeFolder(checkout), checkout);
     const to = join(root, "work/back");

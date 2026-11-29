@@ -40,6 +40,7 @@ import { readCwds } from "./release.ts";
 import {
   readRelocations,
   type Relocation,
+  relocationRecord,
   settleRelocation,
   writePending,
   RELOCATIONS,
@@ -423,7 +424,7 @@ async function checkFirstRun(run: Run, io: Io): Promise<string[]> {
   const inUse = skillsInUse(from, run.deps.source, io.env);
   if (inUse !== undefined) refuse(`${from.given} is a skills checkout in use: ${inUse}`);
 
-  checkCarry({ from, to, formerly: [from.physical], worktrees }, io.env);
+  checkCarry({ from, to, formerly: [from.physical], worktrees }, plans, io.env);
 
   return worktrees;
 }
@@ -623,14 +624,17 @@ type CarryInput = Pick<Move, "from" | "to" | "formerly"> & {
   readonly worktrees: readonly string[];
 };
 
-function carrying(move: CarryInput, env: NodeJS.ProcessEnv): Carrying {
+function carrying(move: CarryInput, plans: string, env: NodeJS.ProcessEnv): Carrying {
+  const projects = hostDirs(env).claude;
+  const record = relocationRecord(plans);
   return {
-    projects: hostDirs(env).claude,
+    projects,
     formerly: move.formerly,
+    recorded: [move.from.physical, move.to.physical].flatMap((path) => record.formerPathsOf(path)),
     to: move.to.physical,
     worktrees: move.worktrees.map(physicalWorktree),
     sourceFolds: move.formerly.some(foldsCase),
-    targetFolds: foldsCase(move.to.physical),
+    targetFolds: foldsCase(projects),
   };
 }
 
@@ -644,8 +648,8 @@ function unwritableProjects(env: NodeJS.ProcessEnv): string | undefined {
   }
 }
 
-function checkCarry(move: CarryInput, env: NodeJS.ProcessEnv): void {
-  const plan = carryPlan(carrying(move, env));
+function checkCarry(move: CarryInput, plans: string, env: NodeJS.ProcessEnv): void {
+  const plan = carryPlan(carrying(move, plans, env));
   const [blocked] = plan.blocked;
   if (blocked !== undefined) refuse(`cannot carry ${blocked.folder}: ${blocked.why}`);
 
@@ -656,7 +660,7 @@ function checkCarry(move: CarryInput, env: NodeJS.ProcessEnv): void {
 const carry: Step = {
   name: "carry",
   async run(move, io) {
-    const plan = carryPlan(carrying({ ...move, worktrees: move.linked() }, io.env));
+    const plan = carryPlan(carrying({ ...move, worktrees: move.linked() }, move.plans, io.env));
     const failure = move.dryRun && plan.carries.length > 0 ? unwritableProjects(io.env) : undefined;
     return failure === undefined
       ? carryFolders(plan, move.dryRun)

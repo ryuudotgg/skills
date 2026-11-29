@@ -8,6 +8,7 @@ import type { Notes } from "../sessions/jsonl.ts";
 export type Carrying = {
   readonly projects: string;
   readonly formerly: readonly string[];
+  readonly recorded: readonly string[];
   readonly to: string;
   readonly worktrees: readonly string[];
   readonly sourceFolds: boolean;
@@ -104,7 +105,11 @@ function fold(folds: boolean): (path: string) => string {
 
 function placeUnder(carrying: Carrying, cwd: string): string | undefined {
   const spelled = fold(carrying.sourceFolds);
-  const spelling = carrying.formerly.find(
+  const spellings = [...carrying.formerly, ...carrying.recorded].sort(
+    (a, b) => b.length - a.length,
+  );
+
+  const spelling = spellings.find(
     (path) => spelled(cwd) === spelled(path) || spelled(cwd).startsWith(`${spelled(path)}/`),
   );
 
