@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -25,7 +27,8 @@ import { openPlansStore } from "./commit.ts";
 import { newestFacts, recordFacts } from "./machine.ts";
 import { readStore } from "./projection.ts";
 import { readRelocations } from "./relocations.ts";
-import { relocateVerb } from "./relocate.ts";
+import { type RelocateDeps, relocateVerb } from "./relocate.ts";
+import { CHANGED, writeTarget } from "../install/settings-file.ts";
 import { write } from "./store.ts";
 
 setDefaultTimeout(30_000);
@@ -54,12 +57,14 @@ function gitVariables(): NodeJS.ProcessEnv {
 }
 
 let renameFolder: ((from: string, to: string) => void) | undefined;
+let writeFile: RelocateDeps["writeTarget"];
 async function relocate(...args: string[]) {
   const io = captureIo({ ...env, PWD: root }, root);
   const code = await relocateVerb(args, usage, io, {
     source,
     lockWait: 300,
     ...(renameFolder ? { rename: renameFolder } : {}),
+    ...(writeFile ? { writeTarget: writeFile } : {}),
   });
 
   return { code, stdout: io.stdout, stderr: io.stderr };
@@ -140,6 +145,8 @@ function expectRefused(result: { code: number; stdout: string; stderr: string },
 
 beforeEach(async () => {
   renameFolder = undefined;
+  writeFile = undefined;
+
   root = realpathSync(await mkdtemp(join(tmpdir(), "skills-relocate-")));
   plans = join(root, "plans");
   checkout = join(root, "work/Demo");
@@ -332,7 +339,7 @@ describe("a relocation", () => {
     const quoted = join(root, 'work/de"mo');
     await makeCheckout(quoted);
     mkdirSync(join(root, "home"), { recursive: true });
-    writeFileSync(join(root, "home/.claude.json"), JSON.stringify({ projects: { [quoted]: {} } }));
+    writeFileSync(join(root, "home/.claude.json"), JSON.stringify({ mcpServers: { cwd: quoted } }));
 
     const result = await relocate('work/de"mo', "work/demo2");
 
@@ -354,7 +361,7 @@ describe("a relocation", () => {
     mkdirSync(join(root, "home"), { recursive: true });
     writeFileSync(
       join(root, "home/.claude.json"),
-      JSON.stringify({ projects: { [checkout]: {}, [`${checkout}2`]: {} } }),
+      JSON.stringify({ projects: { [`${checkout}2`]: {} }, mcpServers: { cwd: checkout } }),
     );
 
     const result = await relocate("work/Demo", "work/renamed");
@@ -866,6 +873,263 @@ describe("a relocation carries Claude folders", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).not.toContain("carried");
     expect(readdirSync(shared)).toEqual(["memory"]);
+  });
+});
+
+const statePath = () => join(root, "home/.claude.json");
+function writeState(text: string): void {
+  mkdirSync(join(root, "home"), { recursive: true });
+  writeFileSync(statePath(), text);
+}
+
+function hostState(at: string): string {
+  const projects = { [at]: { hasTrustDialogAccepted: true }, "/elsewhere": {}, [`${at}/sub`]: {} };
+  const githubRepoPaths = { "acme/demo": [at, "/elsewhere"] };
+  return `${JSON.stringify({ numStartups: 7, projects, githubRepoPaths }, null, 2)}\n`;
+}
+
+function movedState(text: string, from: string, to: string): string {
+  return text.replaceAll(`"${from}`, `"${to}`);
+}
+
+describe("relocate", () => {
+  test("moves the checkout's Claude entries and keeps every other byte", async () => {
+    const text = hostState(checkout);
+    writeState(text);
+
+    const to = join(root, "work/org/demo");
+    const expected = {
+      code: 0,
+      stdout: `moved ${checkout} to ${to}\nrepaired 0 worktrees\nrewrote ${statePath()}: 3 entries\n`,
+      stderr: "",
+    };
+
+    expect(await relocate("--dry-run", "work/Demo", "work/org/demo")).toEqual(expected);
+    expect(readFileSync(statePath(), "utf8")).toBe(text);
+
+    expect(await relocate("work/Demo", "work/org/demo")).toEqual(expected);
+    expect(readFileSync(statePath(), "utf8")).toBe(movedState(text, checkout, to));
+  });
+
+  test("a case only move respells the checkout's entry", async () => {
+    const text = JSON.stringify({ projects: { [checkout]: { kept: true } } });
+    writeState(text);
+
+    const to = join(root, "work/demo");
+    const result = await relocate("work/Demo", "work/demo");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`rewrote ${statePath()}: 1 entries\n`);
+    expect(readFileSync(statePath(), "utf8")).toBe(text.replace(checkout, to));
+  });
+
+  test("a second run after a case only move leaves the respelled entry", async () => {
+    writeState(JSON.stringify({ projects: { [checkout]: {} } }));
+    expect((await relocate("work/Demo", "work/demo")).code).toBe(0);
+
+    const moved = readFileSync(statePath(), "utf8");
+    const again = await relocate("work/Demo", "work/demo");
+
+    expect(again.code).toBe(0);
+    expect(again.stdout).not.toContain("rewrote");
+    expect(readFileSync(statePath(), "utf8")).toBe(moved);
+  });
+
+  test("a moved key holding an escaped lone surrogate keeps it escaped", async () => {
+    writeState(JSON.stringify({ projects: { [`${checkout}/sub\ud800`]: {} } }));
+
+    const result = await relocate("work/Demo", "work/renamed");
+
+    expect(result.code).toBe(0);
+    expect(readFileSync(statePath(), "utf8")).toBe(
+      JSON.stringify({ projects: { [`${join(root, "work/renamed")}/sub\ud800`]: {} } }),
+    );
+  });
+
+  test("a dry run under a symlinked home prints what the run prints", async () => {
+    writeState(hostState(checkout));
+    symlinkSync(join(root, "home"), join(root, "linked"));
+    env = { ...env, HOME: join(root, "linked") };
+
+    const dry = await relocate("--dry-run", "work/Demo", "work/renamed");
+    const real = await relocate("work/Demo", "work/renamed");
+
+    expect(dry.code).toBe(0);
+    expect(dry).toEqual(real);
+    expect(real.stdout).toContain(`rewrote ${join(root, "linked/.claude.json")}: 3 entries\n`);
+  });
+
+  test("refuses a state file it cannot parse before the checkout moves", async () => {
+    writeState(`{"projects": {${JSON.stringify(checkout)}: {}}`);
+    expectRefused(await relocate("work/Demo", "work/renamed"), /\.claude\.json: cannot parse it/);
+  });
+
+  test("a state file under a config folder that does not exist is skipped", async () => {
+    env = { ...env, CLAUDE_CONFIG_DIR: join(root, "missing") };
+
+    const result = await relocate("work/Demo", "work/renamed");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).not.toContain("rewrote");
+  });
+
+  test("moves a claude entry spelled in another case", async () => {
+    const lower = join(root, "work/demo");
+    const text = JSON.stringify({ projects: { [`${lower}/sub`]: { kept: true } } });
+    writeState(text);
+
+    const to = join(root, "work/moved");
+    const result = await relocate("work/Demo", "work/moved");
+
+    expect(result.code).toBe(0);
+
+    if (foldsCase(root)) {
+      expect(result.stdout).toContain(`rewrote ${statePath()}: 1 entries\n`);
+      expect(readFileSync(statePath(), "utf8")).toBe(text.replace(lower, to));
+    } else {
+      expect(result.stdout).not.toContain("rewrote");
+      expect(readFileSync(statePath(), "utf8")).toBe(text);
+    }
+  });
+
+  test("finishes claude entries on a second run", async () => {
+    const text = hostState(checkout);
+    writeState(text);
+    renameFolder = (from, to) => {
+      writeFileSync(statePath(), "{");
+      renameSync(from, to);
+    };
+
+    const to = join(root, "work/renamed");
+    const failed = await relocate("work/Demo", "work/renamed");
+
+    expect(failed.code).toBe(1);
+    expect(failed.stderr).toMatch(/^relocate: settings: /m);
+    expect(existsSync(to)).toBe(true);
+
+    renameFolder = undefined;
+    writeState(text);
+    const again = await relocate("work/Demo", "work/renamed");
+
+    expect(again).toEqual({
+      code: 0,
+      stdout: `moved ${checkout} to ${to}\nrepaired 0 worktrees\nrewrote ${statePath()}: 3 entries\n`,
+      stderr: "",
+    });
+
+    expect(readFileSync(statePath(), "utf8")).toBe(movedState(text, checkout, to));
+  });
+
+  test("writes a state file that is a symlink at its target and keeps its mode", async () => {
+    const real = join(root, "dotfiles/claude.json");
+    const text = hostState(checkout);
+    mkdirSync(dirname(real), { recursive: true });
+    writeFileSync(real, text);
+    chmodSync(real, 0o640);
+
+    mkdirSync(join(root, "home"), { recursive: true });
+    symlinkSync(real, statePath());
+
+    expect((await relocate("work/Demo", "work/renamed")).code).toBe(0);
+
+    expect(lstatSync(statePath()).isSymbolicLink()).toBe(true);
+    expect(readFileSync(real, "utf8")).toBe(movedState(text, checkout, join(root, "work/renamed")));
+    expect(statSync(real).mode & 0o777).toBe(0o640);
+  });
+
+  test("keeps tabs, \\u escapes and a number spelled 0.10 outside the moved strings", async () => {
+    const key = JSON.stringify(checkout);
+    const text = `{\n\t"n": 0.10,\n\t"projects": {\n\t\t${key}: {"s": "caf\\u00e9", "e": 1.0E2}\n\t},\n\t"x": "\\u002Fkept"\n}\n`;
+    writeState(text);
+
+    const result = await relocate("work/Demo", "work/renamed");
+
+    expect(result.code).toBe(0);
+    expect(readFileSync(statePath(), "utf8")).toBe(
+      text.replace(key, JSON.stringify(join(root, "work/renamed"))),
+    );
+  });
+
+  test("moves an entry under the given spelling of <from> under the given <to>", async () => {
+    symlinkSync(join(root, "work"), join(root, "link"));
+    writeState(JSON.stringify({ projects: { [join(root, "link/Demo/sub")]: {}, [checkout]: {} } }));
+
+    const result = await relocate("link/Demo", "link/renamed");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`rewrote ${statePath()}: 2 entries\n`);
+    expect(readFileSync(statePath(), "utf8")).toBe(
+      JSON.stringify({
+        projects: { [join(root, "link/renamed/sub")]: {}, [join(root, "work/renamed")]: {} },
+      }),
+    );
+  });
+
+  test("reads and edits a state file again when writeTarget reports it changed", async () => {
+    const text = hostState(checkout);
+    const changed = text.replace('"numStartups": 7', '"numStartups": 8');
+    writeState(text);
+
+    let calls = 0;
+    writeFile = (file, content) => {
+      calls++;
+      if (calls === 1) writeFileSync(statePath(), changed);
+      return writeTarget(file, content);
+    };
+
+    const result = await relocate("work/Demo", "work/renamed");
+
+    expect(result.code).toBe(0);
+    expect(calls).toBe(2);
+    expect(readFileSync(statePath(), "utf8")).toBe(
+      movedState(changed, checkout, join(root, "work/renamed")),
+    );
+  });
+
+  test("fails the step on a third report of a changed file from writeTarget", async () => {
+    const text = hostState(checkout);
+    writeState(text);
+
+    let calls = 0;
+    writeFile = () => {
+      calls++;
+      return { outcome: "refused", reason: CHANGED };
+    };
+
+    const result = await relocate("work/Demo", "work/renamed");
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/^relocate: settings: .*\.claude\.json: /m);
+    expect(result.stdout).not.toContain("rewrote");
+    expect(calls).toBe(3);
+    expect(readFileSync(statePath(), "utf8")).toBe(text);
+  });
+
+  test("refuses a clash before the checkout moves, in a dry run too", async () => {
+    const text = JSON.stringify({ projects: { [checkout]: {}, [join(root, "work/renamed")]: {} } });
+    writeState(text);
+
+    expectRefused(await relocate("--dry-run", "work/Demo", "work/renamed"), /\.claude\.json/);
+    expectRefused(await relocate("work/Demo", "work/renamed"), /\.claude\.json/);
+
+    expect(readFileSync(statePath(), "utf8")).toBe(text);
+    expect(await pinLines(checkout)).toBe("");
+  });
+
+  test("refuses a clash on the spelling facts record before the session scan", async () => {
+    const alias = join(root, "alias");
+    symlinkSync(checkout, alias);
+    await recordAt(alias);
+    writeState(JSON.stringify({ projects: { [alias]: {}, [join(root, "work/renamed")]: {} } }));
+
+    expectRefused(await relocate("work/Demo", "work/renamed"), /\.claude\.json/);
+    expect(existsSync(join(plans, "sessions-scan.db"))).toBe(false);
+  });
+
+  test("refuses a dangling state file symlink before the checkout moves", async () => {
+    mkdirSync(join(root, "home"), { recursive: true });
+    symlinkSync(join(root, "nowhere.json"), statePath());
+    expectRefused(await relocate("work/Demo", "work/renamed"), /\.claude\.json/);
   });
 });
 
