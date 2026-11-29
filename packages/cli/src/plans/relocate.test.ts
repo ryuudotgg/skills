@@ -27,6 +27,15 @@ import { write } from "./store.ts";
 
 setDefaultTimeout(30_000);
 
+const gitVersion = (
+  /(\d+)\.(\d+)/u.exec(Bun.spawnSync(["git", "--version"]).stdout.toString()) ?? []
+)
+  .slice(1)
+  .map(Number);
+
+const relativePaths =
+  (gitVersion[0] ?? 0) > 2 || ((gitVersion[0] ?? 0) === 2 && (gitVersion[1] ?? 0) >= 48);
+
 const usage = "skills relocate <from> <to> [--dry-run]";
 
 let root: string;
@@ -303,6 +312,28 @@ describe("a relocation", () => {
     );
   });
 
+  test("a left line finds an old path JSON escapes", async () => {
+    const quoted = join(root, 'work/de"mo');
+    await makeCheckout(quoted);
+    mkdirSync(join(root, "home"), { recursive: true });
+    writeFileSync(join(root, "home/.claude.json"), JSON.stringify({ projects: { [quoted]: {} } }));
+
+    const result = await relocate('work/de"mo', "work/demo2");
+
+    expect(result.stdout).toContain(`left ${join(root, "home/.claude.json")}: names ${quoted}\n`);
+  });
+
+  test("a left line passes over the new path that starts with the old one", async () => {
+    const to = join(root, "work/Demo new");
+    mkdirSync(join(root, "home"), { recursive: true });
+    writeFileSync(join(root, "home/.claude.json"), JSON.stringify({ run: `${to}/bin/run` }));
+
+    const result = await relocate("work/Demo", "work/Demo new");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).not.toContain(".claude.json");
+  });
+
   test("a Host settings file naming the checkout gets a left line", async () => {
     mkdirSync(join(root, "home"), { recursive: true });
     writeFileSync(
@@ -406,23 +437,37 @@ describe("a relocation", () => {
     expect(await recordedPath()).toBeUndefined();
   });
 
-  test("a second run finds worktrees git records by relative paths", async () => {
-    const side = join(root, "work/side");
-    await fixtureGit(checkout, ["config", "worktree.useRelativePaths", "true"]);
-    await fixtureGit(checkout, ["worktree", "add", "-q", "../side", "-b", "feat/side"]);
+  test.skipIf(!relativePaths)(
+    "a second run finds worktrees git records by relative paths",
+    async () => {
+      const side = join(root, "work/side");
+      await fixtureGit(checkout, [
+        "worktree",
+        "add",
+        "-q",
+        "--relative-paths",
+        "../side",
+        "-b",
+        "feat/side",
+      ]);
 
-    chmodSync(join(side, ".git"), 0o444);
-    chmodSync(side, 0o555);
-    expect((await relocate("work/Demo", "work/deep/er/renamed")).code).toBe(1);
+      expect(readFileSync(join(checkout, ".git/worktrees/side/gitdir"), "utf8")).not.toStartWith(
+        "/",
+      );
 
-    chmodSync(side, 0o755);
-    chmodSync(join(side, ".git"), 0o644);
-    const again = await relocate("work/Demo", "work/deep/er/renamed");
+      chmodSync(join(side, ".git"), 0o444);
+      chmodSync(side, 0o555);
+      expect((await relocate("work/Demo", "work/deep/er/renamed")).code).toBe(1);
 
-    expect(again.stdout).toContain("repaired 1 worktrees\n");
-    expect(again.code).toBe(0);
-    expect(await fixtureGit(side, ["status", "--short"])).toBe("");
-  });
+      chmodSync(side, 0o755);
+      chmodSync(join(side, ".git"), 0o644);
+      const again = await relocate("work/Demo", "work/deep/er/renamed");
+
+      expect(again.stdout).toContain("repaired 1 worktrees\n");
+      expect(again.code).toBe(0);
+      expect(await fixtureGit(side, ["status", "--short"])).toBe("");
+    },
+  );
 
   test("a record it cannot read is a relocate: line", async () => {
     mkdirSync(join(plans, "relocations.tsv"));
@@ -546,6 +591,27 @@ describe("a relocation refuses", () => {
     expectRefused(result, /cannot inspect .*side/);
   });
 
+  test("a path that climbs out of a symlink with ..", async () => {
+    mkdirSync(join(root, "elsewhere/inner"), { recursive: true });
+    symlinkSync(join(root, "elsewhere/inner"), join(root, "work/hop"));
+    expectRefused(await relocate("work/hop/../Demo", "work/back"), /climbs out of a symlink/);
+  });
+
+  test("an active skills config inside <from>", async () => {
+    env.SKILLS_CONF = join(checkout, "skills.conf");
+    expectRefused(await relocate("work/Demo", "work/back"), /skills\.conf lies inside/);
+  });
+
+  test("a checkout an earlier move left unfinished", async () => {
+    writeFileSync(join(plans, "relocations.tsv"), `${join(root, "old")}\t${checkout}\t\n`);
+
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(`run skills relocate ${join(root, "old")} ${checkout} first`);
+    expect(existsSync(checkout)).toBe(true);
+  });
+
   test("<to> inside <from>", async () => {
     expectRefused(await relocate("work/Demo", "work/Demo/x/y"), /work\/Demo\/x\/y lies inside/);
     expect(existsSync(join(checkout, "x"))).toBe(false);
@@ -621,10 +687,10 @@ describe("a relocation refuses", () => {
     const sleeper = Bun.spawn(["sleep", "30"], { cwd: checkout });
     try {
       await Bun.sleep(300);
-      expectRefused(
-        await relocate("work/Demo", "work/back"),
-        new RegExp(`process ${sleeper.pid} works in ${checkout}`),
-      );
+
+      const result = await relocate("work/Demo", "work/back");
+      expectRefused(result, /works in/);
+      expect(result.stderr).toContain(`process ${sleeper.pid} works in ${checkout}`);
     } finally {
       sleeper.kill();
     }

@@ -156,13 +156,42 @@ function base(io: Io): string {
   }
 }
 
-function source(path: string, io: Io): Spot {
+function walked(path: string): string {
+  let at = "/";
+  for (const part of path.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      at = dirname(at);
+      continue;
+    }
+
+    const next = join(at, part);
+    try {
+      at = realpathSync(next);
+    } catch {
+      at = next;
+    }
+  }
+
+  return at;
+}
+
+function typed(path: string, io: Io): string {
   const given = resolve(base(io), path);
+  const written = path.startsWith("/") ? path : `${base(io)}/${path}`;
+  if (walked(dirname(written)) !== physicalOf(dirname(given)))
+    refuse(`${path} climbs out of a symlink with .., give the folder's own path`);
+
+  return given;
+}
+
+function source(path: string, io: Io): Spot {
+  const given = typed(path, io);
   return { given, physical: physicalOf(given) };
 }
 
 function target(path: string, io: Io): Spot {
-  const given = resolve(base(io), path);
+  const given = typed(path, io);
   return { given, physical: join(physicalOf(dirname(given)), basename(given)) };
 }
 
@@ -375,7 +404,8 @@ async function checkFirstRun(run: Run, io: Io): Promise<string[]> {
   }
 
   const { claudeState, codexConfig } = settingsFiles(io.env);
-  const held = [plans, hostDirs(io.env).claude, claudeState, codexConfig].find(
+  const conf = environment(io.env).conf;
+  const held = [plans, hostDirs(io.env).claude, claudeState, codexConfig, conf].find(
     (path) => throughCheckout(join(path, "-"), from) || within(path, from),
   );
 
@@ -632,10 +662,23 @@ function mentions(text: string, form: string, folds: boolean, kept: readonly str
   const needle = folds ? asciiLower(form) : form;
   for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + 1)) {
     const ends = !/[\w.-]/u.test(haystack[at + needle.length] ?? "");
-    if (ends && !kept.includes(text.slice(at, at + needle.length))) return true;
+    const ours = kept.some((spelling) => spelling.length > 0 && text.startsWith(spelling, at));
+    if (ends && !ours) return true;
   }
 
   return false;
+}
+
+function escapedForms(forms: readonly string[]): { needle: string; form: string }[] {
+  return forms.flatMap((form) => {
+    const escaped = JSON.stringify(form).slice(1, -1);
+    return escaped === form
+      ? [{ needle: form, form }]
+      : [
+          { needle: form, form },
+          { needle: escaped, form },
+        ];
+  });
 }
 
 function leftovers(move: Move, env: NodeJS.ProcessEnv): string[] {
@@ -649,8 +692,13 @@ function leftovers(move: Move, env: NodeJS.ProcessEnv): string[] {
       return [];
     }
 
-    const form = forms.find((candidate) => mentions(text, candidate, move.folds, kept));
-    return form === undefined ? [] : [`left ${shown}: names ${form}`];
+    const json = read.endsWith(".json");
+    const plain = (each: string) => ({ needle: each, form: each });
+    const searched = json ? escapedForms(forms) : forms.map(plain);
+    const ours = (json ? escapedForms(kept) : kept.map(plain)).map(({ needle }) => needle);
+
+    const found = searched.find(({ needle }) => mentions(text, needle, move.folds, ours));
+    return found === undefined ? [] : [`left ${shown}: names ${found.form}`];
   });
 }
 
@@ -739,12 +787,26 @@ async function decide(run: Run, io: Io): Promise<Decision> {
     return { kind: "again", rows };
 
   if (!present(from.given)) refuse(`${from.given} does not exist`);
+
+  const unfinished = readRelocations(plans).find(
+    (row) => row.at === null && (row.target === from.physical || row.target === from.given),
+  );
+
+  if (unfinished !== undefined)
+    refuse(
+      `a move into ${from.given} is unfinished, run skills relocate ${unfinished.source} ${from.given} first`,
+    );
+
   return { kind: "first", worktrees: await checkFirstRun(run, io) };
 }
 
 async function firstMove(run: Run, worktrees: readonly string[], io: Io): Promise<Move> {
   const { from, to, plans, dryRun } = run;
   if (within(physicalOf(io.cwd), from)) refuse(`run skills relocate from outside ${from.given}`);
+
+  const current = await linkedWorktrees(from.physical, io);
+  if (current.join("\0") !== worktrees.join("\0"))
+    refuse(`the linked worktrees of ${from.given} changed while it waited, run it again`);
 
   await noLiveProcess([from.physical, ...worktrees.map(physicalWorktree)], io);
 
