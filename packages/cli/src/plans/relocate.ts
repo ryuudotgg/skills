@@ -179,7 +179,7 @@ function walked(path: string): string {
 function typed(path: string, io: Io): string {
   const given = resolve(base(io), path);
   const written = path.startsWith("/") ? path : `${base(io)}/${path}`;
-  if (walked(dirname(written)) !== physicalOf(dirname(given)))
+  if (walked(written) !== physicalOf(given))
     refuse(`${path} climbs out of a symlink with .., give the folder's own path`);
 
   return given;

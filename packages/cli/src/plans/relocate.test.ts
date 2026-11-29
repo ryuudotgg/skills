@@ -597,6 +597,12 @@ describe("a relocation refuses", () => {
     expectRefused(await relocate("work/hop/../Demo", "work/back"), /climbs out of a symlink/);
   });
 
+  test("a path ending in /. or /.. that crosses no symlink", async () => {
+    const result = await relocate("work/Demo/.", "work/x/../renamed");
+    expect(result.code).toBe(0);
+    expect(existsSync(join(root, "work/renamed/.git"))).toBe(true);
+  });
+
   test("an active skills config inside <from>", async () => {
     env.SKILLS_CONF = join(checkout, "skills.conf");
     expectRefused(await relocate("work/Demo", "work/back"), /skills\.conf lies inside/);
