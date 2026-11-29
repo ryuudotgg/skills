@@ -36,6 +36,7 @@ import { carryFolders, carryPlan, type Carrying, leftLines } from "./carry.ts";
 import {
   checkHostFiles,
   claudeState,
+  codexConfig,
   type HostFile,
   moveHostFiles,
   type Places,
@@ -740,7 +741,11 @@ function placesOf(move: Pick<Move, "from" | "to" | "spellings" | "folds">): Plac
 }
 
 function hostFiles(env: NodeJS.ProcessEnv): HostFile[] {
-  return [{ path: settingsFiles(env).claudeState, format: claudeState }];
+  const files = settingsFiles(env);
+  return [
+    { path: files.claudeState, format: claudeState },
+    { path: files.codexConfig, format: codexConfig },
+  ];
 }
 
 const settings: Step = {
