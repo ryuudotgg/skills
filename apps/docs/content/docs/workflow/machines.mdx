@@ -26,7 +26,7 @@ Each tool check gets 5 seconds. One that times out or fails is recorded as absen
 
 Once `plans.db` exists, the session start hook reads the facts on every start. When there are none, or they are older than 24 hours, it starts `skills machine refresh` in the background, at most once a minute, and does not wait for it. Setting `SKILLS_MACHINE_REFRESH=0` stops that.
 
-Checkouts are learned where the work happens. The session start hook and `skills plans start` each record the checkout of the project they detected: the one they run in when its folder carries the project's name, else the main checkout, so a linked worktree with another name records the main one. They write new facts only when the path or origin changed. A refresh drops a checkout whose path no longer exists.
+Checkouts are learned where the work happens. The session start hook and `skills plans start` each record the checkout of the project they detected: the one they run in when its folder carries the project's name, else the main checkout, so a linked worktree with another name records the main one. They write new facts only when the path or origin changed. They also write the checkout's [pin](/workflow/plans#the-plans-directory), `skills.project` in its local git config, when the project came from the main checkout's name or the remote rule. `skills machine refresh` writes no pin. A refresh drops a checkout whose path no longer exists.
 
 ### The Commands
 
@@ -175,7 +175,7 @@ skills reap (<Project> | --mine) [--dry-run]
 - An artifact with no owner is never touched, and neither is the reap itself or a process that started it. A device a `skills device` call is using at that moment is kept.
 - A delegate's handback reaps nothing, since its lead is still working.
 
-`--mine` refuses, touching nothing, on the default branch, on a detached HEAD, in a checkout whose names match two projects, and when it cannot read the default branch of origin.
+`--mine` refuses, touching nothing, on the default branch, on a detached HEAD, in a checkout whose names match two projects, such as a linked worktree whose own folder name gives one and whose pin or main checkout's name gives another, and when it cannot read the default branch of origin.
 
 Each run prints one line per artifact it judged, then the total, where `<kind>` is `simulator`, `avd`, `compose`, `volume` or `listener`:
 

@@ -55,11 +55,22 @@ Before it drafts a plan, `/plans new` searches every project's plans with [recal
 
 ## The Plans Directory
 
-Plans live in `~/Plans` by default. Set [`PLANS_DIR`](/reference/configuration) to move the directory. Projects are the directories found there at runtime, matched to the repo by name.
+Plans live in `~/Plans` by default. Set [`PLANS_DIR`](/reference/configuration) to move the directory. Projects are the directories found there at runtime, with no list to keep.
 
 <PlansLayout />
 
 `index.tsv` holds status, not the plan's story. See the [index.tsv schema](https://github.com/ryuudotgg/skills/blob/main/skills/plans/SKILL.md#indextsv-schema) for its fields. A REVIEW row still holds its dependents until the PR merges. The next `/plans do` recognizes a merged blocker even before you close its row.
+
+Inside a git repository a checkout finds its project in four steps, and the first that answers wins. A name answers when it matches a project directory, ignoring ASCII case.
+
+1. The checkout's own folder name answers first when it differs from the main checkout's, as in a linked worktree with a name of its own.
+2. The pin answers next when it names a project directory and, if it records the repository it was written for, the checkout still has a remote for that repository.
+3. The main checkout's folder name, taken from git's common directory, answers when no pin does, so a linked worktree under another name still resolves.
+4. The remote rule answers last: when the origins recorded in [machine facts](/workflow/machines#what-a-machine-records) that point at the same repository as one of the checkout's remotes name exactly one project directory, that project answers.
+
+Outside a repository the current directory's name is the only candidate. When no step answers, the agent asks which project instead of guessing, and in a git checkout it then binds the checkout to your answer.
+
+The pin is `skills.project` in the checkout's local git config, the one file a main checkout shares with its linked worktrees, so one pin covers all of them. Beside it, `skills.repo` names the repository the pin was written for, taken from `origin` or else the first remote with a host, and left out when no remote has one. Run `skills plans bind <Project>` in a checkout to set the pin, and `skills plans bind --clear` to remove it. It prints `bound <path> to <Project>` or `unbound <path>`, and refuses outside a git repository or for a project with no directory here. The session start hook and `skills plans start` also write the pin when the project came from the main checkout's name or the remote rule, so a main checkout keeps that project when its folder is renamed later.
 
 ## The Store
 
