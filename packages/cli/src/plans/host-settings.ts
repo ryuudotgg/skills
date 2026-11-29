@@ -1,11 +1,5 @@
 import { lstatSync } from "node:fs";
-import {
-  type Json,
-  JsonNumber,
-  type JsonObject,
-  object,
-  parseJson,
-} from "../install/json.ts";
+import { type Json, JsonNumber, type JsonObject, object, parseJson } from "../install/json.ts";
 import {
   CHANGED,
   checkTargetWrite,
@@ -41,7 +35,12 @@ export type Write = (file: TargetFile, content: string) => WriteOutcome;
 
 type Plan =
   | { readonly kind: "none" }
-  | { readonly kind: "edit"; readonly file: TargetFile; readonly text: string; readonly moved: number }
+  | {
+      readonly kind: "edit";
+      readonly file: TargetFile;
+      readonly text: string;
+      readonly moved: number;
+    }
   | { readonly kind: "stop"; readonly why: string };
 
 export type Moved = {
