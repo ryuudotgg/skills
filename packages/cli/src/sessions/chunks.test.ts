@@ -17,11 +17,14 @@ import { basename, dirname, join } from "node:path";
 import { BLOB_MAX, CHUNK_SIZE, POLICY_EVENT, SESSION_EVENT, type SessionPolicy } from "skills-core";
 import type { Io } from "../io.ts";
 import { tryLock } from "../lock.ts";
+import { relocateVerb } from "../plans/relocate.ts";
 import { readRelocations, relocationRecord, writePending } from "../plans/relocations.ts";
 import { appendEvent, write } from "../plans/store.ts";
+import { captureIo } from "../test/fixtures.ts";
 import {
   age,
   blobText,
+  claimedMachine,
   envSources,
   relocate,
   relocatedSources,
@@ -31,6 +34,7 @@ import {
   type SessionsMachine as Machine,
 } from "../test/sessions-fixture.ts";
 import { chunkTranscripts, uncutBytes } from "./chunks.ts";
+import { encodedName } from "./claude.ts";
 import { envReading, originOf, sessionSecrets } from "./chunks.ts";
 import { scanSessions } from "./scan.ts";
 import { hostDirs } from "./transcripts.ts";
@@ -322,6 +326,44 @@ test("a transcript in a moved project folder resumes its cursor and keeps withhe
   expect(chunk(m)).toEqual({ made: 0, withheld: 1 });
 
   const moved = moveProject(m);
+  await scanSessions(m.plans, hostDirs(m.env));
+  setPolicy(m, "redacted");
+  expect(chunk(m).made).toBe(0);
+  expect(uncutBytes(m.store, m.plans)).toBe(0);
+
+  const before = transcripts(m).length;
+  appendFileSync(moved, '{"type":"user","message":{"content":"public"}}\n');
+  age(moved);
+  await scanSessions(m.plans, hostDirs(m.env));
+  expect(chunk(m).made).toBe(1);
+
+  const made = transcripts(m);
+  expect(made.length).toBe(before + 1);
+  expect(made.at(-1)).toMatchObject({ series: 0, chunk: 2 });
+
+  const blobs = made.flatMap((record) => [text(m, record.sha256), text(m, record.digest)]);
+  expect(blobs.filter((blob) => blob.includes("private plan"))).toEqual([]);
+
+  expect(cursorPaths(m)).toEqual([moved]);
+});
+
+test("a transcript a relocation carried resumes its cursor and keeps withheld lines out", async () => {
+  const m = await machine();
+  const { checkout, claude } = await claimedMachine(m);
+  chunk(m);
+  setPolicy(m, "stats");
+
+  appendFileSync(claude, '{"type":"user","message":{"content":"private plan"}}\n');
+  age(claude);
+  expect(chunk(m)).toEqual({ made: 0, withheld: 1 });
+
+  const to = join(dirname(checkout), "Renamed");
+  const io = captureIo({ ...m.env, PLANS_DIR: m.plans }, dirname(checkout));
+  expect(await relocateVerb(["Alpha", "Renamed"], "skills relocate <from> <to>", io)).toBe(0);
+
+  const moved = join(dirname(dirname(claude)), encodedName(to), basename(claude));
+  expect(io.stdout).toContain(`carried ${dirname(claude)} to ${dirname(moved)}\n`);
+
   await scanSessions(m.plans, hostDirs(m.env));
   setPolicy(m, "redacted");
   expect(chunk(m).made).toBe(0);

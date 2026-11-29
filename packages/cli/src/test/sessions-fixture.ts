@@ -24,6 +24,7 @@ import {
 import { importStore } from "../plans/import.ts";
 import { settleRelocation, writePending } from "../plans/relocations.ts";
 import { appendEvent, blobBytes, openStore, write, type Store } from "../plans/store.ts";
+import { encodedName } from "../sessions/claude.ts";
 import { SCAN_DB } from "../sessions/policy.ts";
 import { scanSessions } from "../sessions/scan.ts";
 import { hostDirs } from "../sessions/transcripts.ts";
@@ -187,6 +188,46 @@ export function relocate(m: SessionsMachine, from: string, to: string, at = Date
   return target;
 }
 
+const FIXTURE_CWD = "/tmp/sessions-fixture/checkout/Alpha";
+export function claimClaudeFolder(home: string, checkout: string): string {
+  const projects = join(home, ".claude/projects");
+  const folder = join(projects, encodedName(checkout));
+  renameSync(join(projects, encodedName(FIXTURE_CWD)), folder);
+
+  for (const entry of readdirSync(folder, { recursive: true, encoding: "utf8" })) {
+    if (!entry.endsWith(".jsonl")) continue;
+
+    const path = join(folder, entry);
+    writeFileSync(path, readFileSync(path, "utf8").replaceAll(FIXTURE_CWD, checkout));
+    age(path);
+  }
+
+  return folder;
+}
+
+export async function gitCheckout(root: string, path: string): Promise<void> {
+  const init = await runCommand(["git", "init", "-q", "-b", "feat/one", path], {
+    cwd: root,
+    env: suiteEnvironment(),
+  });
+
+  if (init.code !== 0) throw new Error(`git init: ${init.stderr}`);
+}
+
+export async function claimedMachine(
+  m: SessionsMachine,
+): Promise<{ readonly checkout: string; readonly claude: string }> {
+  const checkout = join(realpathSync(m.root), "checkout/Alpha");
+  await gitCheckout(m.root, checkout);
+  const folder = claimClaudeFolder(m.env.HOME!, checkout);
+
+  for (const suffix of ["", "-wal", "-shm"])
+    rmSync(join(m.plans, SCAN_DB + suffix), { force: true });
+
+  await scanSessions(m.plans, hostDirs(m.env));
+  return { checkout, claude: join(folder, basename(m.claude)) };
+}
+
 export type LedgerMachine = {
   readonly root: string;
   readonly hooks: { readonly claude: string; readonly codex: string };
@@ -221,12 +262,7 @@ async function layOut(root: string): Promise<LedgerMachine["hooks"]> {
 
   const alpha = join(root, "checkout/Alpha");
   rmSync(join(alpha, ".gitkeep"));
-  const init = await runCommand(["git", "init", "-q", "-b", "feat/one", alpha], {
-    cwd: root,
-    env: suiteEnvironment(),
-  });
-
-  if (init.code !== 0) throw new Error(`git init: ${init.stderr}`);
+  await gitCheckout(root, alpha);
 
   const home = join(root, "home");
   for (const entry of readdirSync(home, { recursive: true, encoding: "utf8" }))

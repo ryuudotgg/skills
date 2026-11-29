@@ -63,11 +63,19 @@ function nearestExisting(path: string): string | undefined {
     }
 }
 
-function sameDirectory(one: string, other: string): boolean {
+export function sameEntry(one: string, other: string): boolean {
   try {
     const first = lstatSync(one, { bigint: true });
     const second = lstatSync(other, { bigint: true });
-    return first.dev === second.dev && first.ino === second.ino && statSync(one).isDirectory();
+    return first.dev === second.dev && first.ino === second.ino;
+  } catch {
+    return false;
+  }
+}
+
+function sameDirectory(one: string, other: string): boolean {
+  try {
+    return sameEntry(one, other) && statSync(one).isDirectory();
   } catch {
     return false;
   }

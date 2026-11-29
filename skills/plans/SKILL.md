@@ -49,7 +49,7 @@ Outside a repo, use the basename of `$PWD` as the only candidate. No match means
 
 `index.tsv` and `log.tsv` are views: the store rewrites them after every write, byte for byte what they held before the store existed, so reading them works as it always has. Never edit either by hand. A write that finds a view changed outside the store refuses, naming the file and `skills plans import`, which takes the edit into the store.
 
-The backlog verbs and the two stack helpers run through the CLI at `<playbook>/bin/skills`. `<skill>` is the absolute path of the directory this file was loaded from, and `<playbook>` is the playbook skill's directory beside it. Run every helper from the project's checkout by that absolute path. Never `cd` into `<skill>`: it sits inside the skills repository, so a helper started there reads that repository's git state and cuts its branches there.
+The backlog verbs and the two stack helpers run through the CLI at `<playbook>/bin/skills`. `<skill>` is the absolute path of the directory this file was loaded from, and `<playbook>` is the playbook skill's directory beside it. Run every helper from the project's checkout by that absolute path, except `skills relocate`, which runs from outside the checkout it moves. Never `cd` into `<skill>`: it sits inside the skills repository, so a helper started there reads that repository's git state and cuts its branches there.
 
 ```
 <playbook>/bin/skills plans frontier [--next | --stacks-on <id>] [--at <time>] [Project]
@@ -78,6 +78,7 @@ The backlog verbs and the two stack helpers run through the CLI at `<playbook>/b
 <playbook>/bin/skills plans sweep <Project> [--dry-run] [--json]
 <playbook>/bin/skills plans release <Project> [--dry-run] [--facts]
 <playbook>/bin/skills reap (<Project> | --mine) [--dry-run]
+<playbook>/bin/skills relocate <from> <to> [--dry-run]
 <playbook>/bin/skills device ios|android [--type <type>]
 <playbook>/bin/skills plans stack-base [--cut] <Project> <id>
 <playbook>/bin/skills plans below <Project> <base>
@@ -91,7 +92,7 @@ Helper detail, what each CLI verb above reads, writes and refuses, is in `refere
 
 - Rows and trail lines change only through the CLI: `plans set-row`, `plans add`, `plans start`, `plans adopt`, `plans close` and `plans sweep` write rows and their trail lines, `plans log` and `threads log` append trail lines, and `skills issues file --blocks` and an issue's close change the rows that issue blocks.
 - A view edited outside the store makes `plans sweep`, `plans release` and `skills reap` refuse too, naming `skills plans import`.
-- `plans move` and `plans adopt` never run unasked: `plans move` only from the Pause safely playbook when the operator named a target, `plans adopt` only when the operator asks for it.
+- `plans move`, `plans adopt` and `skills relocate` never run unasked: `plans move` only from the Pause safely playbook when the operator named a target, `plans adopt` and `skills relocate` only when the operator asks for it.
 - An issue number two machines filed while apart keeps every filing, and the INBOX prints it as `<Project>#<n> conflict: <title> | <title>, run skills issues renumber <Project>#<n>`. Each link and close stays with the filing it was made for, and no row waiting on the number is released while the conflict lasts. `issues close`, `issues link`, `--resolves` and a `blocked_by` naming it refuse until `skills issues renumber <Project>#<n>` has moved each later filing to a free number, one per run, printing the new ref. A move takes the filing's state and links with it and points each row its `blocks` links name at the new ref. A row another machine set waiting on the old number before it saw the move waits on the new number too.
 - `plans release` is the only verb that removes a checkout. Run no `git worktree remove`, `git worktree prune` or `rm` on one yourself.
 

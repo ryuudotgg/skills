@@ -16,7 +16,7 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { type Facts, withCheckout } from "skills-core";
 import { environment } from "../install/environment.ts";
-import { foldsCase, type Io, isDirectory } from "../io.ts";
+import { foldsCase, type Io, isDirectory, sameEntry } from "../io.ts";
 import { LOCK_POLL, LOCK_WAIT, withLock } from "../lock.ts";
 import {
   answersFor,
@@ -31,6 +31,7 @@ import {
 import { describe } from "../read.ts";
 import { scanSessions } from "../sessions/scan.ts";
 import { hostDirs } from "../sessions/transcripts.ts";
+import { carryFolders, carryPlan, type Carrying, leftLines } from "./carry.ts";
 import { openPlansStore } from "./commit.ts";
 import { Refusal } from "./import.ts";
 import { machineLock, newestFacts, recordFacts } from "./machine.ts";
@@ -39,6 +40,7 @@ import { readCwds } from "./release.ts";
 import {
   readRelocations,
   type Relocation,
+  relocationRecord,
   settleRelocation,
   writePending,
   RELOCATIONS,
@@ -59,17 +61,19 @@ type Move = {
   readonly from: Spot;
   readonly to: Spot;
   readonly spellings: readonly string[];
+  readonly formerly: readonly string[];
   readonly names: readonly string[];
   readonly project: string | undefined;
   readonly origin: string | null;
   readonly worktrees: () => readonly string[];
+  readonly linked: () => readonly string[];
   readonly facts: Facts | undefined;
   readonly folds: boolean;
   readonly dryRun: boolean;
   readonly moved: boolean;
 };
 
-type Outcome = { readonly lines: readonly string[] } | { readonly failure: string };
+type Outcome = { readonly lines: readonly string[]; readonly failure?: string };
 
 type Step = { readonly name: string; run(move: Move, io: Io): Promise<Outcome> };
 
@@ -120,16 +124,6 @@ function nearestExisting(path: string): string {
   let at = path;
   while (!present(at) && dirname(at) !== at) at = dirname(at);
   return at;
-}
-
-function sameEntry(one: string, other: string): boolean {
-  try {
-    const first = lstatSync(one, { bigint: true });
-    const second = lstatSync(other, { bigint: true });
-    return first.dev === second.dev && first.ino === second.ino;
-  } catch {
-    return false;
-  }
 }
 
 function present(path: string): boolean {
@@ -254,7 +248,9 @@ async function linkedWorktrees(checkout: string, io: Io): Promise<string[]> {
     .map((field) => field.slice("worktree ".length));
 }
 
-function registeredWorktrees(checkout: string, formerly: readonly string[]): string[] {
+type Registration = { readonly places: readonly string[]; readonly admins: readonly string[] };
+
+function registrations(checkout: string, formerly: readonly string[]): Registration[] {
   const admin = join(checkout, ".git/worktrees");
 
   let ids: string[];
@@ -282,8 +278,22 @@ function registeredWorktrees(checkout: string, formerly: readonly string[]): str
       ? [gitdir]
       : roots.map((root) => resolve(root, ".git/worktrees", id, gitdir));
 
+    return [{ places, admins }];
+  });
+}
+
+function registeredWorktrees(checkout: string, formerly: readonly string[]): string[] {
+  return registrations(checkout, formerly).flatMap(({ places, admins }) => {
     const linked = places.find((place) => linksBack(place, admins));
     return linked === undefined ? [] : [dirname(linked)];
+  });
+}
+
+function registeredPlaces(checkout: string, formerly: readonly string[]): string[] {
+  return registrations(checkout, formerly).flatMap(({ places, admins }) => {
+    if (new Set(places).size === 1) return [dirname(places[0]!)];
+    const linked = places.find((place) => linksBack(place, admins));
+    return (linked === undefined ? places : [linked]).map(dirname);
   });
 }
 
@@ -413,6 +423,8 @@ async function checkFirstRun(run: Run, io: Io): Promise<string[]> {
 
   const inUse = skillsInUse(from, run.deps.source, io.env);
   if (inUse !== undefined) refuse(`${from.given} is a skills checkout in use: ${inUse}`);
+
+  checkCarry({ from, to, formerly: [from.physical], worktrees }, plans, io.env);
 
   return worktrees;
 }
@@ -579,7 +591,7 @@ const repair: Step = {
     if (move.dryRun) return { lines: [`repaired ${existing.length} worktrees`] };
 
     if ((await mainCheckout(move.to.physical, io)) !== undefined)
-      return { failure: `git does not open ${move.to.given} as a main checkout` };
+      return { lines: [], failure: `git does not open ${move.to.given} as a main checkout` };
 
     const own = join(move.to.physical, ".git");
 
@@ -601,7 +613,58 @@ const repair: Step = {
       ? repaired.stderr.trim().split("\n").at(-1)
       : describe(repaired.failure);
 
-    return { failure: `${broken.join(", ")} still points elsewhere${said ? `, ${said}` : ""}` };
+    return {
+      lines: [],
+      failure: `${broken.join(", ")} still points elsewhere${said ? `, ${said}` : ""}`,
+    };
+  },
+};
+
+type CarryInput = Pick<Move, "from" | "to" | "formerly"> & {
+  readonly worktrees: readonly string[];
+};
+
+function carrying(move: CarryInput, plans: string, env: NodeJS.ProcessEnv): Carrying {
+  const projects = hostDirs(env).claude;
+  const record = relocationRecord(plans);
+  return {
+    projects,
+    formerly: move.formerly,
+    recorded: [move.from.physical, move.to.physical].flatMap((path) => record.formerPathsOf(path)),
+    to: move.to.physical,
+    worktrees: move.worktrees.map(physicalWorktree),
+    sourceFolds: move.formerly.some(foldsCase),
+    targetFolds: foldsCase(projects),
+  };
+}
+
+function unwritableProjects(env: NodeJS.ProcessEnv): string | undefined {
+  const projects = hostDirs(env).claude;
+  try {
+    accessSync(projects, constants.W_OK | constants.X_OK);
+    return undefined;
+  } catch (error) {
+    return `cannot write ${projects}: ${message(error)}`;
+  }
+}
+
+function checkCarry(move: CarryInput, plans: string, env: NodeJS.ProcessEnv): void {
+  const plan = carryPlan(carrying(move, plans, env));
+  const [blocked] = plan.blocked;
+  if (blocked !== undefined) refuse(`cannot carry ${blocked.folder}: ${blocked.why}`);
+
+  const failure = plan.carries.length > 0 ? unwritableProjects(env) : undefined;
+  if (failure !== undefined) refuse(failure);
+}
+
+const carry: Step = {
+  name: "carry",
+  async run(move, io) {
+    const plan = carryPlan(carrying({ ...move, worktrees: move.linked() }, move.plans, io.env));
+    const failure = move.dryRun && plan.carries.length > 0 ? unwritableProjects(io.env) : undefined;
+    return failure === undefined
+      ? carryFolders(plan, move.dryRun)
+      : { lines: leftLines(plan), failure };
   },
 };
 
@@ -623,7 +686,7 @@ const audit: Step = {
   },
 };
 
-const STEPS: readonly Step[] = [facts, repair, audit];
+const STEPS: readonly Step[] = [facts, repair, carry, audit];
 
 function leftoverFiles(move: Move, env: NodeJS.ProcessEnv): { read: string; shown: string }[] {
   const host = environment(env);
@@ -703,25 +766,28 @@ function leftovers(move: Move, env: NodeJS.ProcessEnv): string[] {
 }
 
 async function runSteps(move: Move, io: Io): Promise<number> {
+  const left: string[] = [];
+
   let code = 0;
   for (const step of STEPS) {
     let outcome: Outcome;
     try {
       outcome = await step.run(move, io);
     } catch (error) {
-      outcome = { failure: message(error) };
+      outcome = { lines: [], failure: message(error) };
     }
 
-    if ("failure" in outcome) {
+    for (const line of outcome.lines)
+      if (line.startsWith("left ")) left.push(line);
+      else io.out(`${line}\n`);
+
+    if (outcome.failure !== undefined) {
       io.err(`relocate: ${step.name}: ${outcome.failure}\n`);
       code = 1;
-      continue;
     }
-
-    for (const line of outcome.lines) io.out(`${line}\n`);
   }
 
-  for (const line of leftovers(move, io.env)) io.out(`${line}\n`);
+  for (const line of [...left, ...leftovers(move, io.env)]) io.out(`${line}\n`);
   return code;
 }
 
@@ -827,10 +893,12 @@ async function firstMove(run: Run, worktrees: readonly string[], io: Io): Promis
     from,
     to,
     spellings,
+    formerly: [from.physical],
     names: [basename(from.physical)],
     project,
     origin: await origin(from.physical, io),
     worktrees: () => repairable,
+    linked: () => worktrees,
     facts: known,
     folds: foldsCase(to.physical),
     dryRun,
@@ -842,15 +910,20 @@ async function secondMove(run: Run, rows: readonly Relocation[], io: Io): Promis
   const { from, to, plans, dryRun } = run;
   const sources = thisMove(rows);
   const answer = await resolvedProject(to.physical, plans, io);
+  const spellings = [...new Set([...sources, from.given])];
   return {
     plans,
     from,
     to,
-    spellings: [...new Set([...sources, from.given])],
+    spellings,
+    formerly: sources
+      .slice(0, 1)
+      .filter((source) => !present(source) || physicalOf(source) === to.physical),
     names: sources.slice(0, 1).map((path) => basename(path)),
     project: answer?.step === "pin" ? answer.project : undefined,
     origin: await origin(to.physical, io),
     worktrees: () => registeredWorktrees(to.physical, sources),
+    linked: () => registeredPlaces(to.physical, sources),
     facts: recordedFacts(plans),
     folds: foldsCase(to.physical),
     dryRun,
