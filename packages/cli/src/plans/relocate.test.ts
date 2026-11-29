@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -14,8 +15,10 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { COLUMNS, type Facts, TOOLS } from "skills-core";
+import { foldsCase } from "../io.ts";
 import { tryLock } from "../lock.ts";
 import { detectProject } from "../project.ts";
+import { encodedName } from "../sessions/claude.ts";
 import { captureIo, fixtureGit, fixtureGitEnv } from "../test/fixtures.ts";
 import { installerEnvironment, removeTemporary, runCommand } from "../test/process.ts";
 import { openPlansStore } from "./commit.ts";
@@ -110,6 +113,19 @@ async function recordedPath(project = "Demo"): Promise<string | undefined> {
 
 function targets(): string[] {
   return [...new Set(readRelocations(plans).map((row) => row.target))].sort();
+}
+
+const claudeProjects = () => join(root, "home/.claude/projects");
+function claudeFolder(path: string): string {
+  return join(claudeProjects(), encodedName(path));
+}
+
+function transcriptAt(folder: string, cwd: string, name = "session"): string {
+  mkdirSync(folder, { recursive: true });
+
+  const path = join(folder, `${name}.jsonl`);
+  writeFileSync(path, `${JSON.stringify({ cwd, sessionId: name })}\n`);
+  return path;
 }
 
 function expectRefused(result: { code: number; stdout: string; stderr: string }, reason: RegExp) {
@@ -479,6 +495,367 @@ describe("a relocation", () => {
   });
 });
 
+describe("a relocation carries Claude folders", () => {
+  test("the checkout's folder and a subdirectory's go to the names <to> gives", async () => {
+    const own = transcriptAt(claudeFolder(checkout), checkout);
+    const sub = transcriptAt(claudeFolder(join(checkout, "sub")), join(checkout, "sub"));
+    mkdirSync(join(claudeFolder(checkout), "memory"));
+    writeFileSync(join(claudeFolder(checkout), "memory/MEMORY.md"), "kept\n");
+
+    const to = join(root, "work/org/demo");
+    const result = await relocate("work/Demo", "work/org/demo");
+
+    expect(result).toEqual({
+      code: 0,
+      stdout: [
+        `moved ${checkout} to ${to}`,
+        "repaired 0 worktrees",
+        `carried ${claudeFolder(checkout)} to ${claudeFolder(to)}`,
+        `carried ${claudeFolder(join(checkout, "sub"))} to ${claudeFolder(join(to, "sub"))}`,
+        "",
+      ].join("\n"),
+      stderr: "",
+    });
+
+    expect(readdirSync(claudeProjects()).sort()).toEqual(
+      [encodedName(to), encodedName(join(to, "sub"))].sort(),
+    );
+
+    expect(readFileSync(join(claudeFolder(to), "memory/MEMORY.md"), "utf8")).toBe("kept\n");
+    expect(existsSync(join(claudeFolder(to), "session.jsonl"))).toBe(true);
+    expect(existsSync(join(claudeFolder(join(to, "sub")), "session.jsonl"))).toBe(true);
+    expect([existsSync(own), existsSync(sub)]).toEqual([false, false]);
+  });
+
+  test("a dry run names the carry and moves no folder", async () => {
+    const own = transcriptAt(claudeFolder(checkout), checkout);
+    const to = join(root, "work/back");
+    const result = await relocate("work/Demo", "work/back", "--dry-run");
+
+    expect(result.stdout).toContain(`carried ${claudeFolder(checkout)} to ${claudeFolder(to)}\n`);
+    expect(existsSync(own)).toBe(true);
+    expect(existsSync(claudeFolder(to))).toBe(false);
+  });
+
+  test("a target holding only directories is removed to make way", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    const to = join(root, "work/back");
+    mkdirSync(join(claudeFolder(to), "empty/deeper"), { recursive: true });
+
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`carried ${claudeFolder(checkout)} to ${claudeFolder(to)}\n`);
+    expect(readdirSync(claudeFolder(to))).toEqual(["session.jsonl"]);
+  });
+
+  test("a source that is its own target under another spelling takes the new spelling", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    const to = join(root, "work/demo");
+    const result = await relocate("work/Demo", "work/demo");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`carried ${claudeFolder(checkout)} to ${claudeFolder(to)}\n`);
+    expect(readdirSync(claudeProjects())).toEqual([encodedName(to)]);
+    expect(readdirSync(claudeFolder(to))).toEqual(["session.jsonl"]);
+  });
+
+  test("a folder whose target is another folder still to be carried goes second", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    transcriptAt(claudeFolder(join(checkout, "sub")), join(checkout, "sub"), "inner");
+
+    const to = join(root, "work/Demo-sub");
+    expect(claudeFolder(to)).toBe(claudeFolder(join(checkout, "sub")));
+
+    const result = await relocate("work/Demo", "work/Demo-sub");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      [
+        `carried ${claudeFolder(to)} to ${claudeFolder(join(to, "sub"))}`,
+        `carried ${claudeFolder(checkout)} to ${claudeFolder(to)}`,
+        "",
+      ].join("\n"),
+    );
+
+    expect(readdirSync(claudeFolder(to))).toEqual(["session.jsonl"]);
+    expect(readdirSync(claudeFolder(join(to, "sub")))).toEqual(["inner.jsonl"]);
+  });
+
+  test("a checkout with no Claude folder prints no carried line", async () => {
+    transcriptAt(claudeFolder(join(root, "work/Other")), join(root, "work/Other"));
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).not.toContain("carried");
+    expect(readdirSync(claudeProjects())).toEqual([encodedName(join(root, "work/Other"))]);
+  });
+
+  test("with no Claude projects directory the step is skipped", async () => {
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).not.toContain("carried");
+    expect(existsSync(claudeProjects())).toBe(false);
+  });
+
+  test("a folder named for a subdirectory with no evidence gets a left line", async () => {
+    const folder = claudeFolder(join(checkout, "sub"));
+    mkdirSync(join(folder, "memory"), { recursive: true });
+
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toEndWith(`left ${folder}: no transcript in it records a directory\n`);
+    expect(readdirSync(folder)).toEqual(["memory"]);
+  });
+
+  test("a folder shared with another directory stays with a left line", async () => {
+    const folder = claudeFolder(checkout);
+    transcriptAt(folder, checkout);
+    transcriptAt(folder, "/elsewhere", "other");
+
+    const result = await relocate("work/Demo", "work/moved");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).not.toContain("carried");
+    expect(result.stdout).toContain(
+      `left ${folder}: it also holds transcripts recorded at /elsewhere\n`,
+    );
+
+    expect(readdirSync(folder).sort()).toEqual(["other.jsonl", "session.jsonl"]);
+  });
+
+  test("a folder of a sibling directory is passed over in silence", async () => {
+    const sibling = join(root, "work/Demo-old");
+    transcriptAt(claudeFolder(sibling), sibling);
+
+    const result = await relocate("work/Demo", "work/moved");
+
+    expect(result.stdout).not.toContain(claudeFolder(sibling));
+    expect(existsSync(claudeFolder(sibling))).toBe(true);
+  });
+
+  test("a folder spelled in another case is carried only where the disk folds case", async () => {
+    const lower = join(root, "work/demo");
+    const folder = join(claudeProjects(), encodedName(lower));
+    transcriptAt(folder, lower);
+
+    const to = join(root, "work/moved");
+    const result = await relocate("work/Demo", "work/moved");
+
+    expect(result.code).toBe(0);
+
+    if (foldsCase(root)) {
+      expect(result.stdout).toContain(`carried ${folder} to ${claudeFolder(to)}\n`);
+      expect(existsSync(folder)).toBe(false);
+    } else {
+      expect(result.stdout).not.toContain("carried");
+      expect(existsSync(folder)).toBe(true);
+    }
+  });
+
+  test("a second run carries what the first left behind", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    const to = join(root, "work/moved");
+    renameFolder = (from, into) => {
+      renameSync(from, into);
+      chmodSync(claudeProjects(), 0o555);
+    };
+
+    try {
+      const first = await relocate("work/Demo", "work/moved");
+      expect(first.code).toBe(1);
+      expect(first.stderr).toMatch(/^relocate: carry: cannot carry /m);
+
+      const dry = await relocate("work/Demo", "work/moved", "--dry-run");
+      expect(dry.code).toBe(1);
+      expect(dry.stderr).toMatch(/^relocate: carry: cannot write /m);
+      expect(dry.stdout).not.toContain("carried");
+    } finally {
+      chmodSync(claudeProjects(), 0o755);
+      renameFolder = undefined;
+    }
+
+    const second = await relocate("work/Demo", "work/moved");
+
+    expect(second.code).toBe(0);
+    expect(second.stdout).toContain(`carried ${claudeFolder(checkout)} to ${claudeFolder(to)}\n`);
+    expect(readdirSync(claudeProjects())).toEqual([encodedName(to)]);
+  });
+
+  test("a second run through an alias claims no folder named for the alias", async () => {
+    const alias = join(root, "alias");
+    symlinkSync(checkout, alias);
+    mkdirSync(join(claudeFolder(alias), "memory"), { recursive: true });
+
+    for (const _ of [1, 2]) {
+      const result = await relocate("alias", "work/moved");
+      expect(result.code).toBe(0);
+      expect(result.stdout).not.toContain("carried");
+    }
+
+    rmSync(alias);
+    const again = await relocate("alias", "work/moved");
+
+    expect(again.code).toBe(0);
+    expect(again.stdout).not.toContain("carried");
+
+    await makeCheckout(checkout);
+    mkdirSync(join(claudeFolder(checkout), "memory"), { recursive: true });
+    const replaced = await relocate("alias", "work/moved");
+
+    expect(replaced.code).toBe(0);
+    expect(replaced.stdout).not.toContain("carried");
+    expect(readdirSync(claudeFolder(checkout))).toEqual(["memory"]);
+
+    expect(readdirSync(claudeFolder(alias))).toEqual(["memory"]);
+  });
+
+  test("a second run after a case only move carries what the first left behind", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    const to = join(root, "work/demo");
+    renameFolder = (from, into) => {
+      renameSync(from, into);
+      chmodSync(claudeProjects(), 0o555);
+    };
+
+    try {
+      expect((await relocate("work/Demo", "work/demo")).code).toBe(1);
+    } finally {
+      chmodSync(claudeProjects(), 0o755);
+      renameFolder = undefined;
+    }
+
+    const second = await relocate("work/Demo", "work/demo");
+
+    expect(second.code).toBe(0);
+    expect(second.stdout).toContain(`carried ${claudeFolder(checkout)} to ${claudeFolder(to)}\n`);
+    expect(readdirSync(claudeProjects())).toEqual([encodedName(to)]);
+  });
+
+  test("a target it cannot clear fails the step instead of passing as taken", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    const to = join(root, "work/back");
+    const held = join(claudeFolder(to), "held");
+    mkdirSync(join(held, "inner"), { recursive: true });
+    chmodSync(held, 0o555);
+
+    try {
+      const dry = await relocate("work/Demo", "work/back", "--dry-run");
+      expect(dry.code).toBe(1);
+      expect(dry.stdout).not.toContain("carried");
+
+      const result = await relocate("work/Demo", "work/back");
+
+      expect(result.code).toBe(1);
+      expect(result.stderr).toMatch(/^relocate: carry: cannot carry /m);
+      expect(existsSync(claudeFolder(checkout))).toBe(true);
+    } finally {
+      chmodSync(held, 0o755);
+    }
+  });
+
+  test("an empty folder already named for <to> makes way for the checkout's folder", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    const to = join(root, "work/Demo-new");
+    mkdirSync(claudeFolder(to), { recursive: true });
+
+    const result = await relocate("work/Demo", "work/Demo-new");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`carried ${claudeFolder(checkout)} to ${claudeFolder(to)}\n`);
+    expect(result.stdout).not.toContain("left");
+    expect(readdirSync(claudeFolder(to))).toEqual(["session.jsonl"]);
+  });
+
+  test("a second run reaches a checkout its old path now links to", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    const to = join(root, "work/moved");
+    renameFolder = (from, into) => {
+      renameSync(from, into);
+      chmodSync(claudeProjects(), 0o555);
+    };
+
+    try {
+      expect((await relocate("work/Demo", "work/moved")).code).toBe(1);
+    } finally {
+      chmodSync(claudeProjects(), 0o755);
+      renameFolder = undefined;
+    }
+
+    symlinkSync(to, checkout);
+    const second = await relocate("work/Demo", "work/moved");
+
+    expect(second.code).toBe(0);
+    expect(second.stdout).toContain(`carried ${claudeFolder(checkout)} to ${claudeFolder(to)}\n`);
+  });
+
+  test("a matching dangling symlink gets a left line and a matching file is passed over", async () => {
+    mkdirSync(claudeProjects(), { recursive: true });
+    const link = `${claudeFolder(checkout)}-gone`;
+    symlinkSync(join(root, "missing"), link);
+    writeFileSync(`${claudeFolder(checkout)}-file`, "x\n");
+
+    const result = await relocate("work/Demo", "work/moved");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`left ${link}: it is a symlink\n`);
+    expect(result.stdout).not.toContain("-file");
+  });
+
+  test("a dry run names a folder holding a transcript it cannot read as left", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    const unread = transcriptAt(claudeFolder(checkout), "/elsewhere", "other");
+    chmodSync(unread, 0o000);
+
+    try {
+      const result = await relocate("work/Demo", "work/moved", "--dry-run");
+
+      expect(result.stderr).toBe("");
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain(`left ${claudeFolder(checkout)}: cannot read ${unread}\n`);
+      expect(existsSync(claudeFolder(checkout))).toBe(true);
+    } finally {
+      chmodSync(unread, 0o644);
+    }
+  });
+
+  test("a linked worktree's own folder stays while the worktree's folder is gone", async () => {
+    const dotted = join(root, "work/A.B");
+    await makeCheckout(dotted);
+    await fixtureGit(dotted, ["worktree", "add", "-q", "../A-B", "-b", "feat/side"]);
+    renameSync(join(root, "work/A-B"), join(root, "away"));
+
+    const shared = claudeFolder(dotted);
+    mkdirSync(join(shared, "memory"), { recursive: true });
+
+    for (const _ of [1, 2]) {
+      const result = await relocate("work/A.B", "work/moved");
+      expect(result.code).toBe(0);
+      expect(result.stdout).not.toContain("carried");
+    }
+
+    expect(readdirSync(shared)).toEqual(["memory"]);
+  });
+
+  test("a linked worktree's own folder stays when it encodes like the checkout", async () => {
+    const dotted = join(root, "work/A.B");
+    await makeCheckout(dotted);
+    await fixtureGit(dotted, ["worktree", "add", "-q", "../A-B", "-b", "feat/side"]);
+
+    const shared = claudeFolder(dotted);
+    expect(shared).toBe(claudeFolder(join(root, "work/A-B")));
+    mkdirSync(join(shared, "memory"), { recursive: true });
+
+    const result = await relocate("work/A.B", "work/moved");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).not.toContain("carried");
+    expect(readdirSync(shared)).toEqual(["memory"]);
+  });
+});
+
 describe("a relocation refuses", () => {
   test("with no plans directory", async () => {
     env.PLANS_DIR = join(root, "missing");
@@ -518,6 +895,44 @@ describe("a relocation refuses", () => {
 
   test("<to> that is <from>", async () => {
     expectRefused(await relocate("work/Demo", "work/Demo/"), /work\/Demo is .*work\/Demo$/m);
+  });
+
+  test("a Claude folder whose target is taken, in a dry run too", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    const taken = join(claudeFolder(join(root, "work/taken")), "kept");
+    mkdirSync(dirname(taken), { recursive: true });
+    writeFileSync(taken, "kept\n");
+
+    for (const flags of [["--dry-run"], []]) {
+      const result = await relocate("work/Demo", "work/taken", ...flags);
+      expectRefused(result, new RegExp(`${dirname(taken)} is taken`));
+    }
+
+    expect(readFileSync(taken, "utf8")).toBe("kept\n");
+  });
+
+  test("a Claude projects directory it cannot write, in a dry run too", async () => {
+    transcriptAt(claudeFolder(checkout), checkout);
+    chmodSync(claudeProjects(), 0o555);
+
+    try {
+      for (const flags of [["--dry-run"], []])
+        expectRefused(
+          await relocate("work/Demo", "work/moved", ...flags),
+          new RegExp(`cannot write ${claudeProjects()}`),
+        );
+    } finally {
+      chmodSync(claudeProjects(), 0o755);
+    }
+  });
+
+  test("two Claude folders bound for one name", async () => {
+    const sub = join(checkout, "sub");
+    transcriptAt(claudeFolder(join(checkout, "old")), sub);
+    transcriptAt(claudeFolder(sub), sub);
+
+    const bound = claudeFolder(join(root, "work/moved/sub"));
+    expectRefused(await relocate("work/Demo", "work/moved"), new RegExp(`goes to ${bound} too`));
   });
 
   test("<to> that is taken", async () => {

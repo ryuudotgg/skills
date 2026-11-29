@@ -29,7 +29,7 @@ export function encodedName(path: string): string {
   return path.replace(/[^A-Za-z0-9]/gu, "-");
 }
 
-function recordedCwd(path: string, notes: Notes): string | null {
+export function recordedCwd(path: string, notes: Notes): string | null {
   for (const record of recordsFromFile(path, notes))
     if (typeof record.cwd === "string" && record.cwd) return record.cwd;
 

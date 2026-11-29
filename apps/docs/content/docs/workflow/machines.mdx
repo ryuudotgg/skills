@@ -1,6 +1,6 @@
 ---
 title: "Machines"
-description: "What each machine records about itself, what a plan needs, which plans are still alive, how a plan moves between machines, and the test devices a task gets."
+description: "What each machine records about itself, what a plan needs, which plans are still alive, how a checkout moves on disk, how a plan moves between machines, and the test devices a task gets."
 ---
 
 Each machine that runs plans keeps a short record of itself in the [store](/workflow/plans#the-store): its name, its OS, its tools and where its checkouts live. Plans use that record to say what they need, the frontier uses it to skip what this machine cannot run, and a half done plan uses it to travel to a machine that can.
@@ -92,6 +92,67 @@ A machine with no facts yet meets no plan that has needs, and the refusal tells 
 While a plan is DOING, the hooks record a [heartbeat](/hooks#heartbeats) on it at most every 5 minutes per session. A DOING row whose newest heartbeat or `start` is more than 30 minutes old is stale. The frontier ends its DOING entry with `(<label>, stale <n> min)`, and the [session brief](/hooks/session-brief) adds the same to its `Plan` line. The label is the machine holding the plan's lease, or, without one, the machine that wrote that newest heartbeat or `start`.
 
 Stale means no heartbeat or `start` has been recorded for half an hour. An agent working with hooks turned off records none, so a stale row may still be in use. More often the thread has stopped, run out of usage, or be waiting on you. It does not mean the work is lost: the branch and the working tree are where the thread left them.
+
+## Moving a Checkout
+
+A checkout's folder can be renamed or moved without losing what this machine knows about it. Move it with the verb instead of `mv`, from a shell outside the checkout:
+
+```sh
+skills relocate <from> <to> [--dry-run]
+```
+
+An agent runs it only when you ask, since it moves the folder you work in.
+
+### What It Carries
+
+The verb renames `<from>` to `<to>` in one rename, never a copy, so both must sit on the same volume. Before the rename it pins the checkout to its project, when it resolves to one and no pin answers yet, so it keeps resolving under any new name. After the rename it:
+
+- Records `<to>` as the project's checkout in this machine's facts, when they recorded none or recorded `<from>`.
+- Runs `git worktree repair`, so every linked worktree points at the new place.
+- Carries the checkout's Claude project folders.
+- Renames `<plans>/audit/<old name>/` when the folder name changed.
+
+It also writes the move to `<plans>/relocations.tsv`, a file local to the machine, so a session recorded at the old path still takes its `.env` values from the new place and `skills audit` still finds its sessions.
+
+Claude Code keeps a project's transcripts and its memory in a folder under `~/.claude/projects` named for the directory it ran in. With Claude Code 2.1.332, measured on 2026-11-27, the folder was named for the physical path, with symlinks resolved. After a plain move, `claude -c` at the new path found no conversation and memory was empty, since Claude made a new folder for the new path. With the folder renamed first both came back, and a session in a linked worktree read the main checkout's memory.
+
+So the verb carries those folders. It names a folder the way `skills audit` picks one, the physical path with every character other than a letter or a digit written as `-`, and looks at the checkout's own folder and every folder whose name starts with it and a `-`. It reads the first directory each transcript in a folder records, and renames the folder when all of them are the checkout or a directory inside it, to the name that directory has under `<to>`. The checkout's own folder goes even when it holds no transcript, as one holding only `memory/` does, unless a linked worktree's path gives the same name. A carried transcript keeps its place in the session scan and its chunk numbering, as any renamed Claude folder does. Where the disk ignores letter case, as macOS does by default, a folder named for the checkout in another letter case is the checkout's too.
+
+It prints, in this order:
+
+```
+moved <from> to <to>
+recorded <Project> at <to>
+repaired <n> worktrees
+carried <old folder> to <new folder>
+left <path>: <why>
+```
+
+### What It Leaves
+
+A `left` line names something the verb found and did not change, and never fails the run.
+
+- A Claude folder that also holds transcripts recorded somewhere else, one named for a subdirectory where no transcript records a directory, one holding a transcript the verb cannot read, and one that is a symlink all stay where they are. A folder whose transcripts all record somewhere else is not the checkout's and is passed over without a line.
+- An audit folder whose new name is taken stays.
+- A file that still names the old path gets a line: `~/.claude.json`, `~/.codex/config.toml`, the Claude and Codex settings, hooks and rules files, the checkout's own `.claude/` settings and its `.git/config`. The verb only reads them, so edit them yourself. A missing line does not show that no file names the old path.
+
+It never touches Claude Code's prompt history, another tool's own stores, or a symlink elsewhere that points into the checkout.
+
+### What It Refuses
+
+Each refusal prints `relocate: <reason>` on stderr, exits 1 and changes nothing. The verb refuses when:
+
+- `<from>` is not a main checkout, such as a linked worktree or a folder whose `.git` is a file or a symlink, or a linked worktree lies inside it or has its old or new folder name.
+- `<to>` is `<from>`, lies inside it, sits on another volume, or is taken, unless it is `<from>` spelled another way, as in a change of letter case.
+- `<plans>`, the Claude projects directory or a settings file lies inside `<from>`, or `<from>` is a skills checkout in use.
+- A process works in the checkout or one of its worktrees, the sync, scan or facts lock stays held, or the session scan fails, as it usually does on a transcript it cannot read before the Claude folders are looked at.
+- A Claude folder cannot be carried: its new name is another folder holding a file, two folders would go to one name, no order of renames frees the names they need, or the Claude projects directory cannot be written. A new name holding only empty folders is removed to make way.
+
+`--dry-run` makes every check, prints the lines a run would print and changes nothing.
+
+### A Failed Run
+
+The rename is the point of no return. When it fails, nothing has moved and the refusal says why. After it, a step that fails prints `relocate: <step>: <reason>` on stderr, the other steps still run, and the verb exits 1. Run the same command again to finish it: it finds the move in `<plans>/relocations.tsv`, skips the rename and runs every step again, each of which is safe to repeat. A Claude folder the first run could not carry is carried then.
 
 ## Moving a Plan
 

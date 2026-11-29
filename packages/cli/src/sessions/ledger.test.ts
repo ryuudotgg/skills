@@ -14,8 +14,10 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { createPlugin } from "../../../../skills/playbook/opencode/plugin.ts";
 import type { Io } from "../io.ts";
+import { relocateVerb } from "../plans/relocate.ts";
 import { runCommand, suiteEnvironment } from "../test/process.ts";
-import { ledgerMachine, type LedgerMachine } from "../test/sessions-fixture.ts";
+import { claimClaudeFolder, ledgerMachine, type LedgerMachine } from "../test/sessions-fixture.ts";
+import { encodedName } from "./claude.ts";
 import { recordHookSession } from "./ledger.ts";
 import { listVerb, policyVerb, scanVerb } from "./verbs.ts";
 
@@ -829,6 +831,36 @@ test("a scan after a moved project folder reads only what was appended", async (
   const from = dirname(claudePath());
   const to = join(dirname(from), "-tmp-sessions-fixture-checkout-Renamed");
   renameSync(from, to);
+
+  const main = join(to, "claude-fixture.jsonl");
+  const agent = join(to, "claude-fixture/subagents/agent-one.jsonl");
+  const events = statsEvents();
+
+  expect(await scan()).toEndWith(", 0 changed\n");
+  expect(statsEvents()).toBe(events);
+  expect(await tokensOf("claude-fixture")).toBe(claudeTokens(main) + claudeTokens(agent));
+  expect(scannedPaths().filter((path) => path.startsWith(`${from}/`))).toEqual([]);
+  expect([generationOf(main), generationOf(agent)]).toEqual([0, 0]);
+
+  const before = await tokensOf("claude-fixture");
+  appendFileSync(main, assistant("msg_moved", 11, 13));
+
+  expect(await scan()).toBe("scanned 1 transcripts, 1 changed\n");
+  expect(await tokensOf("claude-fixture")).toBe(before + 24);
+});
+
+test("a scan after a relocation reads only what was appended", async () => {
+  const from = claimClaudeFolder(join(dir, "home"), join(dir, "checkout/Alpha"));
+  await scan();
+
+  const to = join(dirname(from), encodedName(join(dir, "checkout/Renamed")));
+  const moved = await run(relocateVerb, "skills relocate <from> <to> [--dry-run]", [
+    "checkout/Alpha",
+    "checkout/Renamed",
+  ]);
+
+  expect([moved.code, moved.stderr]).toEqual([0, ""]);
+  expect(moved.stdout).toContain(`carried ${from} to ${to}\n`);
 
   const main = join(to, "claude-fixture.jsonl");
   const agent = join(to, "claude-fixture/subagents/agent-one.jsonl");

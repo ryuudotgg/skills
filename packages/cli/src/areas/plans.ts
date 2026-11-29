@@ -414,6 +414,7 @@ export const plans: Area = {
         "moved <from> to <to>",
         "recorded <Project> at <to>",
         "repaired <n> worktrees",
+        "carried <old folder> to <new folder>",
         "left <path>: <why>",
       ],
       async run(args) {
