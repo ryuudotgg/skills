@@ -16,6 +16,7 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { type Facts, withCheckout } from "skills-core";
 import { environment } from "../install/environment.ts";
+import { writeTarget } from "../install/settings-file.ts";
 import { foldsCase, type Io, isDirectory, sameEntry } from "../io.ts";
 import { LOCK_POLL, LOCK_WAIT, withLock } from "../lock.ts";
 import {
@@ -32,6 +33,14 @@ import { describe } from "../read.ts";
 import { scanSessions } from "../sessions/scan.ts";
 import { hostDirs } from "../sessions/transcripts.ts";
 import { carryFolders, carryPlan, type Carrying, leftLines } from "./carry.ts";
+import {
+  checkHostFiles,
+  claudeState,
+  type HostFile,
+  moveHostFiles,
+  type Places,
+  type Write,
+} from "./host-settings.ts";
 import { openPlansStore } from "./commit.ts";
 import { Refusal } from "./import.ts";
 import { machineLock, newestFacts, recordFacts } from "./machine.ts";
@@ -52,6 +61,7 @@ export type RelocateDeps = {
   source: string;
   lockWait: number;
   rename?: (from: string, to: string) => void;
+  writeTarget?: Write;
 };
 
 type Spot = { readonly given: string; readonly physical: string };
@@ -71,9 +81,14 @@ type Move = {
   readonly folds: boolean;
   readonly dryRun: boolean;
   readonly moved: boolean;
+  readonly write: Write;
 };
 
-type Outcome = { readonly lines: readonly string[]; readonly failure?: string };
+type Outcome = {
+  readonly lines: readonly string[];
+  readonly failure?: string;
+  readonly texts?: ReadonlyMap<string, string>;
+};
 
 type Step = { readonly name: string; run(move: Move, io: Io): Promise<Outcome> };
 
@@ -426,6 +441,14 @@ async function checkFirstRun(run: Run, io: Io): Promise<string[]> {
 
   checkCarry({ from, to, formerly: [from.physical], worktrees }, plans, io.env);
 
+  const { recorded } = await recordedCheckout(from, plans, io);
+  const spellings = spellingsOf(from, recorded);
+  const unmovable = checkHostFiles(
+    hostFiles(io.env),
+    placesOf({ from, to, spellings, folds: foldsCase(to.physical) }),
+  );
+
+  if (unmovable !== undefined) refuse(unmovable);
   return worktrees;
 }
 
@@ -686,7 +709,48 @@ const audit: Step = {
   },
 };
 
-const STEPS: readonly Step[] = [facts, repair, carry, audit];
+function placesOf(move: Pick<Move, "from" | "to" | "spellings" | "folds">): Places {
+  const key = move.folds ? asciiLower : (path: string) => path;
+  const others = move.spellings
+    .filter((spelling) => spelling !== move.from.given)
+    .sort((one, other) => other.length - one.length)
+    .map((spelling) => ({ from: spelling, to: move.to.physical }));
+
+  const bases = [{ from: move.from.given, to: move.to.given }, ...others];
+  const under = (path: string, from: string, spelled: (path: string) => string) =>
+    spelled(path) === spelled(from) || spelled(path).startsWith(`${spelled(from)}/`);
+
+  const exactly = (path: string) => path;
+  const arrived = (path: string) =>
+    [move.to.given, move.to.physical].some((to) => under(path, to, exactly));
+
+  return {
+    key,
+    placeOf(path) {
+      if (arrived(path)) return undefined;
+
+      const base =
+        bases.find(({ from }) => under(path, from, exactly)) ??
+        bases.find(({ from }) => under(path, from, key));
+
+      const place = base && base.to + path.slice(base.from.length);
+      return place === path ? undefined : place;
+    },
+  };
+}
+
+function hostFiles(env: NodeJS.ProcessEnv): HostFile[] {
+  return [{ path: settingsFiles(env).claudeState, format: claudeState }];
+}
+
+const settings: Step = {
+  name: "settings",
+  async run(move, io) {
+    return moveHostFiles(hostFiles(io.env), placesOf(move), move.dryRun, move.write);
+  },
+};
+
+const STEPS: readonly Step[] = [facts, repair, carry, audit, settings];
 
 function leftoverFiles(move: Move, env: NodeJS.ProcessEnv): { read: string; shown: string }[] {
   const host = environment(env);
@@ -744,13 +808,17 @@ function escapedForms(forms: readonly string[]): { needle: string; form: string 
   });
 }
 
-function leftovers(move: Move, env: NodeJS.ProcessEnv): string[] {
+function leftovers(
+  move: Move,
+  env: NodeJS.ProcessEnv,
+  texts: ReadonlyMap<string, string>,
+): string[] {
   const forms = spellingForms(move, env.HOME);
   const kept = spellingForms({ ...move, spellings: [move.to.given, move.to.physical] }, env.HOME);
   return leftoverFiles(move, env).flatMap(({ read, shown }) => {
     let text: string;
     try {
-      text = readFileSync(read, "utf8");
+      text = texts.get(physicalOf(read)) ?? readFileSync(read, "utf8");
     } catch {
       return [];
     }
@@ -767,6 +835,7 @@ function leftovers(move: Move, env: NodeJS.ProcessEnv): string[] {
 
 async function runSteps(move: Move, io: Io): Promise<number> {
   const left: string[] = [];
+  const texts = new Map<string, string>();
 
   let code = 0;
   for (const step of STEPS) {
@@ -781,13 +850,15 @@ async function runSteps(move: Move, io: Io): Promise<number> {
       if (line.startsWith("left ")) left.push(line);
       else io.out(`${line}\n`);
 
+    for (const [path, text] of outcome.texts ?? []) texts.set(physicalOf(path), text);
+
     if (outcome.failure !== undefined) {
       io.err(`relocate: ${step.name}: ${outcome.failure}\n`);
       code = 1;
     }
   }
 
-  for (const line of [...left, ...leftovers(move, io.env)]) io.out(`${line}\n`);
+  for (const line of [...left, ...leftovers(move, io.env, texts)]) io.out(`${line}\n`);
   return code;
 }
 
@@ -866,6 +937,14 @@ async function decide(run: Run, io: Io): Promise<Decision> {
   return { kind: "first", worktrees: await checkFirstRun(run, io) };
 }
 
+async function recordedCheckout(from: Spot, plans: string, io: Io) {
+  const known = recordedFacts(plans);
+  const answer = await resolvedProject(from.physical, plans, io);
+  const project = answer?.project;
+  const recorded = project === undefined ? undefined : known?.checkouts[project]?.path;
+  return { known, answer, project, recorded };
+}
+
 async function firstMove(run: Run, worktrees: readonly string[], io: Io): Promise<Move> {
   const { from, to, plans, dryRun } = run;
   if (within(physicalOf(io.cwd), from)) refuse(`run skills relocate from outside ${from.given}`);
@@ -876,23 +955,16 @@ async function firstMove(run: Run, worktrees: readonly string[], io: Io): Promis
 
   await noLiveProcess([from.physical, ...worktrees.map(physicalWorktree)], io);
 
-  const known = recordedFacts(plans);
-  const answer = await resolvedProject(from.physical, plans, io);
-  const project = answer?.project;
-  const recorded = project === undefined ? undefined : known?.checkouts[project]?.path;
+  const { known, answer, project, recorded } = await recordedCheckout(from, plans, io);
   if (recorded !== undefined && unwritable(recorded) && physicalOf(recorded) === from.physical)
     refuse(`machine facts record ${from.given} at a path with a tab or a newline`);
 
-  if (answer !== undefined && answer.step !== "pin")
-    await pinProject(from.physical, answer.project, dryRun, io);
-
-  const spellings = spellingsOf(from, recorded);
   const repairable = worktrees.filter((path) => present(join(path, ".git")));
-  return {
+  const move: Move = {
     plans,
     from,
     to,
-    spellings,
+    spellings: spellingsOf(from, recorded),
     formerly: [from.physical],
     names: [basename(from.physical)],
     project,
@@ -903,7 +975,16 @@ async function firstMove(run: Run, worktrees: readonly string[], io: Io): Promis
     folds: foldsCase(to.physical),
     dryRun,
     moved: false,
+    write: run.deps.writeTarget ?? writeTarget,
   };
+
+  const unmovable = checkHostFiles(hostFiles(io.env), placesOf(move));
+  if (unmovable !== undefined) refuse(unmovable);
+
+  if (answer !== undefined && answer.step !== "pin")
+    await pinProject(from.physical, answer.project, dryRun, io);
+
+  return move;
 }
 
 async function secondMove(run: Run, rows: readonly Relocation[], io: Io): Promise<Move> {
@@ -928,6 +1009,7 @@ async function secondMove(run: Run, rows: readonly Relocation[], io: Io): Promis
     folds: foldsCase(to.physical),
     dryRun,
     moved: true,
+    write: run.deps.writeTarget ?? writeTarget,
   };
 }
 

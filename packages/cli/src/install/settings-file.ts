@@ -40,6 +40,8 @@ export type WriteOutcome =
   | { outcome: "unchanged" }
   | { outcome: "refused"; reason: string };
 
+export const CHANGED = "changed on disk since it was read";
+
 export function resolveTarget(path: string): string {
   let target = resolve(path);
   for (let hops = 0; hops < 40; hops++) {
@@ -231,7 +233,7 @@ export function checkTargetWrite(file: TargetFile, content: string): string | un
     current.real !== file.real ||
     (file.bytes === undefined ? current.bytes !== undefined : !current.bytes?.equals(file.bytes))
   )
-    return "changed on disk since it was read";
+    return CHANGED;
 
   const { real, stats } = current;
   if (stats && !accessible(real, constants.W_OK, 0o222)) return "is not writable";
@@ -244,10 +246,7 @@ export function checkTargetWrite(file: TargetFile, content: string): string | un
 
 export function writeTarget(file: TargetFile, content: string): WriteOutcome {
   const { path, real, bytes } = file;
-  const changed: WriteOutcome = {
-    outcome: "refused",
-    reason: "changed on disk since it was read",
-  };
+  const changed: WriteOutcome = { outcome: "refused", reason: CHANGED };
 
   const current = (): boolean => {
     try {

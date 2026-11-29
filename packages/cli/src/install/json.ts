@@ -4,6 +4,14 @@ export class JsonNumber {
 
 export type Json = null | boolean | string | JsonNumber | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
+export type JsonStep = string | number;
+export type StringToken = {
+  readonly start: number;
+  readonly end: number;
+  readonly value: string;
+  readonly at: readonly JsonStep[];
+  readonly key: boolean;
+};
 
 const keyOrder = new WeakMap<JsonObject, string[]>();
 
@@ -26,7 +34,7 @@ export function object(value: Json | undefined): JsonObject | undefined {
     : undefined;
 }
 
-export function parseJson(text: string): Json {
+export function parseJson(text: string, onString?: (token: StringToken) => void): Json {
   let offset = 0;
   const invalid = (message: string, position = offset): never => {
     const before = text.slice(0, position);
@@ -41,16 +49,20 @@ export function parseJson(text: string): Json {
     while (/[ \t\r\n]/.test(text[offset] ?? "x")) offset++;
   };
 
-  const string = (): string => {
+  const string = (at: readonly JsonStep[], key: boolean): string => {
     const start = offset++;
     while (offset < text.length) {
       const current = text[offset++]!;
       if (current === '"') {
+        let value: string;
         try {
-          return JSON.parse(text.slice(start, offset));
+          value = JSON.parse(text.slice(start, offset));
         } catch {
           return invalid("Invalid \\escape", offset - 2);
         }
+
+        onString?.({ start, end: offset, value, at, key });
+        return value;
       }
 
       if (current.charCodeAt(0) < 32) invalid("Invalid control character at", offset - 1);
@@ -60,13 +72,13 @@ export function parseJson(text: string): Json {
     return invalid("Unterminated string starting at", start);
   };
 
-  const value = (depth: number): Json => {
+  const value = (depth: number, at: readonly JsonStep[]): Json => {
     if (depth > 980) throw new Error("nested too deeply to parse");
 
     space();
 
     const current = text[offset];
-    if (current === '"') return string();
+    if (current === '"') return string(at, false);
     if (current === "{" || current === "[") {
       const closing = current === "{" ? "}" : "]";
       const result: JsonObject | Json[] = current === "{" ? Object.create(null) : [];
@@ -85,12 +97,13 @@ export function parseJson(text: string): Json {
         let key = "";
         if (!Array.isArray(result)) {
           if (text[offset] !== '"') invalid("Expecting property name enclosed in double quotes");
-          key = string();
+          key = string(at, true);
           space();
           if (text[offset++] !== ":") invalid("Expecting ':' delimiter", offset - 1);
         }
 
-        const entry = value(depth + 1);
+        const step = Array.isArray(result) ? result.length : key;
+        const entry = value(depth + 1, onString ? [...at, step] : at);
         if (Array.isArray(result)) result.push(entry);
         else {
           if (Object.hasOwn(result, key)) throw new Error(`duplicate key: ${key}`);
@@ -133,7 +146,7 @@ export function parseJson(text: string): Json {
     return new JsonNumber(token);
   };
 
-  const result = value(0);
+  const result = value(0, []);
   space();
   if (offset < text.length) invalid("Extra data");
 
