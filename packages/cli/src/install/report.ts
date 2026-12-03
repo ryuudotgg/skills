@@ -75,6 +75,7 @@ function classify(line: string): Pick<Entry, "kind" | "noun" | "collapse"> | und
       return { kind: "change", noun: "saved" };
 
     case "skill":
+    case "cli":
       return { kind: "change", noun: "linked" };
 
     case "unlink":

@@ -322,6 +322,36 @@ function link(target: string, path: string, agents: string, output: Output): boo
   return true;
 }
 
+function linkCli(home: string, agents: string, output: Output): void {
+  const directory = join(home, ".local/bin");
+  const path = join(directory, "skills");
+  const target = join(agents, "playbook/bin/skills");
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  const current = entry?.isSymbolicLink() ? readlinkSync(path) : undefined;
+  if (entry && !current?.endsWith("/playbook/bin/skills")) {
+    output(`skip   cli (${path} is not a link to a skills CLI, left in place)`);
+    return;
+  }
+
+  if (current !== target)
+    try {
+      mkdirSync(directory, { recursive: true });
+      if (current !== undefined) unlinkSync(path);
+      symlinkSync(target, path);
+    } catch (error) {
+      output(`skip   cli (${path} could not be linked: ${(error as Error).message})`);
+      return;
+    }
+
+  output(`cli    ${path}`, current === target);
+
+  const onPath = (process.env.PATH ?? "")
+    .split(":")
+    .some((part) => normalizePath(part) === directory);
+
+  if (!onPath) output(`note   ${directory} is not on PATH, add it to run skills by name`);
+}
+
 async function installAgents(
   repo: string,
   claude: string,
@@ -861,6 +891,8 @@ async function install(
     output(`skill  ${name}`, !changed);
     linked.push(name);
   }
+
+  if (linked.includes("playbook")) linkCli(env.home, env.agents, output);
 
   output("");
   for (const directory of tools) output(`linked into ${directory}`);
