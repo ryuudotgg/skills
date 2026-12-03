@@ -27,20 +27,20 @@ function fakeTailscale(script: string): string {
   return directory;
 }
 
-test("offers peers named renga-hub", () => {
+test("offers peers named renga", () => {
   const tailnet = parseStatus(recorded);
 
   expect(tailnet).toMatchObject({ kind: "up", name: "example.com", suffix: "tail0000.ts.net" });
   expect(hubPeers(tailnet)).toEqual([
-    { host: "renga-hub", url: "https://renga-hub.tail0000.ts.net", online: true },
-    { host: "renga-hub", url: "https://renga-hub-1.tail0000.ts.net", online: false },
+    { host: "renga", url: "https://renga.tail0000.ts.net", online: true },
+    { host: "renga", url: "https://renga-1.tail0000.ts.net", online: false },
   ]);
 });
 
-test("a new hub takes the first renga-hub name no peer holds", () => {
-  expect(newHubUrl(parseStatus(recorded))).toBe("https://renga-hub-2.tail0000.ts.net");
+test("a new hub takes the first renga name no peer holds", () => {
+  expect(newHubUrl(parseStatus(recorded))).toBe("https://renga-2.tail0000.ts.net");
   expect(newHubUrl({ kind: "up", name: "x", suffix: "tail1.ts.net", peers: [], taken: [] })).toBe(
-    "https://renga-hub.tail1.ts.net",
+    "https://renga.tail1.ts.net",
   );
 
   expect(newHubUrl({ kind: "down", state: "Stopped" })).toBeUndefined();
@@ -50,21 +50,21 @@ test("a new hub skips names this machine or an expired node still holds", () => 
   const json = JSON.parse(recorded);
   const held = {
     ...json,
-    Self: { ...json.Self, DNSName: "renga-hub-2.tail0000.ts.net." },
+    Self: { ...json.Self, DNSName: "renga-2.tail0000.ts.net." },
     Peer: {
       ...json.Peer,
       expired: {
         ...json.Peer["nodekey:e"],
-        DNSName: "renga-hub-3.tail0000.ts.net.",
+        DNSName: "renga-3.tail0000.ts.net.",
         Expired: true,
       },
     },
   };
 
   const tailnet = parseStatus(JSON.stringify(held));
-  expect(newHubUrl(tailnet)).toBe("https://renga-hub-4.tail0000.ts.net");
+  expect(newHubUrl(tailnet)).toBe("https://renga-4.tail0000.ts.net");
   expect(hubPeers(tailnet).map((peer) => peer.url)).not.toContain(
-    "https://renga-hub-3.tail0000.ts.net",
+    "https://renga-3.tail0000.ts.net",
   );
 });
 
@@ -164,4 +164,28 @@ test("with MagicDNS off no hub name is suggested", () => {
   const json = JSON.parse(recorded);
   const off = { ...json, CurrentTailnet: { ...json.CurrentTailnet, MagicDNSEnabled: false } };
   expect(newHubUrl(parseStatus(JSON.stringify(off)))).toBeUndefined();
+});
+
+test("a peer counts as a hub by its whole name or a dashed suffix, under either name", () => {
+  const peer = (host: string) => ({
+    host,
+    url: `https://${host}.tail1.ts.net`,
+    online: true,
+  });
+
+  const hosts = ["renga", "renga-eu", "rengalaptop", "skills-hub", "skills-hub-old", "skills"];
+  const offered = hubPeers({
+    kind: "up",
+    name: "x",
+    suffix: "tail1.ts.net",
+    peers: hosts.map(peer),
+    taken: [],
+  });
+
+  expect(offered.map(({ host }) => host).toSorted()).toEqual([
+    "renga",
+    "renga-eu",
+    "skills-hub",
+    "skills-hub-old",
+  ]);
 });

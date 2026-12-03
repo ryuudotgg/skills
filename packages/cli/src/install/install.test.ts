@@ -2353,7 +2353,7 @@ test.each([
   ],
   [
     ["--with", "hub", "--hub-network", "tailscale", "--hub-url", "https://hub.example.net"],
-    "hub.example.net is not a tailnet name, HUB_NETWORK=tailscale takes the sidecar's MagicDNS name, such as renga-hub.<your tailnet>.ts.net",
+    "hub.example.net is not a tailnet name, HUB_NETWORK=tailscale takes the sidecar's MagicDNS name, such as renga.<your tailnet>.ts.net",
   ],
   [
     ["--with", "hub", "--hub-url", "https://hub.example.net/plans"],

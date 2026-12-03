@@ -15,7 +15,7 @@ Rename any you set yourself, such as `SKILLS_CONF` or `SKILLS_AUTO_UPDATE`, sinc
 
 ### 🚨 The hub image is `ghcr.io/ryuudotgg/renga`
 
-Pull the new image name when you redeploy a hub. Keep `TS_HOSTNAME=skills-hub` in its environment if your machines should keep the URL they joined with, since the default hostname is now `renga-hub`.
+Pull the new image name when you redeploy a hub. Keep `TS_HOSTNAME=skills-hub` in its environment if your machines should keep the URL they joined with, since the default hostname is now `renga`.
 
 ### 🎨 Git settings move to `renga` names at your pace
 

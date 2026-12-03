@@ -13,7 +13,7 @@ On a machine that is already enrolled, run `renga hub invite`. It prints one lin
 
 ```
 $ renga hub invite --label "MacBook"
-renga hub join https://renga-hub.example.ts.net 058TN746DK2C4G3M7TCQ90VQNE253AMWGSPC9GJ0EGZ9JX43EYNR8QW94TR3WPJTN8GC8APRDQTD7S00000020016SMGHKNB18ZK1E33N13DWGJVQR0000D1TPDM2TRBT424JP92VVQTBGEBVDFQWDQD0X6P2RT2DXQPPJAK
+renga hub join https://renga.example.ts.net 058TN746DK2C4G3M7TCQ90VQNE253AMWGSPC9GJ0EGZ9JX43EYNR8QW94TR3WPJTN8GC8APRDQTD7S00000020016SMGHKNB18ZK1E33N13DWGJVQR0000D1TPDM2TRBT424JP92VVQTBGEBVDFQWDQD0X6P2RT2DXQPPJAK
 ```
 
 The invite names your vault, the exact point of its history this machine has verified, the new machine's label and when it expires. `--label` sets the label the new machine shows under everywhere, and without it the label is `device <n>`. `--for` sets how long the invite lasts, in hours or days up to `7d`, and defaults to `24h`. When the chain moved since this machine last looked, `invite` first prints what changed, one line per entry, before the join line.
@@ -30,10 +30,10 @@ On the new machine, run the installer at a terminal:
 ./install.sh --with hub
 ```
 
-Choose **Join an existing hub**, then the [network mode](/hub/network-modes) the hub already runs in, the same one your other machines use, and the hub URL. In `tailscale` mode it offers the machines on your tailnet whose names start with `renga-hub`, and you can type any other URL. Paste the line when it asks for the invite, and it writes `HUB_URL` and `HUB_NETWORK` and runs the join. The join waits for the inviting machine to approve it, then verifies the vault's membership and takes this machine's keys:
+Choose **Join an existing hub**, then the [network mode](/hub/network-modes) the hub already runs in, the same one your other machines use, and the hub URL. In `tailscale` mode it offers the machines on your tailnet named `renga`, or `renga-` and a suffix, and you can type any other URL. Paste the line when it asks for the invite, and it writes `HUB_URL` and `HUB_NETWORK` and runs the join. The join waits for the inviting machine to approve it, then verifies the vault's membership and takes this machine's keys:
 
 ```
-$ renga hub join https://renga-hub.example.ts.net 058TN746DK2C...
+$ renga hub join https://renga.example.ts.net 058TN746DK2C...
 vault founded by Studio Mac
 device MacBook added by Studio Mac
 head a664424fff4f85c46a66da6fb12eda37b35858bb54a0eb02694d3cdaa473edd6
@@ -43,8 +43,8 @@ enrolled
 Without a terminal, pass the URL and the mode as flags, then run the join line yourself:
 
 ```sh
-./install.sh --with hub --hub-url https://renga-hub.example.ts.net --hub-network tailscale
-renga hub join https://renga-hub.example.ts.net 058TN746DK2C...
+./install.sh --with hub --hub-url https://renga.example.ts.net --hub-network tailscale
+renga hub join https://renga.example.ts.net 058TN746DK2C...
 ```
 
 `join` takes only the hub `HUB_URL` names, so set it first. A store still enrolled refuses with `this store is already enrolled`, except one whose device keys are gone, which joins as a new device as [Recovery](/hub/recovery#a-restored-or-copied-store) describes. One from another vault refuses with `this store belongs to another vault`. A machine that was revoked joins again the same way, as [Recovery](/hub/recovery#re-enrolling-a-revoked-machine) describes.
@@ -90,7 +90,7 @@ hub-1  | init code 5ZFDA50JWG5Q60SDJC8MZXXE30
 Pass the code to `renga hub init` on this machine:
 
 ```
-$ renga hub init https://renga-hub.example.ts.net --code 5ZFDA50JWG5Q60SDJC8MZXXE30 --label "Studio Mac"
+$ renga hub init https://renga.example.ts.net --code 5ZFDA50JWG5Q60SDJC8MZXXE30 --label "Studio Mac"
 This recovery code is never shown again. It is full vault authority: whoever holds it reads every plan and can enroll devices.
 recovery code CEF1 WQAQ FD6F FYS0 1J5B F46X Q77D 2EPG 3JRT 24K0 XPKT T1S7 73D5 3AMW GSPC 9GJ0 EGZ9 JX43 EYNR 8Z27
 device Studio Mac eacbe61fd4e82e5130cb97cd643c47c7 enrolled

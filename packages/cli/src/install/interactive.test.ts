@@ -2106,7 +2106,7 @@ async function lineMatching(stream: ReadableStream<Uint8Array>, pattern: RegExp)
   throw new Error(`no line matched ${pattern} in ${text}`);
 }
 
-test("joining over tailscale offers the tailnet's renga-hub peers", async () => {
+test("joining over tailscale offers the tailnet's renga peers", async () => {
   const value = fixture(false);
   const running = terminal(value, ["--with", "hub"]);
 
@@ -2119,9 +2119,9 @@ test("joining over tailscale offers the tailnet's renga-hub peers", async () => 
   const shown = screen(result.stdout);
 
   expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 1, timedOut: false });
-  expect(shown).toContain("https://renga-hub.tail0000.ts.net");
-  expect(shown).toContain("https://renga-hub-1.tail0000.ts.net");
-  expect(shown).not.toContain("renga-hub-old");
+  expect(shown).toContain("https://renga.tail0000.ts.net");
+  expect(shown).toContain("https://renga-1.tail0000.ts.net");
+  expect(shown).not.toContain("renga-old");
   expect(shown).not.toContain("build-box");
 }, 30_000);
 
@@ -2185,18 +2185,18 @@ test("hub prompts join or init", async () => {
     "write TS_AUTHKEY=<a reusable tagged auth key> into ~/renga-hub.env, readable only by you",
   );
 
-  expect(shown).toContain(`TS_HOSTNAME=renga-hub-2 ${compose} --env-file ~/renga-hub.env up -d`);
+  expect(shown).toContain(`TS_HOSTNAME=renga-2 ${compose} --env-file ~/renga-hub.env up -d`);
   expect(shown).not.toContain("TS_AUTHKEY=<auth key>");
   expect(shown).toContain(
-    "the sidecar joins your tailnet as renga-hub-2 and serves https://renga-hub-2.tail0000.ts.net once you turn on HTTPS certificates in the Tailscale admin console; when another machine holds that name it takes one ending in -1, and https://renga-hub-2.tail0000.ts.net has to change to match",
+    "the sidecar joins your tailnet as renga-2 and serves https://renga-2.tail0000.ts.net once you turn on HTTPS certificates in the Tailscale admin console; when another machine holds that name it takes one ending in -1, and https://renga-2.tail0000.ts.net has to change to match",
   );
 
   expect(shown).toContain(
-    `renga hub init https://renga-hub-2.tail0000.ts.net --code <init code>, with the init code from ${compose} logs hub`,
+    `renga hub init https://renga-2.tail0000.ts.net --code <init code>, with the init code from ${compose} logs hub`,
   );
 
   expect(readFileSync(started.conf, "utf8")).toContain(
-    "HUB_URL=https://renga-hub-2.tail0000.ts.net\nHUB_NETWORK=tailscale\n",
+    "HUB_URL=https://renga-2.tail0000.ts.net\nHUB_NETWORK=tailscale\n",
   );
 
   const hub = await startHubFixture();
@@ -2278,7 +2278,7 @@ test("hub start lines quote a checkout path containing >", () => {
 
   const shown = hubReport(checkout, {
     kind: "new",
-    target: { url: "https://renga-hub.tail0000.ts.net", network: "tailscale" },
+    target: { url: "https://renga.tail0000.ts.net", network: "tailscale" },
   }).join("\n");
 
   expect(shown).toContain(`docker compose ${files} --env-file ~/renga-hub.env up -d`);

@@ -58,7 +58,7 @@ export function hubTarget(raw: string, network: Network): HubTarget {
 
   if (network === "tailscale" && !isTailnetName(url.hostname))
     throw new HubTargetError(
-      `${url.hostname} is not a tailnet name, HUB_NETWORK=tailscale takes the sidecar's MagicDNS name, such as renga-hub.<your tailnet>.ts.net`,
+      `${url.hostname} is not a tailnet name, HUB_NETWORK=tailscale takes the sidecar's MagicDNS name, such as renga.<your tailnet>.ts.net`,
     );
 
   if (url.protocol === "https:") return { url: url.origin, network };

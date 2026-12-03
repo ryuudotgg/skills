@@ -728,7 +728,7 @@ async function askHub(clack: Clack): Promise<HubSetup | "later" | undefined> {
           : "Hub URL",
       placeholder: {
         public: "https://hub.example.net",
-        tailscale: "https://renga-hub.your-tailnet.ts.net",
+        tailscale: "https://renga.your-tailnet.ts.net",
         local: "http://192.168.1.10:8080",
       }[network],
       initialValue: kind === "new" && tailnet ? newHubUrl(tailnet) : undefined,

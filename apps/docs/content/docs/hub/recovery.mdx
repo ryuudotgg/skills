@@ -92,7 +92,7 @@ hub sync: the keys of device <id> are missing, so this store cannot sign
 Make an invite on an enrolled machine and run the join line here. The join holds the old device's unpushed events and enrolls this machine as a new device:
 
 ```
-$ renga hub join https://renga-hub.example.ts.net 058TN746DK2C...
+$ renga hub join https://renga.example.ts.net 058TN746DK2C...
 device 4f4dd25de03b73de94a2ad0467adc9f5 has no keys here, revoke it from an enrolled device
 device MacBook added by Studio Mac
 head 61b384c54ead739e7ae563d37b59ae544ebd21542ecc3a608773a91831e0aa21
@@ -106,13 +106,13 @@ Then revoke the old device from an enrolled machine, as the line says. The event
 With the recovery code, set up a new machine with the hub flags, which write `HUB_URL` and `HUB_NETWORK` without joining anything:
 
 ```sh
-./install.sh --with hub --hub-url https://renga-hub.example.ts.net --hub-network tailscale
+./install.sh --with hub --hub-url https://renga.example.ts.net --hub-network tailscale
 ```
 
 Then run `renga hub recover` with the URL. At a terminal it asks for the code and does not echo it, so it never lands in your shell history or on screen: paste it at the prompt and press Return. It also reads the code piped on stdin.
 
 ```
-$ renga hub recover https://renga-hub.example.ts.net --label "New Mac"
+$ renga hub recover https://renga.example.ts.net --label "New Mac"
 the recovery code:
 vault founded by Studio Mac
 device MacBook added by Studio Mac
@@ -157,7 +157,7 @@ If every machine you still have enrolled after that backup, none of them can rep
 A hub replaced with an empty one, a new host or a lost volume with no replica, answers every machine the same way and prints a new init code. Run `renga hub init` with that code on one enrolled machine. On a store that already belongs to the vault it founds nothing: it pushes the vault's chain and every event and file the store holds:
 
 ```
-$ renga hub init https://renga-hub.example.ts.net --code 7QA5RF04ZXJ97ZYWCTSPK5NJVC
+$ renga hub init https://renga.example.ts.net --code 7QA5RF04ZXJ97ZYWCTSPK5NJVC
 chain 5 entries pushed
 reseeded, 22 events, 10 blobs
 ```
