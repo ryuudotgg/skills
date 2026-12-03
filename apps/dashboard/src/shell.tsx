@@ -170,7 +170,7 @@ export function Shell(props: ShellProps): ReactElement {
     <div className="mx-auto flex min-h-screen max-w-6xl flex-col gap-6 px-6 py-5">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-4">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="font-semibold">Renga dashboard</span>
+          <span className="font-semibold">Renga</span>
           <span
             className={`text-sm ${sync?.state === "offline" ? "text-accent" : "text-ink-secondary"}`}
             data-sync={sync?.state ?? "unknown"}

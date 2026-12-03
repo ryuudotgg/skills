@@ -33,7 +33,7 @@ This policy covers everything this repository ships:
 
 - The `renga` CLI and the hooks it installs into your agents.
 - `install.sh`, the installer.
-- The hub, and its image at `ghcr.io/ryuudotgg/renga-hub`. What the hub is trusted with, and what it is not, is set out in [Hub Security](https://skills.ryuu.gg/hub/security).
+- The hub, and its image at `ghcr.io/ryuudotgg/renga`. What the hub is trusted with, and what it is not, is set out in [Hub Security](https://skills.ryuu.gg/hub/security).
 - The dashboard that `renga dash` serves.
 - The documentation site at [skills.ryuu.gg](https://skills.ryuu.gg).
 

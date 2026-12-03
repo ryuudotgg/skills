@@ -13,7 +13,7 @@ Every `skills <verb>` is now `renga <verb>`, and the next update or `./install.s
 
 Rename any you set yourself, such as `SKILLS_CONF` or `SKILLS_AUTO_UPDATE`, since the old names are no longer read. In OpenCode, a config that turns the guard plugin off now names it `renga-guard`.
 
-### 🚨 The hub image is `ghcr.io/ryuudotgg/renga-hub`
+### 🚨 The hub image is `ghcr.io/ryuudotgg/renga`
 
 Pull the new image name when you redeploy a hub. Keep `TS_HOSTNAME=skills-hub` in its environment if your machines should keep the URL they joined with, since the default hostname is now `renga-hub`.
 
