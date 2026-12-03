@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { AD_HOC_ID, isClosed, type StoreDraft, type StorePayloads } from "skills-core";
+import { AD_HOC_ID, isClosed, type StoreDraft, type StorePayloads } from "renga-core";
 import { isDirectory } from "../io.ts";
 import { detectProject, gitOutput } from "../project.ts";
 import { withholdsSession } from "../sessions/policy.ts";

@@ -20,7 +20,7 @@ import { shlex } from "./shlex.ts";
 
 const checkout = resolve(import.meta.dir, "../../../..");
 const registry = { verbs: areas.flatMap((area) => area.verbs) };
-const temporary = mkdtempSync(join(tmpdir(), "skills-check-"));
+const temporary = mkdtempSync(join(tmpdir(), "renga-check-"));
 const clean = join(temporary, "clean");
 const roots: string[] = [];
 
@@ -131,7 +131,7 @@ function ownerFixture(): { root: string; reported: string[] } {
 }
 
 function runCheck(root: string) {
-  const result = Bun.spawnSync([join(checkout, "skills/playbook/bin/skills"), "check", root], {
+  const result = Bun.spawnSync([join(checkout, "skills/playbook/bin/renga"), "check", root], {
     cwd: checkout,
     stdout: "pipe",
     stderr: "pipe",
@@ -364,8 +364,8 @@ test("reviewer TypeScript fixture", () => {
 });
 
 test.each([
-  ["cli-flag", "skills/fixture-flag/SKILL.md:6: skills plans frontier does not accept --bogus"],
-  ["cli-verb", "skills/fixture-verb/SKILL.md:6: unknown verb skills nosuchverb"],
+  ["cli-flag", "skills/fixture-flag/SKILL.md:6: renga plans frontier does not accept --bogus"],
+  ["cli-verb", "skills/fixture-verb/SKILL.md:6: unknown verb renga nosuchverb"],
   [
     "script-path",
     "skills/fixture-script/SKILL.md:6: script <skill>/scripts/frontier.sh does not exist",
@@ -403,206 +403,206 @@ describe("command scanner", () => {
   test("CLI paths count only in code and spans open on even backticks", () => {
     expect(
       checkCommands(
-        "Run skills/playbook/bin/skills to see the verbs.\n`echo`skills nosuchverb`\n",
+        "Run skills/playbook/bin/renga to see the verbs.\n`echo`renga nosuchverb`\n",
         registry.verbs,
       ),
     ).toEqual([]);
 
     expect(
       checkCommands(
-        "```sh\nbin/skills nosuchverb\n```\n~~~sh\nbin/skills nosuchverb\n~~~\nRun bin/skills nosuchverb",
+        "```sh\nbin/renga nosuchverb\n```\n~~~sh\nbin/renga nosuchverb\n~~~\nRun bin/renga nosuchverb",
         registry.verbs,
       ),
     ).toEqual([
-      { line: 2, message: "unknown verb skills nosuchverb" },
-      { line: 5, message: "unknown verb skills nosuchverb" },
+      { line: 2, message: "unknown verb renga nosuchverb" },
+      { line: 5, message: "unknown verb renga nosuchverb" },
     ]);
   });
 
   test("JSON hook commands stop at the closing double quote", () => {
     expect(
       checkCommands(
-        '"command": "~/.agents/skills/playbook/bin/skills hook nosuch" }]',
+        '"command": "~/.agents/skills/playbook/bin/renga hook nosuch" }]',
         registry.verbs,
       ),
-    ).toEqual([{ line: 1, message: "unknown verb skills hook nosuch" }]);
+    ).toEqual([{ line: 1, message: "unknown verb renga hook nosuch" }]);
   });
 
   test("backslash continuations report the first command line", () => {
     expect(
-      checkCommands("```sh\nbin/skills plans frontier \\\n  --bogus\n```", registry.verbs),
-    ).toEqual([{ line: 2, message: "skills plans frontier does not accept --bogus" }]);
+      checkCommands("```sh\nbin/renga plans frontier \\\n  --bogus\n```", registry.verbs),
+    ).toEqual([{ line: 2, message: "renga plans frontier does not accept --bogus" }]);
 
-    expect(checkCommands("`skills plans frontier \\\n  --bogus`", registry.verbs)).toEqual([
-      { line: 1, message: "skills plans frontier does not accept --bogus" },
+    expect(checkCommands("`renga plans frontier \\\n  --bogus`", registry.verbs)).toEqual([
+      { line: 1, message: "renga plans frontier does not accept --bogus" },
     ]);
   });
 
   test("fenced description columns end the command", () => {
     expect(
-      checkCommands("~~~sh\nbin/skills plans frontier  --description\n~~~", registry.verbs),
+      checkCommands("~~~sh\nbin/renga plans frontier  --description\n~~~", registry.verbs),
     ).toEqual([]);
 
     expect(
-      checkCommands('```sh\nbin/skills plans frontier "two  spaces" --bogus\n```', registry.verbs),
-    ).toEqual([{ line: 2, message: "skills plans frontier does not accept --bogus" }]);
+      checkCommands('```sh\nbin/renga plans frontier "two  spaces" --bogus\n```', registry.verbs),
+    ).toEqual([{ line: 2, message: "renga plans frontier does not accept --bogus" }]);
   });
 
   test("flag alternatives, terminators and leading root assignments", () => {
-    expect(checkCommands("`skills plans frontier [--next|--bogus]`", registry.verbs)).toEqual([
-      { line: 1, message: "skills plans frontier does not accept --bogus" },
+    expect(checkCommands("`renga plans frontier [--next|--bogus]`", registry.verbs)).toEqual([
+      { line: 1, message: "renga plans frontier does not accept --bogus" },
     ]);
 
     expect(
-      checkCommands("`skills plans frontier [--next|--stacks-on <id>] -- --bogus`", registry.verbs),
+      checkCommands("`renga plans frontier [--next|--stacks-on <id>] -- --bogus`", registry.verbs),
     ).toEqual([]);
 
-    expect(checkCommands("`bin/skills --root=<root> nosuchverb`", registry.verbs)).toEqual([
-      { line: 1, message: "skills does not accept --root=<root>" },
+    expect(checkCommands("`bin/renga --root=<root> nosuchverb`", registry.verbs)).toEqual([
+      { line: 1, message: "renga does not accept --root=<root>" },
     ]);
   });
 
   test("leading options other than --root and --help are refused whole", () => {
-    expect(checkCommands("`bin/skills --bogus nosuchverb`", registry.verbs)).toEqual([
-      { line: 1, message: "skills does not accept --bogus" },
+    expect(checkCommands("`bin/renga --bogus nosuchverb`", registry.verbs)).toEqual([
+      { line: 1, message: "renga does not accept --bogus" },
     ]);
 
-    expect(checkCommands("`skills --bogus plans frontier`", registry.verbs)).toEqual([
-      { line: 1, message: "skills does not accept --bogus" },
+    expect(checkCommands("`renga --bogus plans frontier`", registry.verbs)).toEqual([
+      { line: 1, message: "renga does not accept --bogus" },
     ]);
 
-    expect(checkCommands("`bin/skills --root=<root> plans frontier`", registry.verbs)).toEqual([
-      { line: 1, message: "skills does not accept --root=<root>" },
+    expect(checkCommands("`bin/renga --root=<root> plans frontier`", registry.verbs)).toEqual([
+      { line: 1, message: "renga does not accept --root=<root>" },
     ]);
 
-    expect(checkCommands("```sh\nskills --root <root> plans bogus\n```", registry.verbs)).toEqual([
-      { line: 2, message: "unknown verb skills plans bogus" },
+    expect(checkCommands("```sh\nrenga --root <root> plans bogus\n```", registry.verbs)).toEqual([
+      { line: 2, message: "unknown verb renga plans bogus" },
     ]);
 
-    expect(checkCommands("`skills --help`", registry.verbs)).toEqual([]);
+    expect(checkCommands("`renga --help`", registry.verbs)).toEqual([]);
   });
 
   test("verbs with flagless usage reject unknown flags", () => {
-    expect(checkCommands("`skills check --bogus`", registry.verbs)).toEqual([
-      { line: 1, message: "skills check does not accept --bogus" },
+    expect(checkCommands("`renga check --bogus`", registry.verbs)).toEqual([
+      { line: 1, message: "renga check does not accept --bogus" },
     ]);
   });
 
   test.each(["```", "~~~"])(
-    "bare skills invocations in %s fences check verbs and flags",
+    "bare renga invocations in %s fences check verbs and flags",
     (fence) => {
       expect(
         checkCommands(
-          `${fence}sh\n  skills round gate <pr> --bogus\n\tskills nosuch\n${fence}\nskills nosuch`,
+          `${fence}sh\n  renga round gate <pr> --bogus\n\trenga nosuch\n${fence}\nrenga nosuch`,
           registry.verbs,
         ),
       ).toEqual([
-        { line: 2, message: "skills round gate does not accept --bogus" },
-        { line: 3, message: "unknown verb skills nosuch" },
+        { line: 2, message: "renga round gate does not accept --bogus" },
+        { line: 3, message: "unknown verb renga nosuch" },
       ]);
     },
   );
 
   test("fenced shell prompt lines check like bare ones", () => {
-    expect(checkCommands("```sh\n$ skills plans bogus --nope\n```", registry.verbs)).toEqual([
-      { line: 2, message: "unknown verb skills plans bogus" },
+    expect(checkCommands("```sh\n$ renga plans bogus --nope\n```", registry.verbs)).toEqual([
+      { line: 2, message: "unknown verb renga plans bogus" },
     ]);
 
-    expect(checkCommands("```sh\n$ skills plans frontier --next\n```", registry.verbs)).toEqual([]);
+    expect(checkCommands("```sh\n$ renga plans frontier --next\n```", registry.verbs)).toEqual([]);
 
-    expect(checkCommands("$ skills plans bogus --nope", registry.verbs)).toEqual([]);
+    expect(checkCommands("$ renga plans bogus --nope", registry.verbs)).toEqual([]);
   });
 
   test.each([
-    "bin/skills",
-    "<playbook>/bin/skills",
-    "../bin/skills",
-    "../playbook/bin/skills",
-    "skills/playbook/bin/skills",
-    "~/.agents/skills/playbook/bin/skills",
-    '"$root/playbook/bin/skills"',
-    "'<skills checkout>/skills/playbook/bin/skills'",
+    "bin/renga",
+    "<playbook>/bin/renga",
+    "../bin/renga",
+    "../playbook/bin/renga",
+    "skills/playbook/bin/renga",
+    "~/.agents/skills/playbook/bin/renga",
+    '"$root/playbook/bin/renga"',
+    "'<renga checkout>/skills/playbook/bin/renga'",
   ])("scans %s", (path) => {
     expect(checkCommands(`Run \`${path} nosuchverb\`.`, registry.verbs)).toEqual([
-      { line: 1, message: "unknown verb skills nosuchverb" },
+      { line: 1, message: "unknown verb renga nosuchverb" },
     ]);
   });
 
-  test("backticked skills spans", () => {
-    expect(checkCommands("`skills nosuchverb` and `skills test --all`", registry.verbs)).toEqual([
-      { line: 1, message: "unknown verb skills nosuchverb" },
+  test("backticked renga spans", () => {
+    expect(checkCommands("`renga nosuchverb` and `renga test --all`", registry.verbs)).toEqual([
+      { line: 1, message: "unknown verb renga nosuchverb" },
     ]);
   });
 
   test("namespace flags use the union of usages", () => {
     expect(
-      checkCommands("`skills plans --help --next` and `skills round --wait`", registry.verbs),
+      checkCommands("`renga plans --help --next` and `renga round --wait`", registry.verbs),
     ).toEqual([]);
 
-    expect(checkCommands("`skills plans --bogus`", registry.verbs)).toEqual([
-      { line: 1, message: "skills plans does not accept --bogus" },
+    expect(checkCommands("`renga plans --bogus`", registry.verbs)).toEqual([
+      { line: 1, message: "renga plans does not accept --bogus" },
     ]);
 
-    expect(checkCommands("`skills plans nosuchverb`", registry.verbs)).toEqual([
-      { line: 1, message: "unknown verb skills plans nosuchverb" },
+    expect(checkCommands("`renga plans nosuchverb`", registry.verbs)).toEqual([
+      { line: 1, message: "unknown verb renga plans nosuchverb" },
     ]);
   });
 
   test("--root and --help skip only leading global options", () => {
     expect(
       checkCommands(
-        "`bin/skills --help --root '/tmp/space root' plans frontier --help`",
+        "`bin/renga --help --root '/tmp/space root' plans frontier --help`",
         registry.verbs,
       ),
     ).toEqual([]);
 
-    expect(checkCommands("`bin/skills --root <root> --help nosuchverb`", registry.verbs)).toEqual([
-      { line: 1, message: "unknown verb skills nosuchverb" },
+    expect(checkCommands("`bin/renga --root <root> --help nosuchverb`", registry.verbs)).toEqual([
+      { line: 1, message: "unknown verb renga nosuchverb" },
     ]);
 
-    expect(checkCommands("`bin/skills plans frontier --root <root>`", registry.verbs)).toEqual([
-      { line: 1, message: "skills plans frontier does not accept --root" },
+    expect(checkCommands("`bin/renga plans frontier --root <root>`", registry.verbs)).toEqual([
+      { line: 1, message: "renga plans frontier does not accept --root" },
     ]);
 
-    expect(checkCommands("`bin/skills --root`", registry.verbs)).toEqual([]);
+    expect(checkCommands("`bin/renga --root`", registry.verbs)).toEqual([]);
   });
 
   test("longest verb wins and flags use token boundaries", () => {
-    expect(checkCommands("`bin/skills plans frontier --bogus=value`", registry.verbs)).toEqual([
-      { line: 1, message: "skills plans frontier does not accept --bogus" },
+    expect(checkCommands("`bin/renga plans frontier --bogus=value`", registry.verbs)).toEqual([
+      { line: 1, message: "renga plans frontier does not accept --bogus" },
     ]);
 
-    expect(checkCommands("`skills pr watch -m`", registry.verbs)).toEqual([
-      { line: 1, message: "skills pr watch does not accept -m" },
+    expect(checkCommands("`renga pr watch -m`", registry.verbs)).toEqual([
+      { line: 1, message: "renga pr watch does not accept -m" },
     ]);
 
     expect(
       checkCommands(
-        "`skills pr watch [--pretty], (--allow-draft) --timeout=4 -- -`",
+        "`renga pr watch [--pretty], (--allow-draft) --timeout=4 -- -`",
         registry.verbs,
       ),
     ).toEqual([]);
   });
 
   test("bracket alternatives and quoted operators stay inside the command", () => {
-    expect(checkCommands("`skills plans frontier [--next | --bogus]`", registry.verbs)).toEqual([
-      { line: 1, message: "skills plans frontier does not accept --bogus" },
+    expect(checkCommands("`renga plans frontier [--next | --bogus]`", registry.verbs)).toEqual([
+      { line: 1, message: "renga plans frontier does not accept --bogus" },
     ]);
 
     expect(
       checkCommands(
-        '`bin/skills plans frontier "/tmp/a;b" --bogus; echo --another`',
+        '`bin/renga plans frontier "/tmp/a;b" --bogus; echo --another`',
         registry.verbs,
       ),
-    ).toEqual([{ line: 1, message: "skills plans frontier does not accept --bogus" }]);
+    ).toEqual([{ line: 1, message: "renga plans frontier does not accept --bogus" }]);
 
     expect(commandHead('codex exec -C "/tmp/a;b"; echo')).toBe('codex exec -C "/tmp/a;b"');
   });
 
   test("invalid quotes and empty commands are skipped", () => {
-    expect(checkCommands('`bin/skills plans frontier "unclosed`', registry.verbs)).toEqual([]);
-    expect(checkCommands("```sh\nbin/skills plans frontier \\", registry.verbs)).toEqual([]);
-    expect(checkCommands("`bin/skills`", registry.verbs)).toEqual([]);
+    expect(checkCommands('`bin/renga plans frontier "unclosed`', registry.verbs)).toEqual([]);
+    expect(checkCommands("```sh\nbin/renga plans frontier \\", registry.verbs)).toEqual([]);
+    expect(checkCommands("`bin/renga`", registry.verbs)).toEqual([]);
   });
 });
 
@@ -623,7 +623,7 @@ describe("repository contracts", () => {
     const outside = mkdtempSync(join(temporary, "linked-"));
     roots.push(outside);
 
-    writeFileSync(join(outside, "bad.md"), "`skills nosuchverb`\n");
+    writeFileSync(join(outside, "bad.md"), "`renga nosuchverb`\n");
     symlinkSync(outside, join(root, "skills/linked"));
     symlinkSync(outside, join(root, "evals/linked"));
     symlinkSync(outside, join(root, "apps/docs/content/linked"));
@@ -682,13 +682,13 @@ describe("repository contracts", () => {
 
   test("release notes and AGENTS.md get the prose checks", () => {
     const root = bareRoot({
-      ".tegami/2026-10-30-demo.md": "### ✨ Demo \u2014 `skills nosuchverb`\n",
+      ".tegami/2026-10-30-demo.md": "### ✨ Demo \u2014 `renga nosuchverb`\n",
       "AGENTS.md": "Releases \u2013 notes.\n",
     });
 
     expect(check(root, registry).toSorted()).toEqual([
       ".tegami/2026-10-30-demo.md:1: em dash",
-      ".tegami/2026-10-30-demo.md:1: unknown verb skills nosuchverb",
+      ".tegami/2026-10-30-demo.md:1: unknown verb renga nosuchverb",
       "AGENTS.md:1: en dash",
     ]);
   });
@@ -714,7 +714,7 @@ describe("repository contracts", () => {
 
     chmodSync(join(bin, "codex"), 0o755);
 
-    const result = Bun.spawnSync([join(checkout, "skills/playbook/bin/skills"), "check", root], {
+    const result = Bun.spawnSync([join(checkout, "skills/playbook/bin/renga"), "check", root], {
       cwd: checkout,
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
     });
@@ -838,13 +838,13 @@ describe("repository contracts", () => {
       const root = bareRoot({
         "skills/playbook/references/codex-arms.md": `# Codex arms\n\n| tier | -m | effort | use |\n| --- | --- | --- | --- |\n${row}\n| small | model | low | small |\n\ncodex -c sandbox_mode='"read-only"' review -c model_reasoning_effort="low"\n`,
         "README.md":
-          '`skills nosuch`\nAGENT_HOOKS=0 codex exec -s read-only -m model -c model_reasoning_effort="high"\n',
+          '`renga nosuch`\nAGENT_HOOKS=0 codex exec -s read-only -m model -c model_reasoning_effort="high"\n',
       });
 
       expect(check(root, registry)).toEqual([
         "skills/playbook/references/codex-arms.md:5: tier effort row needs four cells",
         "README.md:2: codex exec invocation pins high, but model requires low",
-        "README.md:1: unknown verb skills nosuch",
+        "README.md:1: unknown verb renga nosuch",
       ]);
     },
   );
@@ -878,11 +878,11 @@ describe("repository contracts", () => {
 
     expect(check(root, registry).toSorted()).toEqual(
       [
-        `skills/plans/SKILL.md:${plansLine}: script <skill>/scripts/frontier.sh does not exist, ported to skills plans frontier`,
+        `skills/plans/SKILL.md:${plansLine}: script <skill>/scripts/frontier.sh does not exist, ported to renga plans frontier`,
         `skills/playbook/playbooks/prototype.md:${line}: script <skill>/scripts/frontier.sh does not exist`,
-        `skills/playbook/playbooks/prototype.md:${line}: script <repo>/scripts/validate.py does not exist, ported to skills check`,
-        `skills/playbook/playbooks/prototype.md:${line}: script <playbook>/scripts/delivery-mode.sh does not exist, ported to skills delivery`,
-        `skills/playbook/playbooks/prototype.md:${line}: script <playbook>/scripts/lease-rebase.sh does not exist, ported to skills lease-rebase`,
+        `skills/playbook/playbooks/prototype.md:${line}: script <repo>/scripts/validate.py does not exist, ported to renga check`,
+        `skills/playbook/playbooks/prototype.md:${line}: script <playbook>/scripts/delivery-mode.sh does not exist, ported to renga delivery`,
+        `skills/playbook/playbooks/prototype.md:${line}: script <playbook>/scripts/lease-rebase.sh does not exist, ported to renga lease-rebase`,
         `skills/playbook/playbooks/prototype.md:${line}: script <playbook>/no.py does not exist`,
         `skills/playbook/playbooks/prototype.md:${line}: script ~/.agents/skills/playbook/no.sh does not exist`,
       ].toSorted(),
@@ -893,14 +893,14 @@ describe("repository contracts", () => {
     const root = fixture();
     writeFileSync(
       join(root, "evals/prose.md"),
-      "`skills nosuchverb` \u2014 Never commit it. `codex-missing` `<repo>/no.sh`\n",
+      "`renga nosuchverb` \u2014 Never commit it. `codex-missing` `<repo>/no.sh`\n",
     );
 
-    expect(check(root, registry)).toEqual(["evals/prose.md:1: unknown verb skills nosuchverb"]);
+    expect(check(root, registry)).toEqual(["evals/prose.md:1: unknown verb renga nosuchverb"]);
   });
 
   test("CLI defaults to its checkout and accepts an explicit root", () => {
-    const bin = join(checkout, "skills/playbook/bin/skills");
+    const bin = join(checkout, "skills/playbook/bin/renga");
     const result = Bun.spawnSync([bin, "check"], { cwd: temporary });
     expect(result.exitCode).toBe(0);
     expect(result.stdout.toString()).toBe("ok\n");

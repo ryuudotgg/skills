@@ -7,7 +7,7 @@ import type { CommandResult } from "./process.ts";
 import { snapshots, stackRepo, type StackCase, type StackVerb } from "./stack-fixture.ts";
 
 const root = resolve(import.meta.dir, "../../../../skills");
-export const usage = "skills lease-rebase <parent> <parent-old-tip> <branch>...";
+export const usage = "renga lease-rebase <parent> <parent-old-tip> <branch>...";
 export const leaseRebase: StackVerb = (args, io) => leaseRebaseVerb(args, usage, root, io);
 
 export async function leaseCase(fixture: StackCase, name: string, shared = "base") {

@@ -16,21 +16,21 @@ Starting the same session again, after a resume, a clear or a compaction, adds a
 ## The Commands
 
 ```sh
-skills sessions scan
-skills sessions list [Project] [--plan <Project>/<id>]
-skills sessions show <session> [--digest]
-skills sessions policy <Project> [full|redacted|stats|off]
-skills sessions restore [--project <Project>] [--since <time>]
+renga sessions scan
+renga sessions list [Project] [--plan <Project>/<id>]
+renga sessions show <session> [--digest]
+renga sessions policy <Project> [full|redacted|stats|off]
+renga sessions restore [--project <Project>] [--since <time>]
 ```
 
 ### Scan
 
-`skills sessions scan` reads the transcripts under `~/.claude/projects` and `~/.codex/sessions` and records each session's stats: tokens in, out, cache read and cache write per model and effort, tool calls by name, record counts, start and end. It reads each file from where the last scan stopped, so a second scan with no new turns reads nothing. A file that shrank or whose first line changed is read again from the start. A Codex subagent thread folds into the session that started it. Where it keeps its place is `sessions-scan.db` beside the store, which never syncs.
+`renga sessions scan` reads the transcripts under `~/.claude/projects` and `~/.codex/sessions` and records each session's stats: tokens in, out, cache read and cache write per model and effort, tool calls by name, record counts, start and end. It reads each file from where the last scan stopped, so a second scan with no new turns reads nothing. A file that shrank or whose first line changed is read again from the start. A Codex subagent thread folds into the session that started it. Where it keeps its place is `sessions-scan.db` beside the store, which never syncs.
 
 ```
-$ skills sessions scan
+$ renga sessions scan
 scanned 2 transcripts, 2 changed
-$ skills sessions scan
+$ renga sessions scan
 scanned 0 transcripts, 0 changed
 ```
 
@@ -38,10 +38,10 @@ A transcript the hook never saw gets its `session` event from the scan.
 
 ### List
 
-`skills sessions list` prints one tab separated line per session: host, session id, project, linked plans, branch, the label of the [machine](/workflow/machines) that recorded it, start, end, each model with its effort, total tokens and policy. A project narrows it to that project, and `--plan` to the sessions linked to one plan.
+`renga sessions list` prints one tab separated line per session: host, session id, project, linked plans, branch, the label of the [machine](/workflow/machines) that recorded it, start, end, each model with its effort, total tokens and policy. A project narrows it to that project, and `--plan` to the sessions linked to one plan.
 
 ```
-$ skills sessions list --plan Alpha/001
+$ renga sessions list --plan Alpha/001
 claude	claude-fixture	Alpha	001	feat/one	Studio Mac	2026-11-07T10:00:07Z	2026-11-07T10:03:16Z	claude-opus-5-5/-,claude-sonnet-5-5/medium	2403	redacted
 codex	codex-fixture	Alpha	001	feat/one	Studio Mac	2026-11-07T10:00:00Z	2026-11-07T10:01:10Z	gpt-6.1-sol/high,gpt-6.1-terra/medium	25000	redacted
 ```
@@ -50,10 +50,10 @@ Sessions under an `off` project are left out.
 
 ### Show
 
-`skills sessions show <session>` prints the session's list line, then one field per line.
+`renga sessions show <session>` prints the session's list line, then one field per line.
 
 ```
-$ skills sessions show claude-fixture
+$ renga sessions show claude-fixture
 claude	claude-fixture	Alpha	001	feat/one	Studio Mac	2026-11-07T10:00:07Z	2026-11-07T10:03:16Z	claude-opus-5-5/-,claude-sonnet-5-5/medium	2403	redacted
 host claude
 project Alpha
@@ -76,21 +76,21 @@ With `--digest` it adds the digest below the fields: each prompt with the last r
 Prompt: My AWS key is [redacted:aws-access-token], can you check why the deploy fails?
 ```
 
-It prints `digest: transcript missing` when the transcript is no longer on this machine. Apart from that same redacted digest, which the dashboard's Sessions view and `skills plans adopt` also show, `sessions show` is the only local printer of transcript text. All three refuse a session whose policy is `stats` or `off`:
+It prints `digest: transcript missing` when the transcript is no longer on this machine. Apart from that same redacted digest, which the dashboard's Sessions view and `renga plans adopt` also show, `sessions show` is the only local printer of transcript text. All three refuse a session whose policy is `stats` or `off`:
 
 ```
-$ skills sessions show claude-fixture
+$ renga sessions show claude-fixture
 show: claude-fixture is under policy stats
 ```
 
 ### Policy
 
-`skills sessions policy <Project>` prints the project's policy, and with a value sets it. A project that never had one is `redacted`.
+`renga sessions policy <Project>` prints the project's policy, and with a value sets it. A project that never had one is `redacted`.
 
 ```
-$ skills sessions policy Alpha
+$ renga sessions policy Alpha
 Alpha redacted (default)
-$ skills sessions policy Alpha stats
+$ renga sessions policy Alpha stats
 Alpha stats
 ```
 
@@ -100,7 +100,7 @@ A session linked to several projects, through a branch two projects share or a c
 
 ## What leaves the machine
 
-Nothing about a session leaves except through hub sync, and only while `HUB_URL` is set. Every event and blob is encrypted on this machine before it goes. `session` and `session-stats` events and blob deletions travel on every sync: `skills hub sync`, and the quiet 2 second sync that runs after each verb that writes, at session start and under `skills dash`, which prints no line, never changes a verb's exit code and leaves what it could not send for the next sync. Transcript chunks and digests are cut only by a `skills hub sync` someone runs, and a chunk it cut but could not send goes with whichever sync runs next. Each policy sends:
+Nothing about a session leaves except through hub sync, and only while `HUB_URL` is set. Every event and blob is encrypted on this machine before it goes. `session` and `session-stats` events and blob deletions travel on every sync: `renga hub sync`, and the quiet 2 second sync that runs after each verb that writes, at session start and under `renga dash`, which prints no line, never changes a verb's exit code and leaves what it could not send for the next sync. Transcript chunks and digests are cut only by a `renga hub sync` someone runs, and a chunk it cut but could not send goes with whichever sync runs next. Each policy sends:
 
 - `off`: nothing new. Transcript and digest blobs sent earlier are deleted from the hub. Session and stats events sent earlier stay there, encrypted. Locally, the hook records no new session and `list` hides the project's sessions.
 - `stats`: `session` events (host, session id, machine, project, plan ids, branch, times) and `session-stats` events (models, efforts, token counts, tool names and counts, record counts, times). No text, no paths. Transcript and digest blobs sent earlier are deleted from the hub.
@@ -109,14 +109,14 @@ Nothing about a session leaves except through hub sync, and only while `HUB_URL`
 
 Every string field of a `session`, `session-stats` or `transcript` event, such as a branch name, a tool name or a path, passes through the redactor before it leaves, whatever the policy. The transcript chunks themselves are redacted under `redacted` only.
 
-Transcript lines a session wrote while its policy was `stats` stay local for good, whether the policy was loosened on this machine or on another one, and lines written outside that period follow the current policy. Each line is placed by the time its transcript records for it. A line with no time stays local when a `stats` period falls anywhere between the timed lines around it, the last change to the file standing in when no timed line follows it. Once any project its session belongs to has been under `stats`, a line with no timed line before it is held back too. Loosening a project from `stats` with `skills sessions policy` also passes over every complete line its recorded sessions have on disk at that moment, so a line it cannot place stays local too. When it cannot read a transcript or list a transcript folder it refuses with `sessions policy: <reason>` and leaves the policy as it was. A session that ran entirely under `off` was never recorded, so the store has no record of it to hold back. If the project later moves to `redacted` or `full` while that transcript is still on disk, the next scan records it as a new session and sends all of it.
+Transcript lines a session wrote while its policy was `stats` stay local for good, whether the policy was loosened on this machine or on another one, and lines written outside that period follow the current policy. Each line is placed by the time its transcript records for it. A line with no time stays local when a `stats` period falls anywhere between the timed lines around it, the last change to the file standing in when no timed line follows it. Once any project its session belongs to has been under `stats`, a line with no timed line before it is held back too. Loosening a project from `stats` with `renga sessions policy` also passes over every complete line its recorded sessions have on disk at that moment, so a line it cannot place stays local too. When it cannot read a transcript or list a transcript folder it refuses with `sessions policy: <reason>` and leaves the policy as it was. A session that ran entirely under `off` was never recorded, so the store has no record of it to hold back. If the project later moves to `redacted` or `full` while that transcript is still on disk, the next scan records it as a new session and sends all of it.
 
 ### Lowering a Policy
 
-Moving a project to `stats` or `off` queues the deletion of every transcript and digest blob sent for that project's sessions. The quiet sync `skills sessions policy` runs itself tries it first and prints no line, and every later sync tries again until it goes through. When that first try could not reach the hub, the `skills hub sync` that sends the deletions prints how many:
+Moving a project to `stats` or `off` queues the deletion of every transcript and digest blob sent for that project's sessions. The quiet sync `renga sessions policy` runs itself tries it first and prints no line, and every later sync tries again until it goes through. When that first try could not reach the hub, the `renga hub sync` that sends the deletions prints how many:
 
 ```
-$ skills hub sync
+$ renga hub sync
 deleted 4 blobs
 pushed 5 events, 0 blobs, pulled 1 events, 0 blobs, conflicts 0
 ```
@@ -130,10 +130,10 @@ Deletion is best effort. The hub's Litestream replicas, and every device holding
 Redaction runs on this machine, before any transcript text is indexed, chunked, pushed or printed, except the chunks of a `full` transcript, which leave as written. Each hit becomes `[redacted:<rule>]`, and no rule matches that marker, so redacting twice changes nothing. A JSON line with no hit stays byte for byte the same. Three rule families:
 
 - The rule set, by rule id, such as `[redacted:aws-access-token]` or `[redacted:github-pat]`.
-- `env`: values of eight or more characters assigned in `.env` and `.env.*` files at the session's cwd and its checkout root. Example, sample and template files are skipped, and so are values that read as plain words, numbers, paths or URLs, unless the name says secret. When the cwd is gone, as it is once a merged worktree is removed, or was never recorded, the values come from this machine's checkout of the session's project, the one `skills machine refresh` records in its [machine facts](/workflow/machines#what-a-machine-records). A value that lived only in the removed directory is unknown there, and with no directory to read the text still leaves, redacted by the rule set and `entropy` alone.
+- `env`: values of eight or more characters assigned in `.env` and `.env.*` files at the session's cwd and its checkout root. Example, sample and template files are skipped, and so are values that read as plain words, numbers, paths or URLs, unless the name says secret. When the cwd is gone, as it is once a merged worktree is removed, or was never recorded, the values come from this machine's checkout of the session's project, the one `renga machine refresh` records in its [machine facts](/workflow/machines#what-a-machine-records). A value that lived only in the removed directory is unknown there, and with no directory to read the text still leaves, redacted by the rule set and `entropy` alone.
 - `entropy`: a token of twenty or more characters with 3.5 bits of entropy per character or more, within 48 characters after a name like `key`, `token`, `secret`, `password`, `auth`, `bearer`, `credential` or `cookie`. Git shas, sha256 digests and UUIDs stay untouched in prose, and are replaced only when spaces or quotes alone sit between the name and the token, as in `--token <uuid>` or `Bearer <hex>`.
 
-A password in a URL, such as `https://user:pass@host`, is also replaced, as `[redacted:url-userinfo]`. So is the credential of a Basic `Authorization` header, such as `Authorization: Basic dXNlcjpwYXNz`, as `[redacted:auth-header]`. So is a hub recovery code, the 20 groups of four characters `skills hub init` prints, spaced or hyphenated and in either letter case, as `[redacted:recovery-code]`.
+A password in a URL, such as `https://user:pass@host`, is also replaced, as `[redacted:url-userinfo]`. So is the credential of a Basic `Authorization` header, such as `Authorization: Basic dXNlcjpwYXNz`, as `[redacted:auth-header]`. So is a hub recovery code, the 20 groups of four characters `renga hub init` prints, spaced or hyphenated and in either letter case, as `[redacted:recovery-code]`.
 
 ### The Rule Set
 
@@ -141,10 +141,10 @@ The rule set is gitleaks' `config/gitleaks.toml` at tag v8.30.1, MIT licensed, v
 
 ## Restoring on Another Machine
 
-`skills sessions restore` writes each session another machine recorded back into this machine's host directory, so the host can resume it. `--project` narrows it to one project, and `--since` to sessions started at or after a time or a `YYYY-MM-DD` day.
+`renga sessions restore` writes each session another machine recorded back into this machine's host directory, so the host can resume it. `--project` narrows it to one project, and `--since` to sessions started at or after a time or a `YYYY-MM-DD` day.
 
 ```
-$ skills sessions restore
+$ renga sessions restore
 wrote claude claude-fixture /tmp/plans-256/b/home/.claude/projects/-tmp-plans-256-b-checkout-Alpha/claude-fixture.jsonl
 cd /tmp/plans-256/b/checkout/Alpha && claude --resume claude-fixture
 wrote codex codex-fixture /tmp/plans-256/b/home/.codex/sessions/2026/11/07/rollout-2026-11-07T10-00-00-codex-fixture.jsonl
@@ -167,7 +167,7 @@ Claude transcripts land under `~/.claude/projects/<encoded local root>/<session>
 A host file that already exists is skipped and named, never replaced, and the file is created only if it is still missing at the moment of writing. Running restore again is safe:
 
 ```
-$ skills sessions restore
+$ renga sessions restore
 skipped claude claude-fixture exists
 skipped codex codex-fixture exists
 restored 0, skipped 2

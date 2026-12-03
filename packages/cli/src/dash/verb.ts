@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import type { SyncState } from "skills-core";
+import type { SyncState } from "renga-core";
 import cli from "../../package.json";
 import { dashFetchUsage, dashUsage } from "../areas/dash.ts";
 import type { Io } from "../io.ts";
@@ -51,7 +51,7 @@ function untilStopped(): Promise<void> {
 }
 
 function storeProblem(plansDb: string): string | undefined {
-  if (!existsSync(plansDb)) return `no plans.db at ${plansDb}, run skills plans import`;
+  if (!existsSync(plansDb)) return `no plans.db at ${plansDb}, run renga plans import`;
 
   try {
     openReadOnly(plansDb).close();

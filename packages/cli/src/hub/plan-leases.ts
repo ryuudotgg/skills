@@ -9,7 +9,7 @@ import {
   randomId,
   type LeaseHeld,
   type PlanLeases,
-} from "skills-core";
+} from "renga-core";
 import { openPlansStore } from "../plans/commit.ts";
 import { plansDir } from "../plans/index-tsv.ts";
 import { leasesIn, recordHeld, recordReleased } from "../plans/leases.ts";

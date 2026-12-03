@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { SESSION_EVENT, type Host, type SessionStats } from "skills-core";
+import { SESSION_EVENT, type Host, type SessionStats } from "renga-core";
 import type { Store } from "../plans/store.ts";
 import { SCAN_DB, sessionKey } from "./policy.ts";
 import { foldStats, lessStats, type Progress } from "./transcripts.ts";

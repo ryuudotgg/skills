@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { renderIndex } from "skills-core";
+import { renderIndex } from "renga-core";
 import { captureIo } from "../test/fixtures.ts";
 import { importStore } from "./import.ts";
 import { recallVerb } from "./recall-verb.ts";
@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 async function fixture(): Promise<{ root: string; env: NodeJS.ProcessEnv }> {
-  const root = join(mkdtempSync(join(tmpdir(), "skills-recall-verb-")), "plans");
+  const root = join(mkdtempSync(join(tmpdir(), "renga-recall-verb-")), "plans");
   temporary.push(join(root, ".."));
   cpSync(FIXTURE, root, { recursive: true });
 

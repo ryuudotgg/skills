@@ -45,8 +45,8 @@ const installerVariables = new Set([
   "OPENCODE_CONFIG_DIR",
   "PLANS_DIR",
   "SEED_DIRS",
-  "SKILLS_CONF",
-  "SKILLS_INSTALL_SHIPPED_TO",
+  "RENGA_CONF",
+  "RENGA_INSTALL_SHIPPED_TO",
   "XDG_CONFIG_HOME",
 ]);
 

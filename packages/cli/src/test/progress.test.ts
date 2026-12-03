@@ -32,7 +32,7 @@ const states: SuiteState[] = [
 test("one row per suite in run order, lined up, with live seconds and the estimate", () => {
   expect(renderTable(states, view())).toEqual([
     "",
-    "skills test · ~/skills",
+    "renga test · ~/skills",
     "",
     "  bun        running  42s of ~70s",
     "  docs       ok       8.0s",

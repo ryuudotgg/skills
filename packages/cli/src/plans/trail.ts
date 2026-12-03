@@ -1,4 +1,4 @@
-import { flatten, TRAIL_COLUMNS, type TrailEntry } from "skills-core";
+import { flatten, TRAIL_COLUMNS, type TrailEntry } from "renga-core";
 import { cutCodePoints, parseTableText, parseTsvRow } from "./index-tsv.ts";
 
 export const TRAIL_FILE = "log.tsv";

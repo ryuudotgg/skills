@@ -7,20 +7,20 @@ description: "The environment variables the installer, the hooks and the skills 
 
 Prerequisites: git, gh and Bun 1.4.0 or newer. Installing needs no Python.
 
-`install.sh` bootstraps `skills install`, which reads these variables. Paths default under your home directory. The setup questions run only with no flags other than `--verbose`, terminal stdin and stdout, and `CI` unset. At a terminal a run with flags still asks two things: the hub question for `--with hub` when no hub is set, and the confirmation of weakening rule changes. Delivery mode and optional skills also work non-interactively with `--with` and `--without`. The arm roster works non-interactively with `--arms`, and the auto update choice with `--auto-update`. At a terminal the output is one row per tool with what changed and anything that needs a look; `--verbose` lists every line. Redirected output keeps one line per item and prints every block in full.
+`install.sh` bootstraps `renga install`, which reads these variables. Paths default under your home directory. The setup questions run only with no flags other than `--verbose`, terminal stdin and stdout, and `CI` unset. At a terminal a run with flags still asks two things: the hub question for `--with hub` when no hub is set, and the confirmation of weakening rule changes. Delivery mode and optional skills also work non-interactively with `--with` and `--without`. The arm roster works non-interactively with `--arms`, and the auto update choice with `--auto-update`. At a terminal the output is one row per tool with what changed and anything that needs a look; `--verbose` lists every line. Redirected output keeps one line per item and prints every block in full.
 
-| Variable      | Default                                                                 | What it does                                                                                                                                                                                                                                                                            |
-| ------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENTS_DIR`  | `~/.agents/skills`                                                      | The canonical store the skills are linked into. All four hook commands run the CLI through its playbook link.                                                                                                                                                                           |
-| `CLAUDE_HOME` | `$CLAUDE_CONFIG_DIR`, else `~/.claude`                                  | Where agents are copied, the parent of the Claude Code skills directory, and where retired hook copies are checked. Settings follow `CLAUDE_CONFIG_DIR`, else `~/.claude`, independently of this variable. When it points elsewhere, every run prints a warn line.                      |
-| `CODEX_HOME`  | `~/.codex`                                                              | Where missing skills entries are added to `hooks.json`.                                                                                                                                                                                                                                 |
-| `SKILLS_CONF` | `~/.agents/skills.conf`                                                 | Where the delivery mode and optional skills are saved. SessionStart, the commit guard and `skills publish` read it in the CLI, and skill text reads it through `skills delivery`. It must be absolute: the installer refuses a relative path, and every reader treats one as hands-off. |
-| `SEED_DIRS`   | `$CLAUDE_HOME/skills` and `~/.codex/skills`                             | Space separated skills directories, each created when its parent directory exists. The Codex entry stays `~/.codex` even when `CODEX_HOME` is set.                                                                                                                                      |
-| `EXTRA_DIRS`  | `~/.cursor/skills`, `~/.config/opencode/skills` and `~/.copilot/skills` | Space separated skills directories that get links only when they already exist.                                                                                                                                                                                                         |
+| Variable      | Default                                                                 | What it does                                                                                                                                                                                                                                                                          |
+| ------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENTS_DIR`  | `~/.agents/skills`                                                      | The canonical store the skills are linked into. All four hook commands run the CLI through its playbook link.                                                                                                                                                                         |
+| `CLAUDE_HOME` | `$CLAUDE_CONFIG_DIR`, else `~/.claude`                                  | Where agents are copied, the parent of the Claude Code skills directory, and where retired hook copies are checked. Settings follow `CLAUDE_CONFIG_DIR`, else `~/.claude`, independently of this variable. When it points elsewhere, every run prints a warn line.                    |
+| `CODEX_HOME`  | `~/.codex`                                                              | Where missing Renga entries are added to `hooks.json`.                                                                                                                                                                                                                                |
+| `RENGA_CONF`  | `~/.agents/renga.conf`                                                  | Where the delivery mode and optional skills are saved. SessionStart, the commit guard and `renga publish` read it in the CLI, and skill text reads it through `renga delivery`. It must be absolute: the installer refuses a relative path, and every reader treats one as hands-off. |
+| `SEED_DIRS`   | `$CLAUDE_HOME/skills` and `~/.codex/skills`                             | Space separated skills directories, each created when its parent directory exists. The Codex entry stays `~/.codex` even when `CODEX_HOME` is set.                                                                                                                                    |
+| `EXTRA_DIRS`  | `~/.cursor/skills`, `~/.config/opencode/skills` and `~/.copilot/skills` | Space separated skills directories that get links only when they already exist.                                                                                                                                                                                                       |
 
 ## Rule Levels
 
-Set `AGENT_RULES` in `~/.agents/skills.conf` to manage Claude Code permission rules, the Codex [rules file](/agents/codex#rules) and the OpenCode [rule groups](/agents/opencode#rule-groups) on each install run. When the Claude Code, Codex or OpenCode directory exists, the interactive installer sets it through the Deny, Ask, Customize or Don't manage prompt. Customize saves per-group overrides. Choosing Deny or Ask clears those overrides. Don't manage lets you remove owned entries or leave them in place. The [delivery mode](/delivery) selects the recommended set.
+Set `AGENT_RULES` in `~/.agents/renga.conf` to manage Claude Code permission rules, the Codex [rules file](/agents/codex#rules) and the OpenCode [rule groups](/agents/opencode#rule-groups) on each install run. When the Claude Code, Codex or OpenCode directory exists, the interactive installer sets it through the Deny, Ask, Customize or Don't manage prompt. Customize saves per-group overrides. Choosing Deny or Ask clears those overrides. Don't manage lets you remove owned entries or leave them in place. The [delivery mode](/delivery) selects the recommended set.
 
 | Key           | Value  | What it does                                                             |
 | ------------- | ------ | ------------------------------------------------------------------------ |
@@ -39,20 +39,20 @@ Removing a live deny or ask, moving deny to ask, adding an allow, or rewriting a
 
 ## Claude hook declines
 
-`CLAUDE_HOOK_<TARGET>=off` in `skills.conf` prevents adding or replacing that Claude hook. Targets are `SESSION_START`, `PRE_TOOL_USE`, `POST_TOOL_USE` and `STOP`. Unticking a hook in the drift prompt saves this key. Delete the line to re-enable it. The key does not remove a skills command already in settings or affect Codex hooks. Hooks are managed independently of `AGENT_RULES`.
+`CLAUDE_HOOK_<TARGET>=off` in `renga.conf` prevents adding or replacing that Claude hook. Targets are `SESSION_START`, `PRE_TOOL_USE`, `POST_TOOL_USE` and `STOP`. Unticking a hook in the drift prompt saves this key. Delete the line to re-enable it. The key does not remove a renga command already in settings or affect Codex hooks. Hooks are managed independently of `AGENT_RULES`.
 
 ## Auto Update
 
-`AUTO_UPDATE` in `skills.conf` decides whether skills moves its checkout to new releases on its own. The installer asks right after the delivery mode, preselecting the saved value, or `notify` when the key is unset or holds anything else. An install from before the key existed asks on its next interactive run.
+`AUTO_UPDATE` in `renga.conf` decides whether Renga moves its checkout to new releases on its own. The installer asks right after the delivery mode, preselecting the saved value, or `notify` when the key is unset or holds anything else. An install from before the key existed asks on its next interactive run.
 
-| Value                    | What it does                                                                                                   |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `off`                    | Never checks for releases.                                                                                     |
-| `notify`                 | Checks daily and says when a release is out, for you to run `skills update`.                                   |
-| `on`                     | Installs each release as `skills update` would, so that release's code then runs in every hook without asking. |
-| unset or any other value | Behaves as `off`.                                                                                              |
+| Value                    | What it does                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `off`                    | Never checks for releases.                                                                                    |
+| `notify`                 | Checks daily and says when a release is out, for you to run `renga update`.                                   |
+| `on`                     | Installs each release as `renga update` would, so that release's code then runs in every hook without asking. |
+| unset or any other value | Behaves as `off`.                                                                                             |
 
-`--auto-update off|notify|on` or `--auto-update=<value>` saves the choice without a prompt and keeps every other line. Empty or repeated flags are usage errors, and any other value fails before the installer writes anything. A run that does not prompt and finds the key unset or invalid leaves it alone and prints one `note` line naming the key and how to choose. When the key is set more than once, the last line counts, and the next choice you save keeps one line. `SKILLS_AUTO_UPDATE=0` in the environment refuses every update whatever the key holds, `skills update` run by hand included.
+`--auto-update off|notify|on` or `--auto-update=<value>` saves the choice without a prompt and keeps every other line. Empty or repeated flags are usage errors, and any other value fails before the installer writes anything. A run that does not prompt and finds the key unset or invalid leaves it alone and prints one `note` line naming the key and how to choose. When the key is set more than once, the last line counts, and the next choice you save keeps one line. `RENGA_AUTO_UPDATE=0` in the environment refuses every update whatever the key holds, `renga update` run by hand included.
 
 The daily run starts from the session start hook, in the background, and its result shows on the next session start. While the key is unset, a session start says so at most once a day. [Session brief](/hooks/session-brief#updates) lists each notice.
 
@@ -62,7 +62,7 @@ The daily run starts from the session start hook, in the background, and its res
 
 ## Fast Mode
 
-Two optional lines in `skills.conf` turn on fast mode per provider. Both default to `no`. `skills fast-mode` prints the value each one resolves to, with a note for a bad or repeated line.
+Two optional lines in `renga.conf` turn on fast mode per provider. Both default to `no`. `renga fast-mode` prints the value each one resolves to, with a note for a bad or repeated line.
 
 ```
 CODEX_FAST_MODE=yes
@@ -76,7 +76,7 @@ CLAUDE_FAST_MODE=yes
 
 ## Wave Threads
 
-`/plans wave` starts one thread per ready plan in T3 Code. Two optional lines in `skills.conf` pick the model and effort those threads run at. Without them, each thread runs at the model and effort of the thread that started the wave. `skills plans wave <Project>` prints the values they resolve to and writes nothing, with a note for a bad or repeated line.
+`/plans wave` starts one thread per ready plan in T3 Code. Two optional lines in `renga.conf` pick the model and effort those threads run at. Without them, each thread runs at the model and effort of the thread that started the wave. `renga plans wave <Project>` prints the values they resolve to and writes nothing, with a note for a bad or repeated line.
 
 ```
 PLANS_WAVE_MODEL=claudeAgent/claude-opus-5-5
@@ -92,7 +92,7 @@ Fast mode for a wave thread follows `CLAUDE_FAST_MODE` or `CODEX_FAST_MODE` by t
 
 ## Arm Roster
 
-`ARMS_ROSTER` in `skills.conf` selects the arm families for delegated work. Without the key, the default is Claude and Codex. OpenCode is opt in. The installer asks for the roster after optional skills and reviewers, before rule levels, and keeps the saved choices on reruns. Non-terminal runs leave the roster unchanged unless you pass `--arms`.
+`ARMS_ROSTER` in `renga.conf` selects the arm families for delegated work. Without the key, the default is Claude and Codex. OpenCode is opt in. The installer asks for the roster after optional skills and reviewers, before rule levels, and keeps the saved choices on reruns. Non-terminal runs leave the roster unchanged unless you pass `--arms`.
 
 The value is a space-separated list of `claude`, `codex`, `opencode` and `<tier>=<provider/model>[#variant]` tokens. Tiers are `luna`, `terra`, `sol` and `astra`. OpenCode requires a `sol` model. Other tiers are optional. A missing tier takes the nearest configured tier above it, but `astra` serves critical work only. Tier tokens require `opencode` in the roster.
 
@@ -107,7 +107,7 @@ ARMS_ROSTER=claude opencode terra=opencode-go/glm-5.3#high sol=opencode-go/kimi-
 ./install.sh --arms "claude opencode sol=opencode-go/kimi-k3#max"
 ```
 
-`skills arms` prints one line per chosen family, including whether its CLI is on `PATH`. It prints only explicitly configured OpenCode tiers, in `luna terra sol astra` order. A last line names who writes the code. For example:
+`renga arms` prints one line per chosen family, including whether its CLI is on `PATH`. It prints only explicitly configured OpenCode tiers, in `luna terra sol astra` order. A last line names who writes the code. For example:
 
 ```
 claude cli=yes
@@ -115,11 +115,11 @@ opencode cli=yes terra=opencode-go/glm-5.3#high sol=opencode-go/kimi-k3#max
 implementation=lead
 ```
 
-Malformed saved tokens are skipped with `arms: ` notes on stderr. A repeated key uses its first row. Without `opencode` on `PATH`, the interactive option is disabled and any saved OpenCode choices stay unchanged. A catalog read failure, or a catalog command that runs past 15 seconds, also keeps saved OpenCode choices. A malformed line elsewhere in `skills.conf` does not change the roster `skills arms` reads.
+Malformed saved tokens are skipped with `arms: ` notes on stderr. A repeated key uses its first row. Without `opencode` on `PATH`, the interactive option is disabled and any saved OpenCode choices stay unchanged. A catalog read failure, or a catalog command that runs past 15 seconds, also keeps saved OpenCode choices. A malformed line elsewhere in `renga.conf` does not change the roster `renga arms` reads.
 
 ## Implementation Arm
 
-The lead agent writes the code, and the review arm reads the diff before it ships. `ARMS_IMPLEMENTATION` in `skills.conf` hands every implementation to an arm instead. The value is `lead`, the default, or a family the roster chooses, `codex` or `opencode`. The arm takes the tier the route names for the work.
+The lead agent writes the code, and the review arm reads the diff before it ships. `ARMS_IMPLEMENTATION` in `renga.conf` hands every implementation to an arm instead. The value is `lead`, the default, or a family the roster chooses, `codex` or `opencode`. The arm takes the tier the route names for the work.
 
 ```
 ARMS_IMPLEMENTATION=codex
@@ -129,29 +129,29 @@ A value outside those three, or a family the roster leaves out, keeps the lead w
 
 ## PR Body
 
-By default `skills publish` opens every PR with an empty description and leaves the body to the review bot. `PR_BODY=agent` lets the agent write it instead. The agent writes two to four sentences of plain prose to a file, and `skills publish --body <file>` sets it as the description of a new PR, or in place of the body `gh stack submit` generated on a stack layer.
+By default `renga publish` opens every PR with an empty description and leaves the body to the review bot. `PR_BODY=agent` lets the agent write it instead. The agent writes two to four sentences of plain prose to a file, and `renga publish --body <file>` sets it as the description of a new PR, or in place of the body `gh stack submit` generated on a stack layer.
 
 ```
 PR_BODY=agent
 ```
 
-The key can be set in two places. The `skills.conf` line applies on this machine. `skills.pr-body` in a repository's local git config applies to that repository, and when it holds a valid value it wins over the `skills.conf` line.
+The key can be set in two places. The `renga.conf` line applies on this machine. `renga.pr-body` in a repository's local git config applies to that repository, and when it holds a valid value it wins over the `renga.conf` line.
 
 ```bash
-git config --local skills.pr-body agent
+git config --local renga.pr-body agent
 ```
 
-| Value   | What `skills publish` does                                                                                                                                                                                 |
+| Value   | What `renga publish` does                                                                                                                                                                                  |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `agent` | Requires `--body <file>` and refuses without it. Sets the file as the body when the PR has none, has the repository's PR template, or has the body `gh stack` generated.                                   |
 | `off`   | Opens the PR with an empty body. `--body` is a usage error.                                                                                                                                                |
 | unset   | Behaves as `off`. A value outside `off` and `agent`, or a key set twice in one place, is skipped with a `settings:` note on stderr, so the other place decides, or `off` when neither holds a valid value. |
 
-A body someone already wrote is never replaced: publish keeps it and prints `kept the existing body` on stderr. So a rerun after a failed run keeps the body an earlier run already set. Before any commit or push, publish runs the same check `skills review reply` runs, and refuses a body that names a plan id, mentions an installed reviewer's handle, holds a path under a home directory, or holds a secret. Agents never write either setting: the commit guard blocks a `git config` command that names a `skills.` key.
+A body someone already wrote is never replaced: publish keeps it and prints `kept the existing body` on stderr. So a rerun after a failed run keeps the body an earlier run already set. Before any commit or push, publish runs the same check `renga review reply` runs, and refuses a body that names a plan id, mentions an installed reviewer's handle, holds a path under a home directory, or holds a secret. Agents never write either setting: the commit guard blocks a `git config` command that names a `renga.` key.
 
 ## Agent Disclosure
 
-`AGENT_DISCLOSURE=on` makes the text an agent posts to GitHub as your account say so. Each reply `skills review reply` posts in a reviewer thread, and each PR body `skills publish --body <file>` sets, then starts with this sentence and a blank line:
+`AGENT_DISCLOSURE=on` makes the text an agent posts to GitHub as your account say so. Each reply `renga review reply` posts in a reviewer thread, and each PR body `renga publish --body <file>` sets, then starts with this sentence and a blank line:
 
 ```text
 An agent posted this on behalf of this account.
@@ -161,57 +161,57 @@ An agent posted this on behalf of this account.
 AGENT_DISCLOSURE=on
 ```
 
-The key can be set in two places. The `skills.conf` line applies on this machine. `skills.agent-disclosure` in a repository's local git config applies to that repository, and when it holds a valid value it wins over the `skills.conf` line.
+The key can be set in two places. The `renga.conf` line applies on this machine. `renga.agent-disclosure` in a repository's local git config applies to that repository, and when it holds a valid value it wins over the `renga.conf` line.
 
 ```bash
-git config --local skills.agent-disclosure on
+git config --local renga.agent-disclosure on
 ```
 
-| Value | What `skills review reply` and `skills publish` do                                                                                                                                                      |
+| Value | What `renga review reply` and `renga publish` do                                                                                                                                                        |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `on`  | Put the sentence and a blank line before the reply or the agent PR body.                                                                                                                                |
 | `off` | Post the text as written.                                                                                                                                                                               |
 | unset | Behaves as `off`. A value outside `off` and `on`, or a key set twice in one place, is skipped with a `settings:` note on stderr, so the other place decides, or `off` when neither holds a valid value. |
 
-The key changes what gets posted, never whether: a reply still needs prs mode and an active reviewer, and a PR body still needs `PR_BODY=agent`. The outgoing text check reads the text before the sentence goes on. A reply already in the thread counts as the answer with or without the sentence, so a rerun after a failed resolve posts nothing, and neither does a thread answered before you turned the key on. Agents never write either setting: the commit guard blocks a `git config` command that names a `skills.` key.
+The key changes what gets posted, never whether: a reply still needs prs mode and an active reviewer, and a PR body still needs `PR_BODY=agent`. The outgoing text check reads the text before the sentence goes on. A reply already in the thread counts as the answer with or without the sentence, so a rerun after a failed resolve posts nothing, and neither does a thread answered before you turned the key on. Agents never write either setting: the commit guard blocks a `git config` command that names a `renga.` key.
 
 ## Reviewer Roles
 
 Each reviewer's `role` is `required` or `advisory`, and [Roles](/delivery/reviewers#roles) says what each one does to a PR. It is read from three layers, and the last valid value wins:
 
 1. The default in the reviewer's own `reviewer.conf`.
-2. `<REVIEWER>_ROLE` in `skills.conf`, for every repo on this machine.
-3. `skills.<reviewer>.role` in a repo's local git config, for that repo alone.
+2. `<REVIEWER>_ROLE` in `renga.conf`, for every repo on this machine.
+3. `renga.<reviewer>.role` in a repo's local git config, for that repo alone.
 
 ```
 CODERABBIT_ROLE=advisory
 ```
 
 ```bash
-git config --local skills.coderabbit.role advisory
+git config --local renga.coderabbit.role advisory
 ```
 
-`skills settings <reviewer>` prints the role that applies in the current repo. A value other than `required` or `advisory` is skipped with a note and leaves the layer below it in place. Agents never write either layer above the default.
+`renga settings <reviewer>` prints the role that applies in the current repo. A value other than `required` or `advisory` is skipped with a note and leaves the layer below it in place. Agents never write either layer above the default.
 
 ## Audit Digest
 
-`AUDIT_DIGEST=weekly` in `skills.conf` lets `/plans schedule` register one task per machine in T3 Code's scheduler. Every Monday at 09:00 it opens a fresh thread that runs `skills audit --days 7 --prs --digest` and posts the output. The thread stays in your active list until you read it. Without the key, `/plans schedule` registers nothing.
+`AUDIT_DIGEST=weekly` in `renga.conf` lets `/plans schedule` register one task per machine in T3 Code's scheduler. Every Monday at 09:00 it opens a fresh thread that runs `renga audit --days 7 --prs --digest` and posts the output. The thread stays in your active list until you read it. Without the key, `/plans schedule` registers nothing.
 
 ```
 AUDIT_DIGEST=weekly
 ```
 
-`--digest` saves the run as `<plans>/audit/<repository>/<UTC date>.json`, the repository being the main checkout's folder name, and compares it with that repository's newest saved run from an earlier date. `skills audit --compare <old.json> <new.json>` prints the same comparison for any two saved runs. With only `<old.json>` it compares against a fresh run. Each field line starts with `flag`, `ok`, `new` or `gone`, and the newer run's notes follow as `Note:` lines, so a source that failed to read is named. Higher is worse for every field. A time or count is flagged at a 25% rise or more, a share at 5 percentage points or more, and a field missing or zero in the old run prints as `new` unless it is still zero. `--compare` takes no `--json`.
+`--digest` saves the run as `<plans>/audit/<repository>/<UTC date>.json`, the repository being the main checkout's folder name, and compares it with that repository's newest saved run from an earlier date. `renga audit --compare <old.json> <new.json>` prints the same comparison for any two saved runs. With only `<old.json>` it compares against a fresh run. Each field line starts with `flag`, `ok`, `new` or `gone`, and the newer run's notes follow as `Note:` lines, so a source that failed to read is named. Higher is worse for every field. A time or count is flagged at a 25% rise or more, a share at 5 percentage points or more, and a field missing or zero in the old run prints as `new` unless it is still zero. `--compare` takes no `--json`.
 
 ## Weekly Digest
 
-`DIGEST_WEEKLY` in `skills.conf` lets `/plans schedule` register one task per machine in T3 Code's scheduler. Every Monday at 09:00 it opens a fresh thread that runs `skills digest` for the week just finished, which the dashboard's digests view then shows, and the thread settles itself unless the verb failed. [Dashboard](/workflow/dashboard#weekly-digest) describes the digest.
+`DIGEST_WEEKLY` in `renga.conf` lets `/plans schedule` register one task per machine in T3 Code's scheduler. Every Monday at 09:00 it opens a fresh thread that runs `renga digest` for the week just finished, which the dashboard's digests view then shows, and the thread settles itself unless the verb failed. [Dashboard](/workflow/dashboard#weekly-digest) describes the digest.
 
-| Key             | Value   | What it does                                                                |
-| --------------- | ------- | --------------------------------------------------------------------------- |
-| `DIGEST_WEEKLY` | `on`    | Registers the Monday task.                                                  |
-| `DIGEST_WEEKLY` | unset   | Registers nothing.                                                          |
-| `DIGEST_WEEKLY` | `<any>` | Registers nothing, and `skills plans schedule` prints the value it refused. |
+| Key             | Value   | What it does                                                               |
+| --------------- | ------- | -------------------------------------------------------------------------- |
+| `DIGEST_WEEKLY` | `on`    | Registers the Monday task.                                                 |
+| `DIGEST_WEEKLY` | unset   | Registers nothing.                                                         |
+| `DIGEST_WEEKLY` | `<any>` | Registers nothing, and `renga plans schedule` prints the value it refused. |
 
 ```
 DIGEST_WEEKLY=on
@@ -219,7 +219,7 @@ DIGEST_WEEKLY=on
 
 ## Stalled Threads
 
-`PLANS_RESUME_EVERY=<n>m` in `skills.conf` lets `/plans schedule` register one task per project in T3 Code's scheduler. Every `<n>` minutes it opens a fresh thread that runs `/plans resume`, which sends each stalled DOING thread one message naming the cause and asking it to carry on. A thread is stalled when no turn is running and its last turn ended at neither a handback nor a question to you.
+`PLANS_RESUME_EVERY=<n>m` in `renga.conf` lets `/plans schedule` register one task per project in T3 Code's scheduler. Every `<n>` minutes it opens a fresh thread that runs `/plans resume`, which sends each stalled DOING thread one message naming the cause and asking it to carry on. A thread is stalled when no turn is running and its last turn ended at neither a handback nor a question to you.
 
 ```
 PLANS_RESUME_EVERY=20m
@@ -231,9 +231,9 @@ PLANS_RESUME_EVERY=20m
 | `restart`    | The last turn ended on T3 Code's restart notice that cancelled background work.                |
 | `unknown`    | The thread has been idle 20 minutes for no reason above.                                       |
 
-A thread that is running, waiting on its own background work (for up to two hours), asking you something, handed back, or stopped or cancelled is left alone. Each stall gets at most one message and a thread at most one an hour, however many rows share it, as the members of one batch do. A thread nudged three times for idle time with no other trail event between is left for you, while a usage limit keeps its hourly retry until it clears. Each message sent adds a `nudge <cause> <run>` line to the plans trail, under the row the message went out for. `skills plans resume <Project>` prints `off` and the task does nothing while the key is unset or invalid, so removing the line stops it without touching the scheduler.
+A thread that is running, waiting on its own background work (for up to two hours), asking you something, handed back, or stopped or cancelled is left alone. Each stall gets at most one message and a thread at most one an hour, however many rows share it, as the members of one batch do. A thread nudged three times for idle time with no other trail event between is left for you, while a usage limit keeps its hourly retry until it clears. Each message sent adds a `nudge <cause> <run>` line to the plans trail, under the row the message went out for. `renga plans resume <Project>` prints `off` and the task does nothing while the key is unset or invalid, so removing the line stops it without touching the scheduler.
 
-`THREADS_RESUME_EVERY=<n>m` does the same for ad hoc threads, the ones that opened a PR through `skills publish` with no plan behind it. `/plans schedule` registers one `threads resume <repo>` task per project, in any repository, one with no plans project included. Every `<n>` minutes it runs `/plans threads resume`, which finds each thread through T3 Code's link to its PR and nudges it when its branch still carries the publish mark, its PR is open, and its last ad hoc trail line is `start`. The causes, the skips and the limits are the ones above, counted once for each thread, so a thread that babysits a stack gets one message per stall across all its layers. `skills threads resume` prints `off` while the key is unset or invalid.
+`THREADS_RESUME_EVERY=<n>m` does the same for ad hoc threads, the ones that opened a PR through `renga publish` with no plan behind it. `/plans schedule` registers one `threads resume <repo>` task per project, in any repository, one with no plans project included. Every `<n>` minutes it runs `/plans threads resume`, which finds each thread through T3 Code's link to its PR and nudges it when its branch still carries the publish mark, its PR is open, and its last ad hoc trail line is `start`. The causes, the skips and the limits are the ones above, counted once for each thread, so a thread that babysits a stack gets one message per stall across all its layers. `renga threads resume` prints `off` while the key is unset or invalid.
 
 ```
 THREADS_RESUME_EVERY=20m
@@ -241,7 +241,7 @@ THREADS_RESUME_EVERY=20m
 
 ## Merged Plans
 
-`PLANS_SWEEP_EVERY=<n>` in `skills.conf`, in whole minutes and at least 5, lets `/plans schedule` register one task per project in T3 Code's scheduler. Every `<n>` minutes it opens a fresh thread that runs `/plans close` with no id, which closes each plan whose PR merged and sends each conflicting PR a fix round. The thread settles itself unless a close refused, so a run that finds nothing leaves nothing in your active list. Without the key, `/plans schedule` registers no sweep task. `skills plans schedule <Project>` prints each task it would register, or why it is off.
+`PLANS_SWEEP_EVERY=<n>` in `renga.conf`, in whole minutes and at least 5, lets `/plans schedule` register one task per project in T3 Code's scheduler. Every `<n>` minutes it opens a fresh thread that runs `/plans close` with no id, which closes each plan whose PR merged and sends each conflicting PR a fix round. The thread settles itself unless a close refused, so a run that finds nothing leaves nothing in your active list. Without the key, `/plans schedule` registers no sweep task. `renga plans schedule <Project>` prints each task it would register, or why it is off.
 
 ```
 PLANS_SWEEP_EVERY=30
@@ -249,7 +249,7 @@ PLANS_SWEEP_EVERY=30
 
 ## Released Checkouts
 
-`skills plans release <Project>` removes the linked checkout of a closed plan once nothing in it would be lost: no uncommitted change, no commit outside its PR on GitHub, no process working in it, and no ignored path it cannot rebuild. Commits are checked against the head of the PR merged into the default branch, or when none merged there, the head of the branch's newest PR, open or closed. The branch stays, so a harness can recreate the checkout from it. Ignored paths named `node_modules`, `.expo`, `expo-env.d.ts`, `.cache`, `.turbo`, `dist`, `.next`, `next-env.d.ts`, `coverage`, `.source` or `.tanstack` count as disposable, and so do the hooks husky generates in `.husky/_` and the scratch Wrangler leaves in `.wrangler/tmp`. `PLANS_DISPOSABLE` in `skills.conf` adds more names, separated by spaces on one line, each matched against the last segment of an ignored path. A name with a slash, such as `web/test-results`, matches that many trailing segments instead. A name starting with `.env` never counts, whatever the key says, and one inside a disposable directory other than `node_modules` holds the checkout too. An ignored folder whose name is not disposable counts as disposable when every entry under it is a disposable entry or an empty folder, so a removed workspace that keeps only its `node_modules` does not hold the checkout. A name counts there only on a real folder or file, so a symlink named `node_modules` holds the checkout, and an entry the run cannot read, or one on another disk, holds it and makes the run exit 1. Setting the key on a second line holds every checkout and makes the run exit 1. `skills plans release <Project> --dry-run` prints what it would release and removes nothing. `skills plans release <Project> --facts` reads a JSON array of `{"path": "<checkout>", "live": <bool>}` entries on stdin and keeps every checkout that has no single valid entry with `"live": false`, so a checkout a harness still works in survives.
+`renga plans release <Project>` removes the linked checkout of a closed plan once nothing in it would be lost: no uncommitted change, no commit outside its PR on GitHub, no process working in it, and no ignored path it cannot rebuild. Commits are checked against the head of the PR merged into the default branch, or when none merged there, the head of the branch's newest PR, open or closed. The branch stays, so a harness can recreate the checkout from it. Ignored paths named `node_modules`, `.expo`, `expo-env.d.ts`, `.cache`, `.turbo`, `dist`, `.next`, `next-env.d.ts`, `coverage`, `.source` or `.tanstack` count as disposable, and so do the hooks husky generates in `.husky/_` and the scratch Wrangler leaves in `.wrangler/tmp`. `PLANS_DISPOSABLE` in `renga.conf` adds more names, separated by spaces on one line, each matched against the last segment of an ignored path. A name with a slash, such as `web/test-results`, matches that many trailing segments instead. A name starting with `.env` never counts, whatever the key says, and one inside a disposable directory other than `node_modules` holds the checkout too. An ignored folder whose name is not disposable counts as disposable when every entry under it is a disposable entry or an empty folder, so a removed workspace that keeps only its `node_modules` does not hold the checkout. A name counts there only on a real folder or file, so a symlink named `node_modules` holds the checkout, and an entry the run cannot read, or one on another disk, holds it and makes the run exit 1. Setting the key on a second line holds every checkout and makes the run exit 1. `renga plans release <Project> --dry-run` prints what it would release and removes nothing. `renga plans release <Project> --facts` reads a JSON array of `{"path": "<checkout>", "live": <bool>}` entries on stdin and keeps every checkout that has no single valid entry with `"live": false`, so a checkout a harness still works in survives.
 
 ```
 PLANS_DISPOSABLE=android ios .gradle
@@ -257,15 +257,15 @@ PLANS_DISPOSABLE=android ios .gradle
 
 ## Hub
 
-The [hub](/hub) reads two keys, from the environment first, then `skills.conf`. An empty value counts as unset, and an empty one in the environment still hides the one in `skills.conf`. When `skills.conf` sets either key more than once, the last line counts, as it does for `AUTO_UPDATE`. `./install.sh --with hub` writes both, `--hub-url` and `--hub-network` set them without prompts, and `--without hub` removes them.
+The [hub](/hub) reads two keys, from the environment first, then `renga.conf`. An empty value counts as unset, and an empty one in the environment still hides the one in `renga.conf`. When `renga.conf` sets either key more than once, the last line counts, as it does for `AUTO_UPDATE`. `./install.sh --with hub` writes both, `--hub-url` and `--hub-network` set them without prompts, and `--without hub` removes them.
 
-| Key           | Default  | What it does                                                                                                                                                                                                                                                                                                           |
-| ------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HUB_URL`     | unset    | The hub's root URL, with no path, query or credentials. Unset, nothing syncs, `skills hub status` prints `no hub configured`, and the other hub verbs that need it refuse with `no HUB_URL, set it in the environment or skills.conf`. `skills hub init` and `skills hub recover` take the URL as an argument instead. |
-| `HUB_NETWORK` | `public` | `public`, `tailscale` or `local`. `public` and `tailscale` take only `https://` with a trusted certificate, and `local` also takes `http://` to a private address. [Network Modes](/hub/network-modes) has the rules.                                                                                                  |
+| Key           | Default  | What it does                                                                                                                                                                                                                                                                                                       |
+| ------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `HUB_URL`     | unset    | The hub's root URL, with no path, query or credentials. Unset, nothing syncs, `renga hub status` prints `no hub configured`, and the other hub verbs that need it refuse with `no HUB_URL, set it in the environment or renga.conf`. `renga hub init` and `renga hub recover` take the URL as an argument instead. |
+| `HUB_NETWORK` | `public` | `public`, `tailscale` or `local`. `public` and `tailscale` take only `https://` with a trusted certificate, and `local` also takes `http://` to a private address. [Network Modes](/hub/network-modes) has the rules.                                                                                              |
 
 ```
-HUB_URL=https://skills-hub.example.ts.net
+HUB_URL=https://renga-hub.example.ts.net
 HUB_NETWORK=tailscale
 ```
 

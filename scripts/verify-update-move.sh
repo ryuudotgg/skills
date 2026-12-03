@@ -11,7 +11,7 @@ if [ $# -ne 2 ]; then
   exit 2
 fi
 
-checkout=$(git rev-parse --show-toplevel) || fail 'run it from a checkout of the skills repository'
+checkout=$(git rev-parse --show-toplevel) || fail 'run it from a checkout of the renga repository'
 old=$(git -C "$checkout" rev-parse --verify --quiet "$1^{commit}") || fail "$1 is not a commit"
 new=$(git -C "$checkout" rev-parse --verify --quiet "$2^{commit}") || fail "$2 is not a commit"
 git -C "$checkout" merge-base --is-ancestor "$old" "$new" || fail "$1 is not an ancestor of $2"
@@ -74,12 +74,20 @@ run() {
     "$@" </dev/null
 }
 
+mkdir -p "$root/home/.claude" "$root/home/.agents"
+(cd "$clone" && run ./install.sh --with prs >"$root/install.log" 2>&1) || {
+  cat "$root/install.log" >&2
+  fail "the starting revision's installer failed"
+}
+
 status=0
-line=$(cd "$clone" && run "$clone/skills/playbook/bin/skills" update 2>"$root/update.log") || status=$?
+launcher=$clone/skills/playbook/bin/renga
+[ -x "$launcher" ] || launcher=$clone/skills/playbook/bin/skills
+line=$(cd "$clone" && run "$launcher" update 2>"$root/update.log") || status=$?
 printf '%s\n' "$line"
 if [ "$status" -ne 0 ]; then
   cat "$root/update.log" >&2
-  fail "skills update exited $status"
+  fail "renga update exited $status"
 fi
 
 (cd "$clone" && du -sm node_modules)
@@ -91,4 +99,17 @@ for docs in apps/docs docs; do
   fi
 done
 
-cd "$clone" && run "$clone/skills/playbook/bin/skills" plans frontier
+launcher=$clone/skills/playbook/bin/renga
+[ -x "$launcher" ] || launcher=$clone/skills/playbook/bin/skills
+settings=$root/home/.claude/settings.json
+[ -f "$settings" ] || fail 'the install left no Claude settings'
+if [ "${launcher##*/}" = renga ]; then
+  [ -f "$root/home/.agents/renga.conf" ] || fail 'the update left no renga.conf'
+  [ ! -e "$root/home/.agents/skills.conf" ] || fail 'the update left skills.conf behind'
+  grep -q 'bin/renga hook pre-tool-use' "$settings" || fail 'Claude settings do not run the renga commit guard'
+  ! grep -q 'bin/skills hook' "$settings" || fail 'Claude settings still run a hook through bin/skills'
+fi
+
+ls "$root/home/.agents" | grep '\.conf$'
+grep -o '"command": "[^"]*"' "$settings"
+cd "$clone" && run "$launcher" plans frontier

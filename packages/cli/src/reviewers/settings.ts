@@ -1,3 +1,4 @@
+import { currentKey } from "../former.ts";
 import { settingsUsage } from "../areas/round.ts";
 import {
   confValues,
@@ -66,18 +67,23 @@ export async function readSettingsSources(
 
   const values = new Map<string, string[]>();
   const result = await git(
-    ["config", "--local", "--includes", "--null", "--get-regexp", "^skills\\."],
+    ["config", "--local", "--includes", "--null", "--get-regexp", "^(renga|skills)\\."],
     10_000,
   );
 
+  const former = new Map<string, string[]>();
   if (result.code === 0)
     for (const row of result.stdout.split("\0").filter(Boolean)) {
       const separator = row.indexOf("\n");
       const key = separator < 0 ? row : row.slice(0, separator);
-      const entries = values.get(key) ?? [];
+      const target = key.startsWith("skills.") ? former : values;
+
+      const entries = target.get(currentKey(key)) ?? [];
       entries.push(separator < 0 ? "" : row.slice(separator + 1));
-      values.set(key, entries);
+      target.set(currentKey(key), entries);
     }
+
+  for (const [key, entries] of former) if (!values.has(key)) values.set(key, entries);
 
   return { conf, lines, git: values, unknown };
 }
@@ -93,7 +99,7 @@ export function resolveSettings(
     let value = setting.defaultValue;
     const config = confValues(sources.lines, setting.key);
 
-    const gitKey = `skills.${declaration.name}.${setting.name}`;
+    const gitKey = `renga.${declaration.name}.${setting.name}`;
     const layers: [string, string[]][] = [
       [`${sources.conf}: ${setting.key}`, config],
       [`git config ${gitKey}`, sources.git.get(gitKey) ?? []],

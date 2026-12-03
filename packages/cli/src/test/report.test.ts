@@ -199,7 +199,7 @@ describe("report", () => {
   test("the first run keeps the suite's arguments and the rerun takes one file on one worker", () => {
     const command = rerunnable([
       "env",
-      "SKILLS_TEST_VIEWS=deleted",
+      "RENGA_TEST_VIEWS=deleted",
       "bun",
       "test",
       "--parallel",
@@ -211,7 +211,7 @@ describe("report", () => {
 
     expect(command?.first("/r.xml")).toEqual([
       "env",
-      "SKILLS_TEST_VIEWS=deleted",
+      "RENGA_TEST_VIEWS=deleted",
       "bun",
       "test",
       "--reporter=junit",
@@ -225,7 +225,7 @@ describe("report", () => {
 
     expect(command?.rerun("/r.xml", "/repo/packages/cli/src/plans/sweep.test.ts")).toEqual([
       "env",
-      "SKILLS_TEST_VIEWS=deleted",
+      "RENGA_TEST_VIEWS=deleted",
       "bun",
       "test",
       "--reporter=junit",

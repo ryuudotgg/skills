@@ -18,7 +18,7 @@ import {
   type Membership,
   type Recipient,
   type WrappingKeys,
-} from "skills-core";
+} from "renga-core";
 import { metaValue, setMeta, write, type Store } from "../plans/store.ts";
 import { setSyncMeta, syncMeta } from "../plans/sync.ts";
 

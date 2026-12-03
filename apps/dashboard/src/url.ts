@@ -1,4 +1,4 @@
-import { instantText, parseTime } from "skills-core";
+import { instantText, parseTime } from "renga-core";
 
 export type Moment =
   | { kind: "live" }

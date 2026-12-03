@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
-import { randomId, type Id } from "skills-core";
+import { randomId, type Id } from "renga-core";
 import type { HubFixture } from "../../../packages/cli/src/test/hub-fixture.ts";
 import { blobRoutes } from "../src/blobs.ts";
 import {

@@ -23,7 +23,7 @@ import {
   type StorePayloads,
   type StoreType,
   type TranscriptRecord,
-} from "skills-core";
+} from "renga-core";
 import { appendEvent, sha256, storeBlob, write, type Store } from "../plans/store.ts";
 import {
   age,

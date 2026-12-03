@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { BLOB_MAX, epochKey, randomId, type Id } from "skills-core";
+import { BLOB_MAX, epochKey, randomId, type Id } from "renga-core";
 import {
   authored,
   count,

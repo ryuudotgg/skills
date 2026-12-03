@@ -3,7 +3,7 @@ title: "Reviewers"
 description: "Turn on review bots for pull requests and tune their settings."
 ---
 
-A reviewer extension runs inside each review fix round in [prs mode](/delivery#prs-mode), one per review bot. `greptile`, `coderabbit` and `macroscope` ship today. Turn one on with `./install.sh --with greptile`, or list it on the `WITH` line of `skills.conf`, as [Turn Them On](/delivery#turn-them-on) shows.
+A reviewer extension runs inside each review fix round in [prs mode](/delivery#prs-mode), one per review bot. `greptile`, `coderabbit` and `macroscope` ship today. Turn one on with `./install.sh --with greptile`, or list it on the `WITH` line of `renga.conf`, as [Turn Them On](/delivery#turn-them-on) shows.
 
 Each extension reads its bot's result on the PR and says one of four things: the PR is done, it needs fixes, it needs a re-review within the budget, or it goes back to you. Each reviewer's [role](#roles) decides whether that answer can hold the PR. [reviewers.md](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/reviewers.md) states the full rules, and any extension that ships a `reviewer.conf` follows them.
 
@@ -24,16 +24,16 @@ A PR whose required reviewers are all absent or unavailable treats its advisory 
 For example, one repo keeps Greptile required and makes CodeRabbit advisory:
 
 ```bash
-git config --local skills.coderabbit.role advisory
+git config --local renga.coderabbit.role advisory
 ```
 
-In that repo `skills settings coderabbit` prints `role=advisory` and `skills settings greptile` prints `role=required`, so a rate limited CodeRabbit no longer holds a PR Greptile has reviewed. A second repo holds the reverse:
+In that repo `renga settings coderabbit` prints `role=advisory` and `renga settings greptile` prints `role=required`, so a rate limited CodeRabbit no longer holds a PR Greptile has reviewed. A second repo holds the reverse:
 
 ```bash
-git config --local skills.greptile.role advisory
+git config --local renga.greptile.role advisory
 ```
 
-There `skills settings greptile` prints `role=advisory` and `skills settings coderabbit` prints `role=required`, so Greptile's spent budget no longer holds a PR CodeRabbit is done with. Only you set a role. The agent never writes a `skills.` key, and [Reviewer Roles](/reference/configuration#reviewer-roles) lists where the setting can live.
+There `renga settings greptile` prints `role=advisory` and `renga settings coderabbit` prints `role=required`, so Greptile's spent budget no longer holds a PR CodeRabbit is done with. Only you set a role. The agent never writes a `renga.` key, and [Reviewer Roles](/reference/configuration#reviewer-roles) lists where the setting can live.
 
 ## What the Agent Writes on a PR
 
@@ -47,7 +47,7 @@ A thread you or anyone else has joined gets a drafted reply for you instead, and
 
 ## Settings
 
-Each reviewer declares its settings in its own `reviewer.conf`. Override one in `~/.agents/skills.conf`, or for a single repo in its local git config, which wins.
+Each reviewer declares its settings in its own `reviewer.conf`. Override one in `~/.agents/renga.conf`, or for a single repo in its local git config, which wins.
 
 <ReviewerSettings />
 
@@ -73,7 +73,7 @@ Local git config is never committed, so a PR can't change what an agent spends.
   </Accordion>
   <Accordion title="Invalid Values">
     A value outside the allowed set is skipped with a note, and the value below it stays: the
-    `skills.conf` value under a bad repo value, the default under a bad `skills.conf` value. A line
-    in `skills.conf` that no installed reviewer claims is skipped with a note too.
+    `renga.conf` value under a bad repo value, the default under a bad `renga.conf` value. A line in
+    `renga.conf` that no installed reviewer claims is skipped with a note too.
   </Accordion>
 </Accordions>

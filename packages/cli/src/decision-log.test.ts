@@ -7,12 +7,12 @@ import { join, resolve } from "node:path";
 import { appendDecision, formulaSafe } from "./decision-log.ts";
 import { removeTemporary, runCommand } from "./test/process.ts";
 
-const bin = resolve(import.meta.dir, "../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../skills/playbook/bin/renga");
 const header = "ts\tproject\tplan\tbranch\tevidence\tresult\n";
 let temporary: string;
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-decision-log-"));
+  temporary = await mkdtemp(join(tmpdir(), "renga-decision-log-"));
 });
 
 afterEach(async () => {
@@ -84,7 +84,7 @@ test("decision log: five arguments report usage without creating a file", async 
   expect(result.code).toBe(2);
   expect(result.timedOut).toBe(false);
   expect(result.stderr).toBe(
-    "usage: skills log <file> <project> <plan> <branch> <evidence> <result>\n",
+    "usage: renga log <file> <project> <plan> <branch> <evidence> <result>\n",
   );
 
   expect(result.stdout).toBe("");

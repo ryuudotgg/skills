@@ -1,4 +1,4 @@
-import { BLOB_MAX, ENVELOPE, envelopeEpoch, type Id } from "skills-core";
+import { BLOB_MAX, ENVELOPE, envelopeEpoch, type Id } from "renga-core";
 import { eventById, eventOfRow } from "./events.ts";
 import { Refusal } from "./refusal.ts";
 import { MEMBER, member, type Context, type Effect, type Route } from "./route.ts";

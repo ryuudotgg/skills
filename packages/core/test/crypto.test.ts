@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import * as core from "skills-core";
+import * as core from "renga-core";
 import {
   CryptoRefusal,
   EpochKey,
@@ -26,7 +26,7 @@ import {
   type AuthoredEvent,
   type Membership,
   type RefusalReason,
-} from "skills-core";
+} from "renga-core";
 import { NO_HASH } from "../src/crypto/authored.ts";
 import { fromHex, hex, systemEntropy } from "../src/crypto/bytes.ts";
 import { sealWith } from "../src/crypto/envelope.ts";
@@ -622,7 +622,7 @@ test("verifyJoin refuses to judge expiry against a time that is not a number", a
   expect(run()).rejects.toThrow(TypeError);
 });
 
-test("skills-core exposes no deterministic core that takes a nonce or entropy", () => {
+test("renga-core exposes no deterministic core that takes a nonce or entropy", () => {
   const names = Object.keys(core);
 
   expect(names.filter((name) => name.endsWith("With"))).toEqual([]);

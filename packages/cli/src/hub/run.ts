@@ -11,7 +11,7 @@ import {
   type Id,
   type RefusalReason,
   type Subkey,
-} from "skills-core";
+} from "renga-core";
 import type { Skipped } from "../plans/files.ts";
 import type { Conflicted, Landed, Refused } from "../plans/landing.ts";
 import type { RelocationRecord } from "../plans/relocations.ts";
@@ -78,7 +78,7 @@ export class Spent extends Offline {
 }
 
 export function epochRefused(): Offline {
-  return new Offline("the hub refused this device's epoch, run skills hub sync again");
+  return new Offline("the hub refused this device's epoch, run renga hub sync again");
 }
 
 export type Request = { readonly bytes: number; readonly method: string; readonly probe?: boolean };

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { randomId, signingKeys } from "skills-core";
+import { randomId, signingKeys } from "renga-core";
 import { connect, type Fetch } from "./client.ts";
 import { Offline } from "./network.ts";
 

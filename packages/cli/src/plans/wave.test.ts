@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, readdir, symlink } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { COLUMNS } from "skills-core";
+import { COLUMNS } from "renga-core";
 import { commitFixture, fixtureGit, initRepo, writeFixture } from "../test/fixtures.ts";
 import { settleViews, type Views } from "../test/plans-views.ts";
 import { removeTemporary, runCommand, suiteEnvironment } from "../test/process.ts";
@@ -23,19 +23,19 @@ import { recordConflict, recordHeld } from "./leases.ts";
 import { openStore, write } from "./store.ts";
 import { setSyncMeta } from "./sync.ts";
 
-const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 let temporary: string;
 let plans: string;
 let repo: string;
 let conf: string;
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-wave-"));
+  temporary = await mkdtemp(join(tmpdir(), "renga-wave-"));
   plans = join(temporary, "plans");
   repo = join(temporary, "fixture");
-  conf = join(temporary, "skills.conf");
+  conf = join(temporary, "renga.conf");
 
-  await writeFixture(temporary, "skills.conf", "DELIVERY=hands-off\n");
+  await writeFixture(temporary, "renga.conf", "DELIVERY=hands-off\n");
   await initRepo(repo);
 
   await writeFixture(repo, "shared.ts", "first second\n");
@@ -97,7 +97,7 @@ async function fixture(
 function skills(args: readonly string[], cwd = repo, env: NodeJS.ProcessEnv = {}) {
   return runCommand([bin, "plans", "wave", ...args], {
     cwd,
-    env: { ...suiteEnvironment(), PLANS_DIR: plans, SKILLS_CONF: conf, ...env },
+    env: { ...suiteEnvironment(), PLANS_DIR: plans, RENGA_CONF: conf, ...env },
     timeout: 60_000,
   });
 }
@@ -262,7 +262,7 @@ describe("plans wave", () => {
 
     const closed = await runCommand([bin, "plans", "set-row", "Beta", "001", "DONE"], {
       cwd: temporary,
-      env: { ...suiteEnvironment(), PLANS_DIR: plans, SKILLS_CONF: conf },
+      env: { ...suiteEnvironment(), PLANS_DIR: plans, RENGA_CONF: conf },
       timeout: 60_000,
     });
 
@@ -276,7 +276,7 @@ describe("plans wave", () => {
     await fixture([]);
     await writeFixture(
       temporary,
-      "skills.conf",
+      "renga.conf",
       "PLANS_WAVE_MODEL=claudeAgent/claude-opus-5-5\nPLANS_WAVE_EFFORT=medium\n",
     );
 
@@ -293,7 +293,7 @@ describe("plans wave", () => {
       "PLANS_WAVE_MODEL=bad\nPLANS_WAVE_EFFORT=two words\n",
       "PLANS_WAVE_MODEL=a/b\nPLANS_WAVE_MODEL=c/d\nPLANS_WAVE_EFFORT=low\nPLANS_WAVE_EFFORT=high\n",
     ]) {
-      await writeFixture(temporary, "skills.conf", content);
+      await writeFixture(temporary, "renga.conf", content);
       const result = await skills(["fixture"]);
       expect(result.stdout).toBe("model inherit\neffort inherit\n");
       expect(result.stderr).toContain(`${conf}: PLANS_WAVE_MODEL`);
@@ -442,7 +442,7 @@ describe("plans wave", () => {
     await writeFixture(temporary, "bin/placeholder");
     await symlink(Bun.which("git")!, join(temporary, "bin/git"));
     const errors: string[] = [];
-    const code = await waveVerb(["fixture"], "skills plans wave <Project> [--dry-run]", {
+    const code = await waveVerb(["fixture"], "renga plans wave <Project> [--dry-run]", {
       cwd: repo,
       env: {
         ...suiteEnvironment(),
@@ -450,7 +450,7 @@ describe("plans wave", () => {
         CLAUDE_CODE_EXECPATH: undefined,
         HOME: temporary,
         PLANS_DIR: plans,
-        SKILLS_CONF: conf,
+        RENGA_CONF: conf,
       },
       capture: true,
       out: () => {},
@@ -471,14 +471,14 @@ describe("plans wave", () => {
     await symlink(Bun.which("git")!, join(temporary, "bin/git"));
     const output: string[] = [];
     const errors: string[] = [];
-    const code = await waveVerb(["fixture"], "skills plans wave <Project> [--dry-run]", {
+    const code = await waveVerb(["fixture"], "renga plans wave <Project> [--dry-run]", {
       cwd: repo,
       env: {
         ...suiteEnvironment(),
         PATH: join(temporary, "bin"),
         CLAUDE_CODE_EXECPATH: process.env.CLAUDE_CODE_EXECPATH ?? Bun.which("rg")!,
         PLANS_DIR: plans,
-        SKILLS_CONF: conf,
+        RENGA_CONF: conf,
       },
       capture: true,
       out: (text) => {

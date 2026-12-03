@@ -24,20 +24,20 @@ Each tool check gets 5 seconds. One that times out or fails is recorded as absen
 
 ### When It Refreshes
 
-Once `plans.db` exists, the session start hook reads the facts on every start. When there are none, or they are older than 24 hours, it starts `skills machine refresh` in the background, at most once a minute, and does not wait for it. Setting `SKILLS_MACHINE_REFRESH=0` stops that.
+Once `plans.db` exists, the session start hook reads the facts on every start. When there are none, or they are older than 24 hours, it starts `renga machine refresh` in the background, at most once a minute, and does not wait for it. Setting `RENGA_MACHINE_REFRESH=0` stops that.
 
-Checkouts are learned where the work happens. The session start hook and `skills plans start` each record the checkout of the project they detected: the one they run in when its folder carries the project's name, else the main checkout, so a linked worktree with another name records the main one. They write new facts only when the path or origin changed. They also write the checkout's [pin](/workflow/plans#the-plans-directory), `skills.project` in its local git config, when the project came from the main checkout's name or the remote rule. `skills machine refresh` writes no pin. A refresh drops a checkout whose path no longer exists.
+Checkouts are learned where the work happens. The session start hook and `renga plans start` each record the checkout of the project they detected: the one they run in when its folder carries the project's name, else the main checkout, so a linked worktree with another name records the main one. They write new facts only when the path or origin changed. They also write the checkout's [pin](/workflow/plans#the-plans-directory), `renga.project` in its local git config, when the project came from the main checkout's name or the remote rule. `renga machine refresh` writes no pin. A refresh drops a checkout whose path no longer exists.
 
 ### The Commands
 
-| Command                                       | What it does                                                                                                                                                            |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `skills machine show [--json]`                | Prints this machine's newest facts, one per line, or as one JSON object with `--json`. It records no facts.                                                             |
-| `skills machine refresh [--environment <id>]` | Probes the OS, the tools and the checkout it runs in, and records the facts. `--environment` records the T3 environment id, and a refresh without it keeps the old one. |
-| `skills machine label <name>`                 | Replaces the label.                                                                                                                                                     |
+| Command                                      | What it does                                                                                                                                                            |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `renga machine show [--json]`                | Prints this machine's newest facts, one per line, or as one JSON object with `--json`. It records no facts.                                                             |
+| `renga machine refresh [--environment <id>]` | Probes the OS, the tools and the checkout it runs in, and records the facts. `--environment` records the T3 environment id, and a refresh without it keeps the old one. |
+| `renga machine label <name>`                 | Replaces the label.                                                                                                                                                     |
 
 ```sh
-$ skills machine show
+$ renga machine show
 label Studio Mac
 device -
 environment -
@@ -65,7 +65,7 @@ needs: macos, xcode
 ---
 ```
 
-The words come from one fixed set. `skills plans lint` refuses any other word with `needs: unknown capability "<word>", one of macos, linux, xcode, android, docker, node`.
+The words come from one fixed set. `renga plans lint` refuses any other word with `needs: unknown capability "<word>", one of macos, linux, xcode, android, docker, node`.
 
 | Capability | Holds when                                  |
 | ---------- | ------------------------------------------- |
@@ -80,12 +80,12 @@ This machine meets a plan when every capability holds. Another machine is named 
 
 When this machine does not meet a plan:
 
-- The frontier still lists the ready row, with `  needs <cap>,<cap>` at the end, and `skills plans frontier --next` skips it.
-- `skills plans start` on a TODO plan refuses before it cuts a branch: `<id> needs <cap>, this machine lacks it; run on <labels>`, naming every other machine that meets it, or ending `; no known machine has it`.
+- The frontier still lists the ready row, with `  needs <cap>,<cap>` at the end, and `renga plans frontier --next` skips it.
+- `renga plans start` on a TODO plan refuses before it cuts a branch: `<id> needs <cap>, this machine lacks it; run on <labels>`, naming every other machine that meets it, or ending `; no known machine has it`.
 - `/plans wave` holds it with `held <id>: needs <cap>, run on <labels>`, and `/plans do <ctx-slug>` leaves it out of the batch with `left <id> needs <cap>, run on <labels>`.
 - A plan with no file on disk whose newest revision has no bytes on this machine counts as unmet too, since its `needs:` line cannot be read. The frontier ends its row with `  needs unknown`, and start, wave and a batch say `needs unknown, its newest revision has no bytes on this machine`. Run it on the machine that wrote the plan. A plan with no revision at all has no needs.
 
-A machine with no facts yet meets no plan that has needs, and the refusal tells you to run `skills machine refresh`. Nothing starts a thread on another machine for you: paste `/plans do <id>` into a thread on one of the machines it names.
+A machine with no facts yet meets no plan that has needs, and the refusal tells you to run `renga machine refresh`. Nothing starts a thread on another machine for you: paste `/plans do <id>` into a thread on one of the machines it names.
 
 ## Heartbeats and Stale Rows
 
@@ -98,7 +98,7 @@ Stale means no heartbeat or `start` has been recorded for half an hour. An agent
 A checkout's folder can be renamed or moved without losing what this machine knows about it. Move it with the verb instead of `mv`, from a shell outside the checkout:
 
 ```sh
-skills relocate <from> <to> [--dry-run]
+renga relocate <from> <to> [--dry-run]
 ```
 
 An agent runs it only when you ask, since it moves the folder you work in.
@@ -113,11 +113,11 @@ The verb renames `<from>` to `<to>` in one rename, never a copy, so both must si
 - Renames `<plans>/audit/<old name>/` when the folder name changed.
 - Moves the checkout's entries in `~/.claude.json` and `~/.codex/config.toml`.
 
-It also writes the move to `<plans>/relocations.tsv`, a file local to the machine, so a session recorded at the old path still takes its `.env` values from the new place and `skills audit` still finds its sessions.
+It also writes the move to `<plans>/relocations.tsv`, a file local to the machine, so a session recorded at the old path still takes its `.env` values from the new place and `renga audit` still finds its sessions.
 
 Claude Code keeps a project's transcripts and its memory in a folder under `~/.claude/projects` named for the directory it ran in. With Claude Code 2.1.332, measured on 2026-11-27, the folder was named for the physical path, with symlinks resolved. After a plain move, `claude -c` at the new path found no conversation and memory was empty, since Claude made a new folder for the new path. With the folder renamed first both came back, and a session in a linked worktree read the main checkout's memory.
 
-So the verb carries those folders. It names a folder the way `skills audit` picks one, the physical path with every character other than a letter or a digit written as `-`, and looks at the checkout's own folder and every folder whose name starts with it and a `-`. It reads the first directory each transcript in a folder records, and renames the folder when all of them are the checkout or a directory inside it, to the name that directory has under `<to>`. A transcript keeps the path it was written at, so after an earlier relocation it counts each path `<plans>/relocations.tsv` holds for the checkout as the checkout too. The checkout's own folder goes even when it holds no transcript, as one holding only `memory/` does, unless a linked worktree's path gives the same name. A carried transcript keeps its place in the session scan and its chunk numbering, as any renamed Claude folder does. Where the disk ignores letter case, as macOS does by default, a folder named for the checkout in another letter case is the checkout's too.
+So the verb carries those folders. It names a folder the way `renga audit` picks one, the physical path with every character other than a letter or a digit written as `-`, and looks at the checkout's own folder and every folder whose name starts with it and a `-`. It reads the first directory each transcript in a folder records, and renames the folder when all of them are the checkout or a directory inside it, to the name that directory has under `<to>`. A transcript keeps the path it was written at, so after an earlier relocation it counts each path `<plans>/relocations.tsv` holds for the checkout as the checkout too. The checkout's own folder goes even when it holds no transcript, as one holding only `memory/` does, unless a linked worktree's path gives the same name. A carried transcript keeps its place in the session scan and its chunk numbering, as any renamed Claude folder does. Where the disk ignores letter case, as macOS does by default, a folder named for the checkout in another letter case is the checkout's too.
 
 Claude Code keeps what it knows about a directory in `~/.claude.json`, or in `.claude.json` under `CLAUDE_CONFIG_DIR` when that is set: each key of `projects` is a directory holding its trust and its MCP servers, and each array in `githubRepoPaths` lists the directories that hold a repository. Codex keeps a directory's trust in `~/.codex/config.toml`, or in `config.toml` under `CODEX_HOME` when that is set, as one `[projects."<directory>"]` table per directory. Every key, array item and table that is the checkout or a directory inside it, written as the checkout's physical path, the `<from>` you typed or the path this machine's facts record, moves to its place under `<to>`; an entry written through another symlink is not recognized and stays. In the Codex config only the quoted path in a table's header changes, in the quote style it was written in, or in double quotes when the new path holds a character single quotes cannot, and a header such as `[projects."<directory>".extra]` moves with its table. A Codex entry written another way, as a dotted key or in an inline table, is one the edit cannot reach, and the verb refuses. A directory anywhere else in the Codex config, such as a writable root, is no entry: it stays and gets a `left` line. A moved entry keeps what it holds and where it sits, and every other byte of the file stays as it was. A file that is a symlink is written at its target with its mode kept. Before the rename the verb checks each file and plans the edit, and refuses, with nothing moved, when the file is a dangling symlink, cannot be read, parsed or written, or holds a clash, two entries that would end at one place. It also refuses when the planned text does not parse as the old file with only those entries moved. The edit itself is made after the rename, so a file that breaks in between fails the step and leaves the checkout at `<to>`: fix the file and run the same command again to move the entries. When the verb sees that Claude Code or Codex wrote the file while it edited it, it reads the file and edits it again, three times at most. A write in the instant between the last check and the rename is not seen and is lost, so quit running Claude Code and Codex sessions before you move a checkout. Permission rules and hooks that name the checkout, in the Claude and Codex settings and in the checkout's own `.claude/` settings, are never rewritten: the verb names them in a `left` line for you to edit.
 
@@ -148,7 +148,7 @@ Each refusal prints `relocate: <reason>` on stderr, exits 1 and changes nothing.
 
 - `<from>` is not a main checkout, such as a linked worktree or a folder whose `.git` is a file or a symlink, or a linked worktree lies inside it or has its old or new folder name.
 - `<to>` is `<from>`, lies inside it, sits on another volume, or is taken, unless it is `<from>` spelled another way, as in a change of letter case.
-- `<plans>`, the Claude projects directory or a settings file lies inside `<from>`, or `<from>` is a skills checkout in use.
+- `<plans>`, the Claude projects directory or a settings file lies inside `<from>`, or `<from>` is a Renga checkout in use.
 - A process works in the checkout or one of its worktrees, the sync, scan or facts lock stays held, or the session scan fails, as it usually does on a transcript it cannot read before the Claude folders are looked at.
 - A Claude folder cannot be carried: its new name is another folder holding a file, two folders would go to one name, no order of renames frees the names they need, or the Claude projects directory cannot be written. A new name holding only empty folders is removed to make way.
 - `~/.claude.json` or `~/.codex/config.toml` cannot have the checkout's entries moved, for any of the reasons above.
@@ -164,13 +164,13 @@ The rename is the point of no return. When it fails, nothing has moved and the r
 A DOING plan can move to another machine half done, with its commits, its uncommitted changes and its resume note. Neither verb runs unasked, since both change which machine holds the plan. An agent moves a plan only from the Pause safely playbook, and only when you named where it goes.
 
 ```sh
-skills plans move <Project> <id> [--to <label | device id> | --file <path>]
-skills plans adopt <Project> <id> [--file <path>]
+renga plans move <Project> <id> [--to <label | device id> | --file <path>]
+renga plans adopt <Project> <id> [--file <path>]
 ```
 
 ### The Pack
 
-`skills plans move` builds one archive under `/tmp/plans-<id>/`, never inside the checkout, holding:
+`renga plans move` builds one archive under `/tmp/plans-<id>/`, never inside the checkout, holding:
 
 - `pack.json`: the project, id, slug and branch, the base ref and its commit, the head commit, the source machine, the time of its newest commit or changed file, a sha256 of the other members, the target, the plan's T3 thread ids and the session ids from its heartbeats.
 - `commits.bundle`: the branch's commits since its base, left out when there are none.
@@ -193,15 +193,15 @@ moved Demo 095 to Studio Mac, 3 commits, 2 changed files, 1 untracked
 /plans do 095
 ```
 
-A hub move can also print `move: the move waits to reach the hub, run skills hub sync` on stderr and still exit 0. The pack is uploaded and the move recorded on this machine, but the move could not be confirmed on the hub, so the hub may not have heard of it yet. Run `skills hub sync` here, on the machine the plan is leaving, before the target adopts. When that sync prints `the hub holds other events under this device's sequence numbers`, this store was restored or copied from another machine, and the move stays off the hub until the steps of [A Restored or Copied Store](/hub/recovery#a-restored-or-copied-store) are done.
+A hub move can also print `move: the move waits to reach the hub, run renga hub sync` on stderr and still exit 0. The pack is uploaded and the move recorded on this machine, but the move could not be confirmed on the hub, so the hub may not have heard of it yet. Run `renga hub sync` here, on the machine the plan is leaving, before the target adopts. When that sync prints `the hub holds other events under this device's sequence numbers`, this store was restored or copied from another machine, and the move stays off the hub until the steps of [A Restored or Copied Store](/hub/recovery#a-restored-or-copied-store) are done.
 
 ### While It Is Moving
 
-Until a machine adopts the plan, its DOING row is marked as moving. The frontier ends the row with `(moving to <label>)`, or `(moving to any)` when no target was named. With a target, `skills plans start` refuses the plan on every other machine with `<id> is moving to <label>`. The marker clears when the plan is adopted or started again.
+Until a machine adopts the plan, its DOING row is marked as moving. The frontier ends the row with `(moving to <label>)`, or `(moving to any)` when no target was named. With a target, `renga plans start` refuses the plan on every other machine with `<id> is moving to <label>`. The marker clears when the plan is adopted or started again.
 
 ### Adopting
 
-On the target machine, run `skills plans adopt <Project> <id>` after a hub move, or `skills plans adopt <Project> <id> --file <path>` with the copied file. It works in the checkout this machine's facts record for the project, so run `skills machine refresh` from that checkout first if `skills machine show` lists none.
+On the target machine, run `renga plans adopt <Project> <id>` after a hub move, or `renga plans adopt <Project> <id> --file <path>` with the copied file. It works in the checkout this machine's facts record for the project, so run `renga machine refresh` from that checkout first if `renga machine show` lists none.
 
 Adopt checks that the row exists here and that the pack is intact. A pack from the hub must match the `moved` record's sha256 and size. A pack from a file must match the `moved` record's sha256 when this store holds one, and every member must match the digests in its `pack.json`. Then it refuses, in this order and before it changes any ref or file:
 
@@ -228,17 +228,17 @@ To move a plan back to a machine it left, adopt it there like anywhere else. Tha
 A task that needs a simulator or an emulator asks for one by owner, so the cleanup knows whose it is.
 
 ```sh
-skills device ios|android [--type <type>]
-skills reap (<Project> | --mine) [--dry-run]
+renga device ios|android [--type <type>]
+renga reap (<Project> | --mine) [--dry-run]
 ```
 
-`skills device`, run from the task's checkout, prints the UDID of a booted iOS simulator, or the `emulator-<port>` serial of a booted Android emulator. It names the device after the checkout's owner and the device type: `plans <Project> <id> <type>` while an open plan holds the branch, `adhoc <repo> <branch> <type>` otherwise. An emulator's AVD name joins the same words with `_`, after replacing each character of the owner's words other than a letter, a digit, a dot or a hyphen with `-`. A device with that name is reused as it is, and booted when it is not running, so every call for the same owner and type gets the same one. When there is none it creates one: without `--type`, a plain iPhone on the newest iOS runtime, or a plain Pixel profile that runs the newest system image. It refuses where `skills reap --mine` does, below.
+`renga device`, run from the task's checkout, prints the UDID of a booted iOS simulator, or the `emulator-<port>` serial of a booted Android emulator. It names the device after the checkout's owner and the device type: `plans <Project> <id> <type>` while an open plan holds the branch, `adhoc <repo> <branch> <type>` otherwise. An emulator's AVD name joins the same words with `_`, after replacing each character of the owner's words other than a letter, a digit, a dot or a hyphen with `-`. A device with that name is reused as it is, and booted when it is not running, so every call for the same owner and type gets the same one. When there is none it creates one: without `--type`, a plain iPhone on the newest iOS runtime, or a plain Pixel profile that runs the newest system image. It refuses where `renga reap --mine` does, below.
 
-`skills reap <Project>`, which the sweep runs for `/plans close` with no id and for `/plans wave`, stops and deletes the test artifacts whose owner is a DONE or DROPPED plan of the project, or an ad hoc branch that handed back and was not cut again since. An owner still at work keeps its artifact with a `kept` line: a closed plan that has not handed back, or one whose branch an open plan shares. `skills reap --mine`, which a handback runs from the task's checkout, does the same for that checkout's own owner, even while its row is open, and keeps an artifact another owner sharing its name still holds. With `--dry-run` it changes nothing and prints what it would reap.
+`renga reap <Project>`, which the sweep runs for `/plans close` with no id and for `/plans wave`, stops and deletes the test artifacts whose owner is a DONE or DROPPED plan of the project, or an ad hoc branch that handed back and was not cut again since. An owner still at work keeps its artifact with a `kept` line: a closed plan that has not handed back, or one whose branch an open plan shares. `renga reap --mine`, which a handback runs from the task's checkout, does the same for that checkout's own owner, even while its row is open, and keeps an artifact another owner sharing its name still holds. With `--dry-run` it changes nothing and prints what it would reap.
 
 - Simulators, emulators and legacy `plans-<id>-<name>` Docker volumes are owned by their name.
 - Compose projects and listening processes are owned by where they run: a linked checkout on the owner's branch, or `/tmp/plans-<id>/`. A compose project goes with its volumes. One running in the primary checkout, or in a checkout on the default branch, is never reaped.
-- An artifact with no owner is never touched, and neither is the reap itself or a process that started it. A device a `skills device` call is using at that moment is kept.
+- An artifact with no owner is never touched, and neither is the reap itself or a process that started it. A device a `renga device` call is using at that moment is kept.
 - A delegate's handback reaps nothing, since its lead is still working.
 
 `--mine` refuses, touching nothing, on the default branch, on a detached HEAD, in a checkout whose names match two projects, such as a linked worktree whose own folder name gives one and whose pin or main checkout's name gives another, and when it cannot read the default branch of origin.

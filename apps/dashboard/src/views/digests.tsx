@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { digestsOf, machineLabel, machineLabels, type PlanEvent } from "skills-core";
+import { digestsOf, machineLabel, machineLabels, type PlanEvent } from "renga-core";
 import { Markdown } from "../markdown.tsx";
 import type { View, ViewProps } from "../view.ts";
 

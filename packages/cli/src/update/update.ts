@@ -44,7 +44,7 @@ type Journal = {
 
 class Refused extends Error {}
 
-const tracking = "refs/skills-update/head";
+const tracking = "refs/renga-update/head";
 const quiet = ["-c", "core.hooksPath=/dev/null", "-c", "gc.auto=0", "-c", "maintenance.auto=false"];
 
 function refuse(reason: string): never {
@@ -156,7 +156,7 @@ async function forwardable(repo: string, candidate: Tag, tip: string, io: Io) {
 async function move(repo: string, branch: string, to: string, from: string, io: Io) {
   const ref = `refs/heads/${branch}`;
   const update = (next: string, expected: string) =>
-    git(repo, [...quiet, "update-ref", "-m", "skills update", ref, next, expected], io);
+    git(repo, [...quiet, "update-ref", "-m", "renga update", ref, next, expected], io);
 
   if ((await update(to, from)) === undefined) return false;
   if ((await git(repo, ["symbolic-ref", "--quiet", "HEAD"], io))?.trim() === ref) return true;
@@ -213,7 +213,7 @@ function parseRecord(text: string): UpdateRecord | undefined {
 }
 
 function journal(gitDir: string, locks: readonly number[], io: Io): Journal {
-  const path = join(gitDir, "skills-update-record.json");
+  const path = join(gitDir, "renga-update-record.json");
   const unreadable = () => {
     io.err(`update: cannot read the update record ${path}\n`);
     return refuse("cannot read the checkout");
@@ -316,7 +316,7 @@ async function settle(
     return undefined;
   }
 
-  if (mode === "check") refuse("an update was interrupted, run skills update");
+  if (mode === "check") refuse("an update was interrupted, run renga update");
 
   const verified = { branch, tip: start, version: record.from };
   const settled = await holding(io, () =>
@@ -404,8 +404,8 @@ async function installer(
   failed?: string,
 ): Promise<boolean> {
   const env = failed
-    ? { ...io.env, SKILLS_INSTALL_SHIPPED_TO: failed }
-    : { ...io.env, SKILLS_UPDATE_FETCHES_DASHBOARD: "1" };
+    ? { ...io.env, RENGA_INSTALL_SHIPPED_TO: failed }
+    : { ...io.env, RENGA_UPDATE_FETCHES_DASHBOARD: "1" };
 
   const argv = [join(repo, "install.sh")];
   const result = await run(argv, repo, { ...io, env }, 600_000, journal.locks);
@@ -503,7 +503,7 @@ async function restore(
 
   const snapshot = await git(
     repo,
-    ["-c", "user.name=skills update", "-c", "user.email=skills@localhost", "stash", "create"],
+    ["-c", "user.name=renga update", "-c", "user.email=renga@localhost", "stash", "create"],
     io,
   );
 
@@ -511,7 +511,7 @@ async function restore(
     return { kind: "refused", reason: `${reason}, rollback stopped to keep edits` };
 
   const edits = snapshot.trim();
-  const saved = edits ? `refs/skills-update/edits/${edits.slice(0, 12)}` : undefined;
+  const saved = edits ? `refs/renga-update/edits/${edits.slice(0, 12)}` : undefined;
   if (saved && (await git(repo, ["update-ref", saved, edits, ""], io)) === undefined)
     return { kind: "refused", reason: `${reason}, rollback stopped to keep edits` };
 
@@ -534,7 +534,7 @@ async function restore(
 export async function update(mode: Mode, repo: string, io: Io): Promise<Outcome> {
   try {
     if (io.env.CI !== undefined) refuse("CI is set");
-    if (io.env.SKILLS_AUTO_UPDATE === "0") refuse("SKILLS_AUTO_UPDATE=0");
+    if (io.env.RENGA_AUTO_UPDATE === "0") refuse("RENGA_AUTO_UPDATE=0");
     if (!io.env.AGENTS_DIR && !io.env.HOME) refuse("HOME is not set");
 
     const origins = (await git(repo, ["config", "--get-all", "remote.origin.url"], io))
@@ -551,7 +551,7 @@ export async function update(mode: Mode, repo: string, io: Io): Promise<Outcome>
     if (!gitDir) refuse("cannot read the checkout");
 
     const locked = await tryLock(lock, (store) =>
-      tryLock(join(gitDir, "skills-update.lock"), (checkout) =>
+      tryLock(join(gitDir, "renga-update.lock"), (checkout) =>
         verify(repo, mode, journal(gitDir, [store, checkout], io), io),
       ),
     );

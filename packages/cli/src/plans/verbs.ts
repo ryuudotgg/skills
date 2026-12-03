@@ -20,7 +20,7 @@ import {
   renderFrontier,
   stacksOn,
   trailVerbs,
-} from "skills-core";
+} from "renga-core";
 import { processIo, type Io } from "../io.ts";
 import { readDelivery } from "../delivery.ts";
 import { commandRunner, GhGitHubReader, WatcherQueryError } from "../pr/github.ts";
@@ -29,7 +29,7 @@ import { systemClock, type WatchClock } from "../pr/policy.ts";
 import { reviewerDeclarations } from "../reviewers/declaration.ts";
 import { parsePrNumber, type GitHubReader, type ReviewerDeclarations } from "../pr/types.ts";
 import { checkoutIs, defaultBranch, detectProject, gitRead, readCheckout } from "../project.ts";
-import { chain } from "../stack/skills-base.ts";
+import { chain } from "../stack/renga-base.ts";
 import { isCtxSlug } from "./batch.ts";
 import {
   cleanNote,
@@ -226,7 +226,7 @@ async function reviewGate(
   if (result.code === 0) return undefined;
 
   io.err(`${result.lines.join("\n")}\n`);
-  return `${row.id} stays ${row.status}: #${open.number} is not green and mergeable. Wait with skills pr green ${open.number}, fix what it names, then set REVIEW again.`;
+  return `${row.id} stays ${row.status}: #${open.number} is not green and mergeable. Wait with renga pr green ${open.number}, fix what it names, then set REVIEW again.`;
 }
 
 export async function setRowVerb(
@@ -395,7 +395,7 @@ async function addRefusal(
       return `blocked_by ${ref.text}: names this project, write ${ref.id}`;
 
     if (unimported.has(ref.project))
-      return `blocked_by ${ref.text}: ${ref.project} is not in the store yet, run skills plans import`;
+      return `blocked_by ${ref.text}: ${ref.project} is not in the store yet, run renga plans import`;
 
     const state =
       ref.kind === "issue" && !projects.has(ref.project)

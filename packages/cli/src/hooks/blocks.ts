@@ -1,4 +1,4 @@
-import type { Host } from "skills-core";
+import type { Host } from "renga-core";
 import type { RuleId } from "./guards.ts";
 import { object } from "./payload.ts";
 

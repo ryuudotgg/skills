@@ -104,11 +104,11 @@ describe("compareRuns", () => {
   });
 });
 
-describe("skills audit --compare and --digest", () => {
+describe("renga audit --compare and --digest", () => {
   let store: string;
 
   beforeEach(async () => {
-    store = await mkdtemp(join(tmpdir(), "skills-audit-compare-"));
+    store = await mkdtemp(join(tmpdir(), "renga-audit-compare-"));
   });
 
   afterEach(async () => {
@@ -134,7 +134,7 @@ describe("skills audit --compare and --digest", () => {
     const result = await audit(["--compare", missing, tailUpPath], options("2026-10-26T09:00:00Z"));
 
     expect(result.code).toBe(1);
-    expect(result.stderr).toStartWith(`skills audit: cannot read ${missing}: `);
+    expect(result.stderr).toStartWith(`renga audit: cannot read ${missing}: `);
   });
 
   test("a digest that cannot save exits 1 with a message", async () => {
@@ -144,7 +144,7 @@ describe("skills audit --compare and --digest", () => {
 
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toStartWith("skills audit: cannot save the digest: ");
+    expect(result.stderr).toStartWith("renga audit: cannot save the digest: ");
   });
 
   test("each repository keeps its own saved runs", async () => {

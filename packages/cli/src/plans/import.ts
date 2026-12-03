@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { formatRow, type IndexRow, renderTrail, rowKey, type TrailEntry } from "skills-core";
+import { formatRow, type IndexRow, renderTrail, rowKey, type TrailEntry } from "renga-core";
 import { isDirectory, isFile, type Io } from "../io.ts";
 import { withLock } from "../lock.ts";
 import {
@@ -231,7 +231,7 @@ function recordHashes(store: Store, snapshot: Snapshot): void {
 }
 
 export const MOVE_ASIDE =
-  "save the edit, move the file aside and run skills plans import again, which writes the store's copy back";
+  "save the edit, move the file aside and run renga plans import again, which writes the store's copy back";
 
 function unfinishedWrites(store: Store, snapshot: Snapshot): void {
   const views = [...snapshot.indexes, ...(snapshot.trail ? [snapshot.trail] : [])];

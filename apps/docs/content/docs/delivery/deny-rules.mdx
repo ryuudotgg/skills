@@ -21,7 +21,7 @@ In OpenCode, the same groups go into the global config: denies as configuration 
 
 The installer plans rules after wiring the [commit guard](/hooks/commit-guard), so a first prs install adds no `pr-comment` deny. With `AGENT_RULES` set, a run at a terminal lists removal of an existing deny for you to confirm. A non-terminal run leaves it on a `left` line for you to apply by hand. If `CLAUDE_HOOK_PRE_TOOL_USE=off` prevents wiring the guard, the deny stays recommended.
 
-The installer counts the guard as wired only when that same `settings.json` runs `skills hook pre-tool-use` under a `PreToolUse` matcher reaching Bash. The command must name an absolute or unquoted `~/` path that resolves to this checkout's CLI, run as a command hook with no `async: true` and no `if` filter, and `disableAllHooks` must not be true. No managed setting may turn user hooks off, including `allowManagedHooksOnly: true` or `disableAllHooks: true`. Wiring in a project settings file is out of scope.
+The installer counts the guard as wired only when that same `settings.json` runs `renga hook pre-tool-use` under a `PreToolUse` matcher reaching Bash. The command must name an absolute or unquoted `~/` path that resolves to this checkout's CLI, run as a command hook with no `async: true` and no `if` filter, and `disableAllHooks` must not be true. No managed setting may turn user hooks off, including `allowManagedHooksOnly: true` or `disableAllHooks: true`. Wiring in a project settings file is out of scope.
 
 The `gh pr comment` deny also blocks the trigger a reviewer extension posts, such as `@greptileai`. Once the [commit guard](/hooks/commit-guard) is wired in, remove `Bash(gh pr comment:*)` from the prs set. The guard takes over: it lets an active reviewer's bare trigger through and blocks every other comment.
 
@@ -35,6 +35,6 @@ Editing Claude's `settings.json` prompts even in bypassPermissions. Approve an e
 
 ## What a Deny Misses
 
-A deny matches the command text. `git -C . push --force` slips past it, and so does `git config Skills.greptile.rereviews 9`, since git reads section names in any case. The commit guard denies a `git config` command naming a `skills.` key in any case.
+A deny matches the command text. `git -C . push --force` slips past it, and so does `git config Renga.greptile.rereviews 9`, since git reads section names in any case. The commit guard denies a `git config` command naming a `renga.` key in any case.
 
 A deny catches mistakes. The [delivery rules](/delivery) agents follow hold either way.

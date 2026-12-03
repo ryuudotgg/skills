@@ -10,7 +10,7 @@ import {
   type IndexRow,
   type LeaseHeld,
   type PlanEvent,
-} from "skills-core";
+} from "renga-core";
 import { stamped } from "./plan-events.ts";
 
 let wall = 0;

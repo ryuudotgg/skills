@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, LOG_HEADER } from "skills-core";
+import { COLUMNS, LOG_HEADER } from "renga-core";
 import { connect, type Fetch } from "../hub/client.ts";
 import { enrolled, init, invite, join as joinVault, settle, type Deps } from "../hub/enroll.ts";
 import { keyStore } from "../hub/keys.ts";

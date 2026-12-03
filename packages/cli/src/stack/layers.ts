@@ -1,4 +1,5 @@
-import { type IndexRow } from "skills-core";
+import { formerKey } from "../former.ts";
+import { type IndexRow } from "renga-core";
 import type { Io } from "../io.ts";
 import { indexPath, missingIndex, plansDir } from "../plans/index-tsv.ts";
 import type { PlansIndex } from "../plans/projection.ts";
@@ -31,7 +32,7 @@ import {
   type Recorded,
   type Session,
 } from "./restack.ts";
-import { moveKey, ownedKey, recordedBases } from "./skills-base.ts";
+import { moveKey, ownedKey, recordedBases } from "./renga-base.ts";
 
 export async function trunk(s: Session): Promise<string> {
   const result = await defaultBranch(s.cwd, s);
@@ -88,7 +89,10 @@ export async function owned(s: Session, branch: string): Promise<boolean> {
 export async function marked(s: Session, branch: string): Promise<boolean> {
   const key = ownedKey(branch);
   const mark = await read(s, ["config", "--get", key], `cannot read ${key}`, [0, 1]);
-  return mark.stdout.trim() === "true";
+  if (mark.code === 0) return mark.stdout.trim() === "true";
+
+  const former = await read(s, ["config", "--get", formerKey(key)], `cannot read ${key}`, [0, 1]);
+  return former.stdout.trim() === "true";
 }
 
 export function refuseDoing(s: Session, layer: string): void {

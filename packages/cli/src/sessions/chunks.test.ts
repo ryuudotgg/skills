@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { BLOB_MAX, CHUNK_SIZE, POLICY_EVENT, SESSION_EVENT, type SessionPolicy } from "skills-core";
+import { BLOB_MAX, CHUNK_SIZE, POLICY_EVENT, SESSION_EVENT, type SessionPolicy } from "renga-core";
 import type { Io } from "../io.ts";
 import { tryLock } from "../lock.ts";
 import { relocateVerb } from "../plans/relocate.ts";
@@ -359,7 +359,7 @@ test("a transcript a relocation carried resumes its cursor and keeps withheld li
 
   const to = join(dirname(checkout), "Renamed");
   const io = captureIo({ ...m.env, PLANS_DIR: m.plans }, dirname(checkout));
-  expect(await relocateVerb(["Alpha", "Renamed"], "skills relocate <from> <to>", io)).toBe(0);
+  expect(await relocateVerb(["Alpha", "Renamed"], "renga relocate <from> <to>", io)).toBe(0);
 
   const moved = join(dirname(dirname(claude)), encodedName(to), basename(claude));
   expect(io.stdout).toContain(`carried ${dirname(claude)} to ${dirname(moved)}\n`);

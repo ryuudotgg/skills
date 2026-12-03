@@ -30,7 +30,7 @@ type Step = {
 };
 
 function note(bump: string, body: string): string {
-  return `---\npackages:\n  skills-cli: ${bump}\n---\n\n${body}`;
+  return `---\npackages:\n  renga-cli: ${bump}\n---\n\n${body}`;
 }
 
 async function commit(subject: string): Promise<void> {
@@ -87,7 +87,7 @@ async function runStep(run: string, env: Record<string, string> = {}) {
 }
 
 beforeEach(async () => {
-  repo = await mkdtemp(join(tmpdir(), "skills-release-"));
+  repo = await mkdtemp(join(tmpdir(), "renga-release-"));
   await fixtureGit(repo, ["init", "-q", "-b", "main"]);
   await writeFixture(
     repo,
@@ -98,7 +98,7 @@ beforeEach(async () => {
   await writeFixture(
     repo,
     "packages/cli/package.json",
-    '{\n  "name": "skills-cli",\n  "version": "0.0.0"\n}\n',
+    '{\n  "name": "renga-cli",\n  "version": "0.0.0"\n}\n',
   );
 
   await commit("init");
@@ -245,7 +245,7 @@ describe("version", () => {
       expect(JSON.parse(readFileSync(join(repo, manifest), "utf8")).version).toBe("1.0.0");
 
     const lock = readFileSync(join(repo, "bun.lock"), "utf8");
-    expect(lock).toContain('"name": "skills-cli",\n      "version": "1.0.0"');
+    expect(lock).toContain('"name": "renga-cli",\n      "version": "1.0.0"');
     expect(lock).not.toContain("0.0.0");
 
     expect(existsSync(join(repo, ".tegami/2026-10-30-releases.md"))).toBe(false);
@@ -305,13 +305,13 @@ describe("version", () => {
   });
 
   test.each([
-    ["---\npackages:\n  skills-cll: patch\n---\n\n### 🐛 Typo\n\nBody.\n", "name only skills-cli"],
+    ["---\npackages:\n  renga-cll: patch\n---\n\n### 🐛 Typo\n\nBody.\n", "name only renga-cli"],
     [
-      "---\npackages:\n  skills-cli: patch\n  other: patch\n---\n\n### 🐛 Two\n\nBody.\n",
-      "name only skills-cli",
+      "---\npackages:\n  renga-cli: patch\n  other: patch\n---\n\n### 🐛 Two\n\nBody.\n",
+      "name only renga-cli",
     ],
     ["### 🐛 No frontmatter\n\nBody.\n", "Tegami cannot read"],
-    ["---\npackages:\n  skills-cli: huge\n---\n\n### 🐛 Bump\n\nBody.\n", "Tegami cannot read"],
+    ["---\npackages:\n  renga-cli: huge\n---\n\n### 🐛 Bump\n\nBody.\n", "Tegami cannot read"],
   ])("refuses a bad note beside a valid one: %j", async (content, message) => {
     await writeFixture(
       repo,
@@ -344,25 +344,25 @@ describe("lockstep", () => {
     await writeFixture(
       repo,
       "packages/hub/package.json",
-      `{\n  "name": "skills-hub",\n  "version": "${hub}"\n}\n`,
+      `{\n  "name": "renga-hub",\n  "version": "${hub}"\n}\n`,
     );
 
     await writeFixture(
       repo,
       "packages/core/package.json",
-      '{\n  "name": "skills-core",\n  "version": "0.0.0"\n}\n',
+      '{\n  "name": "renga-core",\n  "version": "0.0.0"\n}\n',
     );
   }
 
   const version = (manifest: string) =>
     JSON.parse(readFileSync(join(repo, manifest), "utf8")).version;
 
-  test("a note naming skills-hub releases the set at one version and one tag", async () => {
+  test("a note naming renga-hub releases the set at one version and one tag", async () => {
     await workspace("0.0.0");
     await writeFixture(
       repo,
       ".tegami/2026-11-07-hub.md",
-      "---\npackages:\n  skills-hub: minor\n---\n\n### ✨ Hub image\n\nEach release pushes it.\n",
+      "---\npackages:\n  renga-hub: minor\n---\n\n### ✨ Hub image\n\nEach release pushes it.\n",
     );
 
     await commit("feat: hub image (#3)");
@@ -391,7 +391,7 @@ describe("lockstep", () => {
     await writeFixture(
       repo,
       ".tegami/2026-11-07-both.md",
-      "---\npackages:\n  skills-cli: patch\n  skills-hub: minor\n---\n\n### 🐛 Both\n\nBody.\n",
+      "---\npackages:\n  renga-cli: patch\n  renga-hub: minor\n---\n\n### 🐛 Both\n\nBody.\n",
     );
 
     expect((await tegami("version")).code).toBe(0);
@@ -404,27 +404,27 @@ describe("lockstep", () => {
     await writeFixture(
       repo,
       ".tegami/2026-11-07-core.md",
-      "---\npackages:\n  skills-core: minor\n---\n\n### 🧰 Core\n\nBody.\n",
+      "---\npackages:\n  renga-core: minor\n---\n\n### 🧰 Core\n\nBody.\n",
     );
 
     const result = await tegami("version", "--dry-run");
     expect(result.code).not.toBe(0);
-    expect(result.stderr).toContain("name only skills-cli or skills-hub in its frontmatter");
+    expect(result.stderr).toContain("name only renga-cli or renga-hub in its frontmatter");
   });
 
-  test("refuses a set without skills-cli before writing any manifest", async () => {
+  test("refuses a set without renga-cli before writing any manifest", async () => {
     await workspace("0.0.0");
     rmSync(join(repo, "packages/cli"), { recursive: true });
     await writeFixture(
       repo,
       ".tegami/2026-11-07-hub.md",
-      "---\npackages:\n  skills-hub: minor\n---\n\n### ✨ Hub\n\nBody.\n",
+      "---\npackages:\n  renga-hub: minor\n---\n\n### ✨ Hub\n\nBody.\n",
     );
 
     for (const args of [["version", "--dry-run"], ["version"]]) {
       const result = await tegami(...args);
       expect(result.code).not.toBe(0);
-      expect(result.stdout + result.stderr).toContain("skills-cli is not a workspace package");
+      expect(result.stdout + result.stderr).toContain("renga-cli is not a workspace package");
     }
 
     expect(version("packages/hub/package.json")).toBe("0.0.0");
@@ -436,7 +436,7 @@ describe("lockstep", () => {
 
     const result = await tegami("version", "--dry-run");
     expect(result.code).not.toBe(0);
-    expect(result.stderr).toContain("skills-cli 0.0.0, skills-hub 0.1.0");
+    expect(result.stderr).toContain("renga-cli 0.0.0, renga-hub 0.1.0");
   });
 });
 

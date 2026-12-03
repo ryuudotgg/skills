@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { frontiers, type PlanEvent } from "skills-core";
+import { frontiers, type PlanEvent } from "renga-core";
 import { placed } from "./plan-events.ts";
 
 const EPOCH = "1970-01-01T00:00:00Z";

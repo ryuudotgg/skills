@@ -46,7 +46,7 @@ test("all three real reviewers share one gate snapshot and only one settings git
     expect(value.calls.filter((call) => call.command === "git")).toHaveLength(1);
     expect(value.calls[0]).toMatchObject({
       command: "git",
-      args: ["config", "--local", "--includes", "--null", "--get-regexp", "^skills\\."],
+      args: ["config", "--local", "--includes", "--null", "--get-regexp", "^(renga|skills)\\."],
     });
 
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();

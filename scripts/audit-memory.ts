@@ -19,7 +19,7 @@ function transcript(cwd: string, index: number): string {
     type: "tool_use",
     id: "publish",
     name: "Bash",
-    input: { command: "skills publish" },
+    input: { command: "renga publish" },
   };
 
   const url = `https://github.com/example/repo/pull/${index + 1}`;

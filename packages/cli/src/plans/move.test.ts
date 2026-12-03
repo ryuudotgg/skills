@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import * as fs from "node:fs";
 import { dirname, join } from "node:path";
-import { envelopeEpoch, leasePlan, movedFrom, open, subkey, type Moved } from "skills-core";
+import { envelopeEpoch, leasePlan, movedFrom, open, subkey, type Moved } from "renga-core";
 import { record as recordBeat } from "../hooks/heartbeat-store.ts";
 import { enrolled } from "../hub/enroll.ts";
 import { leaseSession, pinPlans } from "../hub/plan-leases.ts";
@@ -52,8 +52,8 @@ import { projectRows, sha256, write } from "./store.ts";
 
 setDefaultTimeout(120_000);
 
-const bin = join(repo, "skills/playbook/bin/skills");
-const usage = "skills plans move <Project> <id> [--to <label | device id> | --file <path>]";
+const bin = join(repo, "skills/playbook/bin/renga");
+const usage = "renga plans move <Project> <id> [--to <label | device id> | --file <path>]";
 const realNow = Date.now;
 
 afterEach(async () => {
@@ -84,7 +84,7 @@ test("a file move packs the half done work, repeats byte for byte, and marks the
   );
 
   const plans = join(dir, "plans-a");
-  const env = { ...base, PLANS_DIR: plans, SKILLS_CONF: join(dir, "conf") };
+  const env = { ...base, PLANS_DIR: plans, RENGA_CONF: join(dir, "conf") };
   const checkout = join(dir, "a/Demo");
   await must([bin, "plans", "start", "Demo", "001"], checkout, env);
   await halfDone(checkout, env);
@@ -184,7 +184,7 @@ test("a file move packs the half done work, repeats byte for byte, and marks the
   writeFileSync(join(dir, "conf-resume"), "PLANS_RESUME_EVERY=30m\n");
   const resume = await must([bin, "plans", "resume", "Demo"], checkout, {
     ...env,
-    SKILLS_CONF: join(dir, "conf-resume"),
+    RENGA_CONF: join(dir, "conf-resume"),
   });
 
   expect(resume).toContain("skip 001 moving to any");
@@ -216,7 +216,7 @@ test("a move refuses submodule work and still moves a checkout whose submodule i
   );
 
   const plans = join(dir, "plans-a");
-  const env = { ...base, PLANS_DIR: plans, SKILLS_CONF: join(dir, "conf") };
+  const env = { ...base, PLANS_DIR: plans, RENGA_CONF: join(dir, "conf") };
   const checkout = join(dir, "a/Demo");
 
   const lib = join(checkout, "lib");
@@ -367,7 +367,7 @@ test("a hub move uploads a pack the target can open, and hands the lease back wi
   );
 
   await must(["git", "checkout", "-q", "-b", "feat/one"], checkout, env);
-  await must(["git", "config", "branch.feat/one.skills-base", "main"], checkout, env);
+  await must(["git", "config", "branch.feat/one.renga-base", "main"], checkout, env);
   await halfDone(checkout, env);
   writeFileSync(
     join(checkout, "big.bin"),
@@ -516,7 +516,7 @@ async function hubMove(): Promise<HubMove> {
   await must(["git", "clone", "-q", source, target], repo, envB);
 
   await must(["git", "checkout", "-q", "-b", "feat/one"], source, env);
-  await must(["git", "config", "branch.feat/one.skills-base", "main"], source, env);
+  await must(["git", "config", "branch.feat/one.renga-base", "main"], source, env);
   await halfDone(source, env);
 
   const big = new Uint8Array(2 * 1024 * 1024).map((_, index) => index % 251);
@@ -635,7 +635,7 @@ test("a hub move outlives the budget, and the target adopts it under the same bu
   await must([bin, "machine", "refresh"], m.target, m.envB);
 
   const adopting = capture(m.target, m.envB, moveWire);
-  const adoptUsage = "skills plans adopt <Project> <id> [--file <path>]";
+  const adoptUsage = "renga plans adopt <Project> <id> [--file <path>]";
   expect(await adoptVerb(["Skills", "001"], adoptUsage, adopting.io)).toBe(0);
   expect(adopting.err.join("")).toBe("");
   expect(adopting.out.join("")).toBe(
@@ -693,7 +693,7 @@ test("adopt fetches a hub pack's chunks together and joins them in the moved rec
   };
 
   const adopting = capture(m.target, m.envB, wire);
-  const adoptUsage = "skills plans adopt <Project> <id> [--file <path>]";
+  const adoptUsage = "renga plans adopt <Project> <id> [--file <path>]";
   expect(await adoptVerb(["Skills", "001"], adoptUsage, adopting.io)).toBe(0);
   expect(adopting.err.join("")).toBe("");
   expect(adopting.out.join("")).toBe(
@@ -827,7 +827,7 @@ test("replaced pack chunks are tombstoned when a changed pack moves again", asyn
 
   const second = capture(m.source, m.env, held);
   expect(await moveVerb(["Skills", "001", "--to", "B"], usage, second.io)).toBe(0);
-  expect(second.err.join("")).toBe("move: the move waits to reach the hub, run skills hub sync\n");
+  expect(second.err.join("")).toBe("move: the move waits to reach the hub, run renga hub sync\n");
 
   const replacing = movedEvents(m.a.root).at(-1);
   if (replacing === undefined) throw new Error("no second moved event");
@@ -1009,7 +1009,7 @@ async function adoptOnB(m: HubMove): Promise<void> {
   await must([bin, "machine", "refresh"], m.target, m.envB);
 
   const adopting = capture(m.target, m.envB);
-  const adoptUsage = "skills plans adopt <Project> <id> [--file <path>]";
+  const adoptUsage = "renga plans adopt <Project> <id> [--file <path>]";
   expect(await adoptVerb(["Skills", "001"], adoptUsage, adopting.io)).toBe(0);
   expect(adopting.err.join("")).toBe("");
 }
@@ -1171,7 +1171,7 @@ test("unrelated pending uploads leave a move unblocked, and only its own unsent 
 
   const refused = capture(m.source, m.env, wire);
   expect(await moveVerb(["Skills", "001", "--to", "B"], usage, refused.io)).toBe(0);
-  expect(refused.err.join("")).toBe("move: the move waits to reach the hub, run skills hub sync\n");
+  expect(refused.err.join("")).toBe("move: the move waits to reach the hub, run renga hub sync\n");
 
   refusing = false;
   const moving = capture(m.source, m.env, wire);
@@ -1200,7 +1200,7 @@ test("a halted store refuses a hub move before its upload, and a halted target r
   const refused = capture(m.source, m.env, wire);
   expect(await moveVerb(["Skills", "001", "--to", "B"], usage, refused.io)).toBe(1);
   expect(refused.out.join("")).toBe("");
-  expect(refused.err.join("")).toBe("move: sync is stopped on this machine, run skills hub sync\n");
+  expect(refused.err.join("")).toBe("move: sync is stopped on this machine, run renga hub sync\n");
 
   expect(chunks).toEqual([]);
   expect(storeQuery(m.a.root, "SELECT key FROM meta WHERE key LIKE 'hub_pack:%'")).toEqual([]);
@@ -1221,10 +1221,10 @@ test("a halted store refuses a hub move before its upload, and a halted target r
   chunks.length = 0;
 
   const adopting = capture(m.target, m.envB, wire);
-  const adoptUsage = "skills plans adopt <Project> <id> [--file <path>]";
+  const adoptUsage = "renga plans adopt <Project> <id> [--file <path>]";
   expect(await adoptVerb(["Skills", "001"], adoptUsage, adopting.io)).toBe(1);
   expect(adopting.err.join("")).toBe(
-    "adopt: sync is stopped on this machine, run skills hub sync\n",
+    "adopt: sync is stopped on this machine, run renga hub sync\n",
   );
 
   expect(chunks).toEqual([]);

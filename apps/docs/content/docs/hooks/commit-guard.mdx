@@ -3,7 +3,7 @@ title: "commit-guard"
 description: "Lets through only the commits, pushes and comments the delivery mode allows."
 ---
 
-`skills hook pre-tool-use` runs before each shell command and enforces the [delivery mode](/delivery). It reads the mode and reviewer triggers in process, and its delivery checks ignore `AGENT_HOOKS=0`.
+`renga hook pre-tool-use` runs before each shell command and enforces the [delivery mode](/delivery). It reads the mode and reviewer triggers in process, and its delivery checks ignore `AGENT_HOOKS=0`.
 
 ## What Passes in PRs Mode
 
@@ -11,9 +11,9 @@ description: "Lets through only the commits, pushes and comments the delivery mo
 - `gh pr comment <n> --body "<trigger>"`, only when the body is an active reviewer's `TRIGGER`, such as `@greptileai` while greptile is active.
 - A typed push, only as `git push [-u] [-q] origin <branch>` or its `refs/heads/<branch>:refs/heads/<branch>` form, alone, to a local branch other than the one `origin/HEAD` names. `git -C <dir> push` resolves against `<dir>`.
 
-Everything else touching a commit, a push or a PR comment is blocked, and a blocked push names the delivery command that does that job: `skills publish` for a branch or stack layer, `skills fix-round` for a fix round, `skills lease-rebase` and `skills restack-layer` for restacking. In prs mode a blocked `git cherry-pick` names `skills takeover <pr>`, which carries another author's commits from their PR onto your branch with each author line and message unchanged, and stops on a conflict for `skills takeover --continue` or `skills takeover --abort`. In hands-off mode every commit, push and PR comment is blocked.
+Everything else touching a commit, a push or a PR comment is blocked, and a blocked push names the delivery command that does that job: `renga publish` for a branch or stack layer, `renga fix-round` for a fix round, `renga lease-rebase` and `renga restack-layer` for restacking. In prs mode a blocked `git cherry-pick` names `renga takeover <pr>`, which carries another author's commits from their PR onto your branch with each author line and message unchanged, and stops on a conflict for `renga takeover --continue` or `renga takeover --abort`. In hands-off mode every commit, push and PR comment is blocked.
 
-In both modes a `git config` command naming a `skills.` key, in any letter case, is blocked. Those keys hold your reviewer settings.
+In both modes a `git config` command naming a `renga.` key, in any letter case, is blocked. Those keys hold your reviewer settings.
 
 ## What It Blocks
 
@@ -25,13 +25,13 @@ In both modes a `git config` command naming a `skills.` key, in any letter case,
 
 ## When It Passes
 
-- A command with no commit, push, PR comment or `skills.` config in it.
-- The delivery commands themselves, such as `skills publish` and `skills fix-round`, once the [comment sweep](#comments-before-shipping) has nothing new to show.
+- A command with no commit, push, PR comment or `renga.` config in it.
+- The delivery commands themselves, such as `renga publish` and `renga fix-round`, once the [comment sweep](#comments-before-shipping) has nothing new to show.
 - A tool call that is not a shell command.
 
 ## Comments Before Shipping
 
-After a commit passes its checks, and before `skills publish` or `skills fix-round` runs, the guard sweeps the tree for added comment lines the way the [reply guard](/hooks/reply-guard) does and blocks once with any it has not shown this session. Delete or keep each, then run the command again: the lines it listed do not block it twice. This settles comments written by a shell command or a delegate before the code is pushed, so the reply guard has nothing left to raise after the final reply. The sweep runs where the command does: `git -C <dir> commit` sweeps `<dir>`, a `cd` chained before `skills publish` or `skills fix-round` moves it, and so does the `workdir` Codex passes. Only a command word counts, so `echo skills publish` sweeps nothing, and each shipping command in one call sweeps its own checkout. The sweep runs before the command does, so a comment the same command writes, as in `printf ... > a.ts; skills publish`, waits for the reply guard.
+After a commit passes its checks, and before `renga publish` or `renga fix-round` runs, the guard sweeps the tree for added comment lines the way the [reply guard](/hooks/reply-guard) does and blocks once with any it has not shown this session. Delete or keep each, then run the command again: the lines it listed do not block it twice. This settles comments written by a shell command or a delegate before the code is pushed, so the reply guard has nothing left to raise after the final reply. The sweep runs where the command does: `git -C <dir> commit` sweeps `<dir>`, a `cd` chained before `renga publish` or `renga fix-round` moves it, and so does the `workdir` Codex passes. Only a command word counts, so `echo renga publish` sweeps nothing, and each shipping command in one call sweeps its own checkout. The sweep runs before the command does, so a comment the same command writes, as in `printf ... > a.ts; renga publish`, waits for the reply guard.
 
 The sweep remembers what it showed by session id, so it does not run in OpenCode, whose tool events carry none, or with `AGENT_HOOKS=0`. When the sweep itself fails, the command goes through and the reply guard still sweeps at the end.
 

@@ -9,8 +9,8 @@ let temporary: string;
 let conf: string;
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-fast-mode-"));
-  conf = join(temporary, "skills.conf");
+  temporary = await mkdtemp(join(tmpdir(), "renga-fast-mode-"));
+  conf = join(temporary, "renga.conf");
 });
 
 afterEach(async () => {
@@ -19,11 +19,11 @@ afterEach(async () => {
 
 async function fastModes(content: string) {
   await writeFile(conf, content);
-  return readFastModes({ SKILLS_CONF: conf });
+  return readFastModes({ RENGA_CONF: conf });
 }
 
 test("no config leaves both providers off", () => {
-  expect(readFastModes({ SKILLS_CONF: conf })).toEqual({
+  expect(readFastModes({ RENGA_CONF: conf })).toEqual({
     modes: { codex: false, claude: false },
     notes: [],
   });
@@ -59,8 +59,8 @@ test("a malformed config turns both off and says why", async () => {
     notes: [`${conf}: line 2: malformed`],
   });
 
-  expect(readFastModes({ SKILLS_CONF: "skills.conf" })).toEqual({
+  expect(readFastModes({ RENGA_CONF: "renga.conf" })).toEqual({
     modes: { codex: false, claude: false },
-    notes: ["config path is not absolute: skills.conf"],
+    notes: ["config path is not absolute: renga.conf"],
   });
 });

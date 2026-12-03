@@ -1,6 +1,7 @@
 import { accessSync, constants, lstatSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { overrideKey } from "./deny-set.ts";
+import { formerConfIn, settled } from "./former.ts";
 import { readFrontmatter } from "./frontmatter.ts";
 import type { Levels } from "./install/rules.ts";
 import { isFile } from "./io.ts";
@@ -17,11 +18,12 @@ export type DeliveryConfig = {
 };
 
 export function confIn(home: string): string {
-  return `${home}/.agents/skills.conf`;
+  return `${home}/.agents/renga.conf`;
 }
 
 function confPath(env: NodeJS.ProcessEnv): string {
-  return env.SKILLS_CONF || (env.HOME ? confIn(env.HOME) : "");
+  if (env.RENGA_CONF) return env.RENGA_CONF;
+  return env.HOME ? settled(confIn(env.HOME), formerConfIn(env.HOME)) : "";
 }
 
 export function lines(text: string): string[] {

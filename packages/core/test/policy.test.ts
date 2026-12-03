@@ -10,7 +10,7 @@ import {
   statsOf,
   WITHHELD_REF,
   type FeedEvent,
-} from "skills-core";
+} from "renga-core";
 
 let next = 0;
 function event(project: string, plan: string, type: string, payload: unknown, wall = 0): FeedEvent {

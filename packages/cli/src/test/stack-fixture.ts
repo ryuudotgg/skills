@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Io } from "../io.ts";
 import { indexPath } from "../plans/index-tsv.ts";
-import { baseKey } from "../stack/skills-base.ts";
+import { baseKey } from "../stack/renga-base.ts";
 import { writeFixture } from "./fixtures.ts";
 import { settleViews, type Views } from "./plans-views.ts";
 import { removeTemporary, runCommand, suiteEnvironment, type CommandResult } from "./process.ts";
@@ -42,7 +42,7 @@ export async function stackCase(
     ...suiteEnvironment(),
     HOME: join(temporary, "home"),
     PLANS_DIR: join(temporary, "plans"),
-    SKILLS_CONF: join(temporary, "skills.conf"),
+    RENGA_CONF: join(temporary, "renga.conf"),
     GH_STUB_DIR: join(temporary, "gh"),
     GH_STUB_LOG: join(temporary, "gh.log"),
     GIT_CONFIG_GLOBAL: "/dev/null",
@@ -61,7 +61,7 @@ export async function stackCase(
     PATH: `${resolve(import.meta.dir, "../../../../scripts/stubs")}:${process.env.PATH ?? ""}`,
   };
 
-  delete env.SKILLS_OWN_ROWS;
+  delete env.RENGA_OWN_ROWS;
   delete env.XDG_CONFIG_HOME;
 
   let realGit: string;
@@ -71,7 +71,7 @@ export async function stackCase(
 
     realGit = found;
     for (const path of ["home", "plans", "gh"]) await mkdir(join(temporary, path));
-    await writeFile(env.SKILLS_CONF!, "DELIVERY=prs\n");
+    await writeFile(env.RENGA_CONF!, "DELIVERY=prs\n");
     await writeFile(join(temporary, "gh.log"), "");
   } catch (error) {
     await removeTemporary(temporary);
@@ -79,7 +79,7 @@ export async function stackCase(
   }
 
   async function command(argv: readonly string[], cwd: string): Promise<CommandResult> {
-    if (views === "deleted" && argv[0]?.endsWith("/bin/skills")) await settleViews(env);
+    if (views === "deleted" && argv[0]?.endsWith("/bin/renga")) await settleViews(env);
 
     const result = await runCommand(argv, { cwd, env, timeout: 60_000 });
     expect(result.timedOut, argv.join(" ")).toBe(false);

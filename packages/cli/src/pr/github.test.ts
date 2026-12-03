@@ -918,7 +918,7 @@ describe("commandRunner", () => {
   }
 
   it("marks a read that hits its deadline as retryable", async () => {
-    const env = { ...process.env, SKILLS_READ_FLOOR_MS: undefined };
+    const env = { ...process.env, RENGA_READ_FLOOR_MS: undefined };
     expect(await failure(["sleep", "5"], 50, env)).toMatchObject({
       kind: "read-failed",
       retryable: true,
@@ -927,7 +927,7 @@ describe("commandRunner", () => {
   });
 
   it("marks a command that cannot spawn as not retryable", async () => {
-    expect(await failure(["skills-no-such-binary"], 5_000)).toMatchObject({
+    expect(await failure(["renga-no-such-binary"], 5_000)).toMatchObject({
       kind: "read-failed",
       retryable: false,
     });

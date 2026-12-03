@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { COLUMNS, LOG_HEADER } from "skills-core";
+import { COLUMNS, LOG_HEADER } from "renga-core";
 import { createPlugin } from "../../../../skills/playbook/opencode/plugin.ts";
 import { importStore } from "../plans/import.ts";
 import { recordWorkingCopies } from "../plans/commit.ts";
@@ -30,7 +30,7 @@ import { recordPlanEdits } from "./plan-edits.ts";
 
 setDefaultTimeout(60_000);
 
-const cli = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const cli = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 const temporary: string[] = [];
 const cleanups: (() => void)[] = [];
 
@@ -42,7 +42,7 @@ afterEach(() => {
 type Fixture = { root: string; env: NodeJS.ProcessEnv; plan: string; elsewhere: string };
 
 async function fixture(withStore = true): Promise<Fixture> {
-  const home = mkdtempSync(join(tmpdir(), "skills-plan-edits-"));
+  const home = mkdtempSync(join(tmpdir(), "renga-plan-edits-"));
   temporary.push(home);
 
   const root = join(home, "Plans");

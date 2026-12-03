@@ -47,18 +47,18 @@ const fresh: readonly Step[] = [
   { section: "claude" },
   "agent  opus-review",
   { same: "agent  playbook-agent" },
-  "claude add Stop ~/.agents/skills/playbook/bin/skills hook stop",
+  "claude add Stop ~/.agents/skills/playbook/bin/renga hook stop",
   "rules  merge add 2 to deny",
-  `config ${home}/.agents/skills.conf`,
+  `config ${home}/.agents/renga.conf`,
   `skip   tdd (${home}/.claude/agents/tdd.md is personal, left in place)`,
   { section: "codex" },
   {
-    text: `codex  add Stop ${home}/.agents/skills/playbook/bin/skills hook stop\ncodex  ${home}/.codex/hooks.json (open codex, run /hooks, trust the new entries once)\n`,
+    text: `codex  add Stop ${home}/.agents/skills/playbook/bin/renga hook stop\ncodex  ${home}/.codex/hooks.json (open codex, run /hooks, trust the new entries once)\n`,
   },
-  "skip   codex installer Bash(skills install) (no Codex prefix rule can express this)",
+  "skip   codex installer Bash(renga install) (no Codex prefix rule can express this)",
   "codex  merge add forbidden",
   { section: "opencode" },
-  `opencode ${home}/.config/opencode/plugins/skills.ts`,
+  `opencode ${home}/.config/opencode/plugins/renga.ts`,
   `opencode ${home}/.config/opencode/commands/tdd.md`,
   `opencode ${home}/.config/opencode/commands/how.md`,
   "opencode merge add deny",
@@ -89,9 +89,9 @@ test("a terminal gets one row per tool with counts and only what needs a look", 
   expect(play(fresh)).toBe(
     [
       "",
-      "skills · prs mode · greptile",
+      "renga · prs mode · greptile",
       "",
-      "  Config       ~/.agents/skills.conf saved",
+      "  Config       ~/.agents/renga.conf saved",
       "  Skills       1 linked, 1 up to date",
       "  Claude Code  1 agent, 1 hook, 1 rule group updated",
       "               skip   tdd (~/.claude/agents/tdd.md is personal, left in place)",
@@ -112,13 +112,13 @@ test("a rerun with nothing to do says up to date", () => {
     { section: "claude" },
     { same: "agent  opus-review" },
     { section: "codex" },
-    { text: `codex  ${home}/.codex/hooks.json already holds every skills hook\n` },
+    { text: `codex  ${home}/.codex/hooks.json already holds every Renga hook\n` },
   ];
 
   expect(play(steps)).toBe(
     [
       "",
-      "skills · hands-off mode",
+      "renga · hands-off mode",
       "",
       "  Skills       2 up to date",
       "  Claude Code  up to date",
@@ -135,7 +135,7 @@ test("--verbose lists every line under its tool", () => {
   expect(lines).toContain("               off    macroscope");
   expect(lines).toContain("               linked into ~/.claude/skills");
   expect(lines).toContain(
-    "               skip   codex installer Bash(skills install) (no Codex prefix rule can express this)",
+    "               skip   codex installer Bash(renga install) (no Codex prefix rule can express this)",
   );
 
   expect(lines).toContain(
@@ -148,7 +148,7 @@ test("--verbose lists every line under its tool", () => {
 });
 
 test("an unwritten rule set collapses to one line unless --verbose", () => {
-  const heading = `Rule set for prs mode, not written (${home}/.agents/skills.conf: AGENT_RULES is unset). Add it to permissions in ${home}/.claude/settings.json yourself:`;
+  const heading = `Rule set for prs mode, not written (${home}/.agents/renga.conf: AGENT_RULES is unset). Add it to permissions in ${home}/.claude/settings.json yourself:`;
   const steps: Step[] = [
     "mode   prs",
     { section: "claude" },
@@ -163,7 +163,7 @@ test("an unwritten rule set collapses to one line unless --verbose", () => {
   expect(short).toContain(
     [
       "  Claude Code  up to date",
-      "               rules  prs rule set not written (~/.agents/skills.conf: AGENT_RULES is unset); ./install.sh --verbose prints it to paste",
+      "               rules  prs rule set not written (~/.agents/renga.conf: AGENT_RULES is unset); ./install.sh --verbose prints it to paste",
       "               note   Claude hooks were written but do not run because settings disable user hooks",
     ].join("\n"),
   );
@@ -185,21 +185,21 @@ test("a block to paste is shown whole, with its paths left absolute", () => {
     { section: "claude" },
     `skip   ${home}/.claude/settings.json (it is not valid JSON)`,
     "Paste the Claude Code hooks block: https://skills.ryuu.gg/agents/claude-code",
-    `{\n  "command": "${home}/.agents/skills/playbook/bin/skills hook stop"\n}`,
+    `{\n  "command": "${home}/.agents/skills/playbook/bin/renga hook stop"\n}`,
   ];
 
   expect(play(steps)).toContain(
     [
       "               Paste the Claude Code hooks block: https://skills.ryuu.gg/agents/claude-code",
       "               {",
-      `                 "command": "${home}/.agents/skills/playbook/bin/skills hook stop"`,
+      `                 "command": "${home}/.agents/skills/playbook/bin/renga hook stop"`,
       "               }",
     ].join("\n"),
   );
 });
 
 test("long lines wrap under their text, never inside a word", () => {
-  const text = `skills-cli add 100 to allow (weakening, stdin is not a terminal; edit ${home}/.claude/settings.json by hand to apply it)`;
+  const text = `renga-cli add 100 to allow (weakening, stdin is not a terminal; edit ${home}/.claude/settings.json by hand to apply it)`;
   const lines = play(["mode   prs", { section: "claude" }, `left   ${text}`], {
     width: 60,
   }).split("\n");
@@ -207,7 +207,7 @@ test("long lines wrap under their text, never inside a word", () => {
   const shown = lines.slice(lines.indexOf("  Claude Code  up to date") + 1, -1);
 
   expect(shown.length).toBeGreaterThan(2);
-  expect(shown[0]!.startsWith("               left   skills-cli ")).toBe(true);
+  expect(shown[0]!.startsWith("               left   renga-cli ")).toBe(true);
   for (const line of shown) expect(line.length).toBeLessThan(60);
   for (const line of shown.slice(1)) expect(line).toMatch(/^ {22}\S/);
   expect(shown.map((line) => line.trim()).join(" ")).toBe(

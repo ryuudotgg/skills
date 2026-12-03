@@ -28,7 +28,7 @@ test("CLI allow rules match registry declarations at both paths", () => {
     .filter((group) => group.kind === "allow")
     .flatMap((group) => group.entries)) {
     const match =
-      /^Bash\((\{claude\}\/skills|\{agents\})\/playbook\/bin\/skills ([a-z-]+(?: [a-z-]+)*) \*\)$/.exec(
+      /^Bash\((\{claude\}\/skills|\{agents\})\/playbook\/bin\/renga ([a-z-]+(?: [a-z-]+)*) \*\)$/.exec(
         entry,
       );
 
@@ -153,7 +153,7 @@ test("hub verbs that change trust carry no allow rule", () => {
 test("hub grammar lists the lines each hub verb prints", () => {
   const head = `head ${"a1".repeat(32)}`;
   const lost =
-    "a recovery rotation landed without its code being shown, run skills hub recovery rotate again";
+    "a recovery rotation landed without its code being shown, run renga hub recovery rotate again";
 
   const printed: Record<string, readonly string[]> = {
     sync: [
@@ -180,27 +180,27 @@ test("hub grammar lists the lines each hub verb prints", () => {
     ],
     invite: ["join refused for invite A: invite expired", lost],
     init: [
-      "if no recovery code was printed, run skills hub recovery rotate",
+      "if no recovery code was printed, run renga hub recovery rotate",
       "device B added by A",
       lost,
       "chain 1 entry pushed",
     ],
     "recovery rotate": [
       "This recovery code is never shown again. It is full vault authority: whoever holds it reads every plan and can enroll devices.",
-      "if the hub took the rotation, the old code no longer works: run skills hub recovery rotate again",
+      "if the hub took the rotation, the old code no longer works: run renga hub recovery rotate again",
       lost,
     ],
     revoke: [lost],
     status: [
       "chain 1 entry",
-      "conflict Skills/001-one.md, run skills plans show --conflict Skills 001",
+      "conflict Skills/001-one.md, run renga plans show --conflict Skills 001",
       "conflict Skills/c.txt, kept the local file",
       "hub status: HUB_NETWORK takes public, tailscale or local, not invalid",
       "tailnet x.ts.net",
       "tailnet unread: tailscale timed out",
       "joining as device d1",
       "the hub refuses this device as revoked, enroll this machine again with an invite from another machine",
-      "the hub does not know this device, so it was restored from a backup older than this enrollment: run skills hub sync on a machine enrolled before that backup, which repairs the hub's chain, then sync here again",
+      "the hub does not know this device, so it was restored from a backup older than this enrollment: run renga hub sync on a machine enrolled before that backup, which repairs the hub's chain, then sync here again",
     ],
   };
 
@@ -221,7 +221,7 @@ test("hub grammar lists the lines each hub verb prints", () => {
 
 test("grammars match sample printed lines", () => {
   const conflict =
-    "Skills#4 conflict: Fix the hook | Drop the hook, run skills issues renumber Skills#4";
+    "Skills#4 conflict: Fix the hook | Drop the hook, run renga issues renumber Skills#4";
 
   const printed: Record<string, readonly string[]> = {
     eval: [
@@ -233,7 +233,7 @@ test("grammars match sample printed lines", () => {
     ],
     audit: ["Note: gh pr list failed"],
     dash: [
-      "dash: no plans.db at /home/a/Plans/plans.db, run skills plans import",
+      "dash: no plans.db at /home/a/Plans/plans.db, run renga plans import",
       "dash: database disk image is malformed",
       "dash: hub sync failed: fetch failed",
       "dash: no opener on win32, open the URL by hand",
@@ -289,13 +289,13 @@ test("grammars match sample printed lines", () => {
 
   const shadowed: Record<string, readonly string[]> = {
     dash: [
-      "dash: no plans.db at <path>, run skills plans import",
+      "dash: no plans.db at <path>, run renga plans import",
       "dash: hub sync failed: <message>",
       "dash: no opener on <platform>, open the URL by hand",
       "dash: <command> failed, open the URL by hand",
     ],
     "plans frontier": [
-      "<Project>#<n> conflict: <title> | <title>, run skills issues renumber <Project>#<n>",
+      "<Project>#<n> conflict: <title> | <title>, run renga issues renumber <Project>#<n>",
     ],
     "plans history": ["<recorded>\t<sha256>\t<machine>\t<bytes>[\t(fetching)]"],
   };

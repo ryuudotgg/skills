@@ -11,7 +11,7 @@ import { findHolder, OPERATIONS } from "../stack/restack.ts";
 import { argumentsFor, git, run, type ProcessResult } from "../run.ts";
 import { commitStaged, messageProblem, selectedIndex, stageSelected } from "./commit.ts";
 import { defaultBranch } from "../project.ts";
-import { ownedKey, recordedBase } from "../stack/skills-base.ts";
+import { ownedKey, recordedBase } from "../stack/renga-base.ts";
 import {
   agentBodyAction,
   clearGeneratedBody,
@@ -102,7 +102,7 @@ async function checkAncestors(
 
   const cutoff = inherited.code === 0 ? inherited.output.trim() : merged.head;
   throw new Error(
-    `ancestor ${merged.layer} merged, run skills restack-layer --onto origin/${trunk} ${cutoff} on ${merged.above} first`,
+    `ancestor ${merged.layer} merged, run renga restack-layer --onto origin/${trunk} ${cutoff} on ${merged.above} first`,
   );
 }
 

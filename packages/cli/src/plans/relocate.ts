@@ -14,7 +14,7 @@ import {
   statSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { type Facts, withCheckout } from "skills-core";
+import { type Facts, withCheckout } from "renga-core";
 import { environment } from "../install/environment.ts";
 import { writeTarget } from "../install/settings-file.ts";
 import { foldsCase, type Io, isDirectory, sameEntry } from "../io.ts";
@@ -337,7 +337,7 @@ function physicalWorktree(path: string): string {
 }
 
 function skillsInUse(from: Spot, running: string, env: NodeJS.ProcessEnv): string | undefined {
-  if (within(running, from)) return "the running skills CLI lives in it";
+  if (within(running, from)) return "the running renga CLI lives in it";
 
   const agents = environment(env).agents;
 
@@ -346,7 +346,7 @@ function skillsInUse(from: Spot, running: string, env: NodeJS.ProcessEnv): strin
     entries = readdirSync(agents);
   } catch (error) {
     if (missing(error)) return undefined;
-    refuse(`cannot read ${agents} to see whether a skills install uses it: ${message(error)}`);
+    refuse(`cannot read ${agents} to see whether a renga install uses it: ${message(error)}`);
   }
 
   for (const entry of entries) {
@@ -438,7 +438,7 @@ async function checkFirstRun(run: Run, io: Io): Promise<string[]> {
   if (held !== undefined) refuse(`${held} lies inside ${from.given}`);
 
   const inUse = skillsInUse(from, run.deps.source, io.env);
-  if (inUse !== undefined) refuse(`${from.given} is a skills checkout in use: ${inUse}`);
+  if (inUse !== undefined) refuse(`${from.given} is a Renga checkout in use: ${inUse}`);
 
   checkCarry({ from, to, formerly: [from.physical], worktrees }, plans, io.env);
 
@@ -768,7 +768,7 @@ function leftoverFiles(move: Move, env: NodeJS.ProcessEnv): { read: string; show
       join(folder, "settings.local.json"),
     ]),
     join(host.codex, "hooks.json"),
-    join(host.codex, "rules/skills.rules"),
+    join(host.codex, "rules/renga.rules"),
   ];
 
   const own = [".claude/settings.json", ".claude/settings.local.json", ".git/config"];
@@ -936,7 +936,7 @@ async function decide(run: Run, io: Io): Promise<Decision> {
 
   if (unfinished !== undefined)
     refuse(
-      `a move into ${from.given} is unfinished, run skills relocate ${unfinished.source} ${from.given} first`,
+      `a move into ${from.given} is unfinished, run renga relocate ${unfinished.source} ${from.given} first`,
     );
 
   return { kind: "first", worktrees: await checkFirstRun(run, io) };
@@ -952,7 +952,7 @@ async function recordedCheckout(from: Spot, plans: string, io: Io) {
 
 async function firstMove(run: Run, worktrees: readonly string[], io: Io): Promise<Move> {
   const { from, to, plans, dryRun } = run;
-  if (within(physicalOf(io.cwd), from)) refuse(`run skills relocate from outside ${from.given}`);
+  if (within(physicalOf(io.cwd), from)) refuse(`run renga relocate from outside ${from.given}`);
 
   const current = await linkedWorktrees(from.physical, io);
   if (current.join("\0") !== worktrees.join("\0"))

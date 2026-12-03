@@ -16,7 +16,7 @@ import {
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { COLUMNS, type Facts, TOOLS } from "skills-core";
+import { COLUMNS, type Facts, TOOLS } from "renga-core";
 import { foldsCase } from "../io.ts";
 import { tryLock } from "../lock.ts";
 import { detectProject } from "../project.ts";
@@ -42,7 +42,7 @@ const gitVersion = (
 const relativePaths =
   (gitVersion[0] ?? 0) > 2 || ((gitVersion[0] ?? 0) === 2 && (gitVersion[1] ?? 0) >= 48);
 
-const usage = "skills relocate <from> <to> [--dry-run]";
+const usage = "renga relocate <from> <to> [--dry-run]";
 
 let root: string;
 let plans: string;
@@ -77,7 +77,7 @@ async function makeCheckout(path: string): Promise<void> {
 }
 
 async function pinLines(path: string): Promise<string> {
-  const read = await runCommand(["git", "config", "--local", "--get-regexp", "^skills\\."], {
+  const read = await runCommand(["git", "config", "--local", "--get-regexp", "^renga\\."], {
     cwd: path,
     env: fixtureGitEnv(),
     timeout: 30_000,
@@ -147,7 +147,7 @@ beforeEach(async () => {
   renameFolder = undefined;
   writeFile = undefined;
 
-  root = realpathSync(await mkdtemp(join(tmpdir(), "skills-relocate-")));
+  root = realpathSync(await mkdtemp(join(tmpdir(), "renga-relocate-")));
   plans = join(root, "plans");
   checkout = join(root, "work/Demo");
   source = join(root, "cli");
@@ -189,7 +189,7 @@ describe("a relocation", () => {
     );
 
     expect(await detectProject(to, plans, true, captureIo(env, to))).toBe("Demo");
-    expect(await pinLines(to)).toBe("skills.project Demo\n");
+    expect(await pinLines(to)).toBe("renga.project Demo\n");
     expect(await recordedPath()).toBe(to);
     expect(targets()).toEqual([to]);
     expect(readRelocations(plans).every((row) => row.at !== null)).toBe(true);
@@ -273,7 +273,7 @@ describe("a relocation", () => {
     });
 
     expect(code).toBe(1);
-    expect(io.stderr).toBe(`relocate: run skills relocate from outside ${checkout}\n`);
+    expect(io.stderr).toBe(`relocate: run renga relocate from outside ${checkout}\n`);
     expect(existsSync(checkout)).toBe(true);
   });
 
@@ -1435,7 +1435,7 @@ describe("a relocation refuses", () => {
 
   test("<to> on another volume", async () => {
     expectRefused(
-      await relocate("work/Demo", "/dev/skills-relocate-test/Demo"),
+      await relocate("work/Demo", "/dev/renga-relocate-test/Demo"),
       /is on another volume/,
     );
   });
@@ -1511,9 +1511,9 @@ describe("a relocation refuses", () => {
     expect(existsSync(join(root, "work/renamed/.git"))).toBe(true);
   });
 
-  test("an active skills config inside <from>", async () => {
-    env.SKILLS_CONF = join(checkout, "skills.conf");
-    expectRefused(await relocate("work/Demo", "work/back"), /skills\.conf lies inside/);
+  test("an active Renga config inside <from>", async () => {
+    env.RENGA_CONF = join(checkout, "renga.conf");
+    expectRefused(await relocate("work/Demo", "work/back"), /renga\.conf lies inside/);
   });
 
   test("a checkout an earlier move left unfinished", async () => {
@@ -1522,7 +1522,7 @@ describe("a relocation refuses", () => {
     const result = await relocate("work/Demo", "work/back");
 
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain(`run skills relocate ${join(root, "old")} ${checkout} first`);
+    expect(result.stderr).toContain(`run renga relocate ${join(root, "old")} ${checkout} first`);
     expect(existsSync(checkout)).toBe(true);
   });
 
@@ -1563,12 +1563,12 @@ describe("a relocation refuses", () => {
     expectRefused(await relocate("work/Demo", "work/back"), /codex\/config\.toml lies inside/);
   });
 
-  test("a skills checkout the running CLI lives in", async () => {
+  test("a Renga checkout the running CLI lives in", async () => {
     source = join(checkout, "packages/cli/src");
-    expectRefused(await relocate("work/Demo", "work/back"), /the running skills CLI lives in it/);
+    expectRefused(await relocate("work/Demo", "work/back"), /the running renga CLI lives in it/);
   });
 
-  test("a skills checkout an installed agents link points into", async () => {
+  test("a Renga checkout an installed agents link points into", async () => {
     env.AGENTS_DIR = join(root, "agents");
     mkdirSync(env.AGENTS_DIR);
     mkdirSync(join(checkout, "skills/plans"), { recursive: true });
@@ -1577,7 +1577,7 @@ describe("a relocation refuses", () => {
     expectRefused(await relocate("work/Demo", "work/back"), /agents\/plans points into it/);
   });
 
-  test("a skills checkout a relative link in a symlinked agents directory points into", async () => {
+  test("a Renga checkout a relative link in a symlinked agents directory points into", async () => {
     const real = join(root, "install/agents");
     mkdirSync(real, { recursive: true });
     mkdirSync(join(checkout, "skills/plans"), { recursive: true });
@@ -1589,7 +1589,7 @@ describe("a relocation refuses", () => {
     expectRefused(await relocate("work/Demo", "work/back"), /agents\/plans points into it/);
   });
 
-  test("a skills checkout a dangling agents link points into", async () => {
+  test("a Renga checkout a dangling agents link points into", async () => {
     env.AGENTS_DIR = join(root, "agents");
     mkdirSync(env.AGENTS_DIR);
     symlinkSync(join(checkout, "skills/gone"), join(env.AGENTS_DIR, "gone"));

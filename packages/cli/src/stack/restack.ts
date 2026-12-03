@@ -16,7 +16,7 @@ import { plansDir } from "../plans/index-tsv.ts";
 import { plansIndexes, readStore, type PlansIndex } from "../plans/projection.ts";
 import { describe, read as readProcess } from "../read.ts";
 import { write } from "../write.ts";
-import { moveKey, recordedBase } from "./skills-base.ts";
+import { moveKey, recordedBase } from "./renga-base.ts";
 
 export class Refusal extends Error {}
 export class UnknownOutcome extends Refusal {}
@@ -62,6 +62,7 @@ export const OPERATIONS = [
   "BISECT_LOG",
   "sequencer",
   "index.lock",
+  "renga-takeover",
   "skills-takeover",
 ];
 
@@ -522,7 +523,7 @@ async function recovery(
   const base = await recordedBase(s.cwd, lowest, s);
   if (!base.ok) return `, and ${base.reason}`;
 
-  return base.base === parent ? "" : `, then skills restack-layer --onto ${parent} ${parentOld}`;
+  return base.base === parent ? "" : `, then renga restack-layer --onto ${parent} ${parentOld}`;
 }
 
 export async function plan(
@@ -955,7 +956,7 @@ async function move(s: Session, { branch, old, next }: Move): Promise<void> {
     return;
   }
 
-  const action = `skills restack ${branch} ${randomUUID()}`;
+  const action = `renga restack ${branch} ${randomUUID()}`;
   const reset: Reset = {
     action,
     next,

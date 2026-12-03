@@ -6,7 +6,7 @@ import {
   type RowEvent,
   type StoredEvent,
   type TrailEvent,
-} from "skills-core";
+} from "renga-core";
 
 export type Stamp = { wall: number; id?: string; machine?: string; counter?: number };
 

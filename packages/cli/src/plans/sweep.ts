@@ -8,7 +8,7 @@ import {
   type History,
   historyKey,
   type IndexRow,
-} from "skills-core";
+} from "renga-core";
 import type { Io } from "../io.ts";
 import { checkoutIs, defaultBranch } from "../project.ts";
 import { describe } from "../read.ts";

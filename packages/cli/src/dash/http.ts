@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import { feedLines, type SyncState } from "skills-core";
+import { feedLines, type SyncState } from "renga-core";
 import { blobBytes, eventsAfter, openReadOnly } from "../plans/store.ts";
 import { sessionDigest, withheldSessions } from "../sessions/show.ts";
 

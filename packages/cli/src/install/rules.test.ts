@@ -22,7 +22,7 @@ const home = "/home/user";
 const defaults: Record<Placeholder, string> = {
   claude: `${home}/.claude`,
   agents: `${home}/.agents/skills`,
-  conf: `${home}/.agents/skills.conf`,
+  conf: `${home}/.agents/renga.conf`,
   checkout: "/repository",
   codex: `${home}/.codex`,
 };
@@ -101,39 +101,39 @@ describe("real rule table", () => {
     ["hands-off", true],
     ["prs", false],
     ["prs", true],
-  ] as const)("%s leaves skills-cli unchanged when off, stale %s", (mode, stale) => {
+  ] as const)("%s leaves renga-cli unchanged when off, stale %s", (mode, stale) => {
     const settings: JsonObject = stale
-      ? { permissions: { allow: [groupEntries("skills-cli")[0]!] } }
+      ? { permissions: { allow: [groupEntries("renga-cli")[0]!] } }
       : {};
 
     const snapshot = stringifyJson(settings);
     const result = plan(
       input(settings, {
         mode,
-        levels: { global: "deny", groups: { "skills-cli": "off" } },
+        levels: { global: "deny", groups: { "renga-cli": "off" } },
       }),
     );
 
-    expect(result.changes.filter((change) => change.group === "skills-cli")).toEqual([]);
+    expect(result.changes.filter((change) => change.group === "renga-cli")).toEqual([]);
     applyRuleChanges(settings, result.changes);
     expect(object(settings.permissions)?.allow ?? []).toEqual(
       object(document(snapshot).permissions)?.allow ?? [],
     );
   });
 
-  test.each(["hands-off", "prs"] as const)("%s keeps skills-cli allow at global ask", (mode) => {
+  test.each(["hands-off", "prs"] as const)("%s keeps renga-cli allow at global ask", (mode) => {
     const settings: JsonObject = {};
     const value = input(settings, { mode, levels: { global: "ask", groups: {} } });
-    const group = groups.find((group) => group.id === "skills-cli")!;
+    const group = groups.find((group) => group.id === "renga-cli")!;
 
     expect(placement(group, value).target).toBe("allow");
     const result = plan(value);
     expect(
-      result.changes.filter((change) => change.group === "skills-cli").map((change) => change.to),
-    ).toEqual(groupEntries("skills-cli").map(() => "allow"));
+      result.changes.filter((change) => change.group === "renga-cli").map((change) => change.to),
+    ).toEqual(groupEntries("renga-cli").map(() => "allow"));
 
     applyRuleChanges(settings, result.changes);
-    expect(object(settings.permissions)?.allow).toEqual(groupEntries("skills-cli"));
+    expect(object(settings.permissions)?.allow).toEqual(groupEntries("renga-cli"));
   });
 
   test("release removes owned entries even when every group is off", () => {
@@ -258,7 +258,7 @@ describe("real rule table", () => {
       if (!Array.isArray(deny)) throw new Error("deny must be a list");
 
       deny.push(text);
-      permissions.allow = [...groupEntries("skills-cli"), "Bash(gh pr merge --auto *)"];
+      permissions.allow = [...groupEntries("renga-cli"), "Bash(gh pr merge --auto *)"];
       const result = plan(input(settings));
 
       expect(result.changes).toEqual([]);
@@ -385,7 +385,7 @@ describe("real rule table", () => {
     ["hands-off", "Bash(gh pr merge:*)", "merge"],
   ] as const)("%s leaves the personal allow %s", (mode, text, guardrailGroup) => {
     const settings = pasted(mode);
-    object(settings.permissions)!.allow = [...groupEntries("skills-cli"), text];
+    object(settings.permissions)!.allow = [...groupEntries("renga-cli"), text];
     const result = plan(input(settings, { mode }));
 
     expect(result.changes).toEqual([]);
@@ -395,7 +395,7 @@ describe("real rule table", () => {
 
     applyRuleChanges(settings, result.changes);
 
-    expect(object(settings.permissions)?.allow).toEqual([...groupEntries("skills-cli"), text]);
+    expect(object(settings.permissions)?.allow).toEqual([...groupEntries("renga-cli"), text]);
   });
 
   test("off wins over retired", () => {
@@ -463,7 +463,7 @@ describe("idempotence", () => {
           false,
           null,
           { personal: true },
-          ...(levels.global === "off" ? [] : groupEntries("skills-cli")),
+          ...(levels.global === "off" ? [] : groupEntries("renga-cli")),
         ]);
 
         expect(object(settings.permissions)?.deny).toContain("Bash(personal *)");
@@ -594,7 +594,7 @@ describe("placeholders and claims", () => {
     applyRuleChanges(settings, result.changes);
 
     const deny = object(settings.permissions)!.deny as string[];
-    const rule = `Bash(${defaults.checkout}/skills/playbook/bin/skills install *)`;
+    const rule = `Bash(${defaults.checkout}/skills/playbook/bin/renga install *)`;
     expect(deny.filter((entry) => entry === rule)).toEqual([rule]);
     expect(reconcileRules(input(settings, { current }))).toEqual({ changes: [], notes: [] });
   });
@@ -854,4 +854,52 @@ describe("removals, apply and notes", () => {
 
     expect(notes.length).toBeGreaterThan(0);
   });
+});
+
+test("a rule under the former CLI name is respelled in place as neutral", () => {
+  const current = groupEntries("renga-cli")[0]!;
+  const former = current.replace("/playbook/bin/renga", "/playbook/bin/skills");
+  const settings = document(
+    stringifyJson({
+      permissions: {
+        allow: [former],
+        deny: ["Edit(~/.agents/skills.conf)", "Bash(skills update *)"],
+      },
+    }),
+  );
+
+  const result = plan(input(settings));
+  const moved = result.changes.filter((change) => change.from.length > 0);
+
+  expect(former).not.toBe(current);
+  expect(moved).toHaveLength(3);
+  expect(moved.find((change) => change.group === "installer")).toMatchObject({
+    text: "Bash(renga update *)",
+    from: ["deny"],
+    to: "deny",
+    class: "neutral",
+  });
+
+  expect(moved.find((change) => change.group === "renga-cli")).toMatchObject({
+    text: current,
+    from: ["allow"],
+    to: "allow",
+    class: "neutral",
+  });
+
+  expect(moved.find((change) => change.group === "renga-conf")).toMatchObject({
+    text: "Edit(~/.agents/renga.conf)",
+    from: ["deny"],
+    to: "deny",
+    class: "neutral",
+  });
+
+  applyRuleChanges(settings, result.changes);
+
+  const permissions = object(settings.permissions)!;
+
+  expect(permissions.allow).toContain(current);
+  expect(permissions.allow).not.toContain(former);
+  expect(permissions.deny).toContain("Edit(~/.agents/renga.conf)");
+  expect(permissions.deny).not.toContain("Edit(~/.agents/skills.conf)");
 });

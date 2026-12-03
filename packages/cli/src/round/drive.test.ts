@@ -382,7 +382,7 @@ test("round failure preserves stderr and supplied outcomes", async () => {
   const result = await runDrive(["18", "feat/topic", "unknown=fixed"], value.deps);
 
   expect(result.code).toBe(1);
-  expect(result.stdout).toStartWith("refused\noutcomes unknown=fixed\nusage: skills round gate");
+  expect(result.stdout).toStartWith("refused\noutcomes unknown=fixed\nusage: renga round gate");
   expect(result.stderr).toBe("");
 });
 

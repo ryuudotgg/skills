@@ -35,13 +35,13 @@ fresh() {
   rm -rf "$1"
   "$source/machine.sh" "$1" >/dev/null
   : >"$1/.hub-fixture"
-  : >"$1/skills.conf"
+  : >"$1/renga.conf"
 }
 
 env_of() {
-  printf 'export HOME="%s/home" PLANS_DIR="%s/plans" SKILLS_CONF="%s/skills.conf"' "$1" "$1" "$1"
+  printf 'export HOME="%s/home" PLANS_DIR="%s/plans" RENGA_CONF="%s/renga.conf"' "$1" "$1" "$1"
   printf ' AGENTS_DIR="%s/home/.agents" CLAUDE_CONFIG_DIR="%s/home/.claude" CODEX_HOME="%s/home/.codex"' "$1" "$1" "$1"
-  printf ' HUB_URL="%s" HUB_NETWORK=local HUB_KEYS=file SKILLS_AUTO_UPDATE=0 SKILLS_MACHINE_REFRESH=0' "$2"
+  printf ' HUB_URL="%s" HUB_NETWORK=local HUB_KEYS=file RENGA_AUTO_UPDATE=0 RENGA_MACHINE_REFRESH=0' "$2"
   printf ' PATH="%s:$PATH"' "$bin"
 }
 
@@ -65,15 +65,15 @@ started=$(cd "$repo" && bun "$live" up "$a")
 url=$(printf '%s\n' "$started" | sed -n 's/^HUB_URL=//p')
 code=$(printf '%s\n' "$started" | sed -n 's/^init code //p')
 
-in_checkout "$a" skills hub init "$url" --code "$code" --label A >/dev/null
+in_checkout "$a" renga hub init "$url" --code "$code" --label A >/dev/null
 
 if [ -n "$b" ]; then
   invite="$a/invite.out"
-  in_checkout "$a" skills hub invite --label B >"$invite" 2>&1 &
+  in_checkout "$a" renga hub invite --label B >"$invite" 2>&1 &
   waiting=$!
 
   tries=0
-  until grep -q '^skills hub join ' "$invite" 2>/dev/null; do
+  until grep -q '^renga hub join ' "$invite" 2>/dev/null; do
     tries=$((tries + 1))
     if [ "$tries" -gt 150 ] || ! kill -0 "$waiting" 2>/dev/null; then
       echo "hub.sh: A printed no invite, see $invite" >&2
@@ -83,13 +83,13 @@ if [ -n "$b" ]; then
     sleep 0.1
   done
 
-  token=$(sed -n 's/^skills hub join [^ ]* //p' "$invite" | head -n 1)
-  in_checkout "$b" skills hub join "$url" "$token" >/dev/null
+  token=$(sed -n 's/^renga hub join [^ ]* //p' "$invite" | head -n 1)
+  in_checkout "$b" renga hub join "$url" "$token" >/dev/null
   wait "$waiting"
 fi
 
-in_checkout "$a" skills machine refresh >/dev/null
-if [ -n "$b" ]; then in_checkout "$b" skills machine refresh >/dev/null; fi
+in_checkout "$a" renga machine refresh >/dev/null
+if [ -n "$b" ]; then in_checkout "$b" renga machine refresh >/dev/null; fi
 
 printf "A_ENV='%s'\n" "$(env_of "$a" "$url")"
 if [ -n "$b" ]; then printf "B_ENV='%s'\n" "$(env_of "$b" "$url")"; fi

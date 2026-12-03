@@ -6,7 +6,7 @@ import {
   type IndexRow,
   type RowType,
   type StorePayloads,
-} from "skills-core";
+} from "renga-core";
 
 type Host = "claude" | "codex" | "opencode";
 

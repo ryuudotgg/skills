@@ -14,7 +14,7 @@ afterEach(async () => {
 });
 
 function fixture() {
-  const home = mkdtempSync(join(tmpdir(), "skills-claude-hooks-"));
+  const home = mkdtempSync(join(tmpdir(), "renga-claude-hooks-"));
   directories.push(home);
 
   return {
@@ -63,7 +63,7 @@ test("Claude hook declines preserve owned commands under unreachable matchers", 
       PreToolUse: [
         {
           matcher: "NotBash",
-          hooks: [{ command: "~/.agents/skills/playbook/bin/skills hook pre-tool-use" }],
+          hooks: [{ command: "~/.agents/skills/playbook/bin/renga hook pre-tool-use" }],
         },
       ],
     },
@@ -182,7 +182,7 @@ test.each([
 
 test("a dropped retired hook names why it was dropped", () => {
   const value = fixture();
-  const current = "~/.agents/skills/playbook/bin/skills hook stop";
+  const current = "~/.agents/skills/playbook/bin/renga hook stop";
   const settings: JsonObject = {
     hooks: {
       Stop: [

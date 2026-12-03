@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { SyncOutcome } from "../hub/sync.ts";
 import { startSync, type Attempt } from "./sync.ts";
 
-const HUB = { HUB_URL: "http://127.0.0.1:9", SKILLS_CONF: "/nonexistent" };
+const HUB = { HUB_URL: "http://127.0.0.1:9", RENGA_CONF: "/nonexistent" };
 
 const quiet = () => {};
 
@@ -43,7 +43,7 @@ async function settled(task: ReturnType<typeof startSync>): Promise<void> {
 
 test("with no hub the task is local only and never runs a sync", async () => {
   const run = attempts([synced]);
-  const task = startSync({ SKILLS_CONF: "/nonexistent" }, quiet, 0, runner(run.attempt));
+  const task = startSync({ RENGA_CONF: "/nonexistent" }, quiet, 0, runner(run.attempt));
   await Bun.sleep(20);
   await task.stop();
 
@@ -161,7 +161,7 @@ test("stop closes the runner without waiting for an attempt that never ends, and
         new Promise((resolve) => {
           end = resolve;
         }),
-      close: () => end?.({ kind: "failed", message: "skills dash stopped" }),
+      close: () => end?.({ kind: "failed", message: "renga dash stopped" }),
     }),
   );
 

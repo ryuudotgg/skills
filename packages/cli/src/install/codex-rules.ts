@@ -20,7 +20,7 @@ import {
   type TargetFile,
 } from "./settings-file.ts";
 
-export const rulesHeader = "# Written by skills install. Edits are replaced on the next run.";
+export const rulesHeader = "# Written by renga install. Edits are replaced on the next run.";
 export const handEdits = "hand edits";
 
 type Decision = "forbidden" | "prompt";
@@ -223,7 +223,7 @@ function emptyTarget(path: string): TargetFile {
 }
 
 export function planCodexRules(input: CodexRulesInput & { levels?: Levels; release?: boolean }) {
-  const path = join(input.codex, "rules/skills.rules");
+  const path = join(input.codex, "rules/renga.rules");
   const skip = (reason: string) => ({ kind: "skip" as const, path, reason });
 
   const groups = readRuleGroups(input.root);
@@ -243,7 +243,7 @@ export function planCodexRules(input: CodexRulesInput & { levels?: Levels; relea
 
   if ("refused" in file) return skip(file.refused);
   if (file.text !== undefined && file.text.split("\n")[0] !== rulesHeader)
-    return skip(`its first line is not "${rulesHeader}", so skills does not own it`);
+    return skip(`its first line is not "${rulesHeader}", so Renga does not own it`);
 
   const parsed = parseRules(file.text ?? "");
   const hooks = readSettings(join(input.codex, "hooks.json"));
@@ -254,9 +254,9 @@ export function planCodexRules(input: CodexRulesInput & { levels?: Levels; relea
       commitGuardWired(
         hooks.data,
         input.home,
-        join(input.root, "playbook/bin/skills"),
+        join(input.root, "playbook/bin/renga"),
         [],
-        join(input.agents, "playbook/bin/skills"),
+        join(input.agents, "playbook/bin/renga"),
       ));
 
   const options = { mode: input.mode, levels, guard, release: input.release };
@@ -370,9 +370,9 @@ function verify(
   probe: Rule | undefined,
   timeout: number,
 ): string | undefined {
-  const directory = mkdtempSync(join(tmpdir(), "skills-rules-"));
+  const directory = mkdtempSync(join(tmpdir(), "renga-rules-"));
   try {
-    const path = join(directory, "skills.rules");
+    const path = join(directory, "renga.rules");
     writeFileSync(path, content);
 
     const check = (tokens: string[]) => {
@@ -474,7 +474,7 @@ export function applyCodexRules(
   if (plan.file.text === undefined ? empty : !applied.length || content === plan.file.text)
     return plan.file.text === undefined || applied.length < plan.changes.length
       ? notes
-      : [...notes, `codex  ${plan.path} already holds every skills rule`];
+      : [...notes, `codex  ${plan.path} already holds every Renga rule`];
 
   const binary = Bun.which("codex", { PATH: input.env.PATH ?? "" });
   const probe = blocks.find((block) => block.rules.length)?.rules[0];

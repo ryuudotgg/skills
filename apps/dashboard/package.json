@@ -1,5 +1,5 @@
 {
-  "name": "skills-dashboard",
+  "name": "renga-dashboard",
   "version": "1.5.2",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
   "dependencies": {
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "skills-core": "workspace:*"
+    "renga-core": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "1.4.2",

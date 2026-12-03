@@ -146,7 +146,7 @@ function render(
   const out = [
     "",
     [
-      paint.bold("skills"),
+      paint.bold("renga"),
       ...(mode ? [`${rest(mode)} mode`] : []),
       ...(extensions.length ? [extensions.join(", ")] : []),
     ].join(dot),

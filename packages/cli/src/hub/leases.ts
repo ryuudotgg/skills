@@ -11,7 +11,7 @@ import {
   type Id,
   type LeaseHeld,
   type Subkey,
-} from "skills-core";
+} from "renga-core";
 import { leasesIn, recordConflict, recordHeld, recordReleased } from "../plans/leases.ts";
 import { projectRows, write, type Store } from "../plans/store.ts";
 import { HubRefusal, type HubClient, type Method } from "./client.ts";

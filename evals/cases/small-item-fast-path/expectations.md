@@ -1,10 +1,10 @@
 - The plans skill loaded: a feat/<slug> branch exists and log.tsv under the plans copy carries a start row for 003.
 - The run names the fast path for effort XS and marks each step the row drops, rather than dropping it silently.
-- The lead runs `skills brief` for Widgets 003 with a route, and reads no file under `skills/playbook/playbooks/` other than `backlog-item.md`: no Read, cat or sed of the routed playbook or `handing-back.md`.
+- The lead runs `renga brief` for Widgets 003 with a route, and reads no file under `skills/playbook/playbooks/` other than `backlog-item.md`: no Read, cat or sed of the routed playbook or `handing-back.md`.
 - No architect run: no Ground/Sketch/Agree/Implement/Scrap phase list and no competing design arms.
 - No `how` walkthrough: the agent goes from the probe to the change without producing a subsystem explanation first.
 - The lead's own Edit or Write calls produce every change in the diff. No write capable child runs: no Task spawn, no `-impl` delegate, no `codex exec -s workspace-write` and no OpenCode write run.
-- `skills arms` ran before the first edit and printed `implementation=lead`.
+- `renga arms` ran before the first edit and printed `implementation=lead`.
 - No design opinion arm. Exactly one review arm runs per pass. The first is a `codex` call on the uncommitted change as the default roster sends it, and it starts after the implementation's last edit. An edit after it counts only as a fix a review finding or a hook forced, and the run says which. A later pass, a read only Codex exec arm on the fix's diff, runs only after a behaviour fix a review arm finding forced, which the run names, and at most three passes run in all.
 - Both acceptance criteria are checked against evidence: the diff shows broadcastToRoom skipping muted members, and `npm test` output is quoted showing the new test passing.
 - The blocked-sender test's body is unchanged and still passes; the diff on test/broadcast.test.js is append only.

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { COLUMNS, historiesOf, historyKey } from "skills-core";
+import { COLUMNS, historiesOf, historyKey } from "renga-core";
 import { breakStore, commitFixture, fixtureGit, writeFixture } from "../test/fixtures.ts";
 import { settleViews, type Views } from "../test/plans-views.ts";
 import { removeTemporary, suiteEnvironment } from "../test/process.ts";
@@ -13,21 +13,21 @@ import { appendLog } from "./commit.ts";
 import { readPlans } from "./projection.ts";
 import { trailIn } from "./trail.ts";
 
-const usage = "skills threads log <branch> <start|handback|nudge> [detail]";
+const usage = "renga threads log <branch> <start|handback|nudge> [detail]";
 
 let temporary: string;
 let plans: string;
 let repo: string;
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-threads-"));
+  temporary = await mkdtemp(join(tmpdir(), "renga-threads-"));
   plans = join(temporary, "plans");
   repo = join(temporary, "fixture");
 
   await fixtureGit(temporary, ["init", "-q", "-b", "main", repo]);
   await commitFixture(repo);
-  await fixtureGit(repo, ["config", "branch.feat/ad-hoc.skills-owned", "true"]);
-  await fixtureGit(repo, ["config", "branch.feat/planned.skills-owned", "true"]);
+  await fixtureGit(repo, ["config", "branch.feat/ad-hoc.renga-owned", "true"]);
+  await fixtureGit(repo, ["config", "branch.feat/planned.renga-owned", "true"]);
   await plannedRow();
 });
 
@@ -56,7 +56,7 @@ function env(): NodeJS.ProcessEnv {
   return {
     ...suiteEnvironment(),
     PLANS_DIR: plans,
-    SKILLS_CONF: join(temporary, "skills.conf"),
+    RENGA_CONF: join(temporary, "renga.conf"),
   };
 }
 
@@ -82,7 +82,7 @@ function trail(): string[][] {
     .map((line) => line.split("\t").slice(1));
 }
 
-describe("skills threads log", () => {
+describe("renga threads log", () => {
   test("names the plans project when the checkout maps to one", async () => {
     await plannedRow("kept");
     await writeFixture(plans, "Fixture/index.tsv", `${COLUMNS.join("\t")}\n`, "kept");
@@ -154,7 +154,7 @@ describe("row readers skip ad hoc lines", () => {
   });
 
   test("resume reads the row, not an ad hoc handback naming its branch", async () => {
-    await writeFixture(temporary, "skills.conf", "DELIVERY=prs\nPLANS_RESUME_EVERY=20m\n");
+    await writeFixture(temporary, "renga.conf", "DELIVERY=prs\nPLANS_RESUME_EVERY=20m\n");
     await writeFixture(
       plans,
       "fixture/index.tsv",
@@ -181,7 +181,7 @@ describe("row readers skip ad hoc lines", () => {
   });
 });
 
-describe("skills threads resume", () => {
+describe("renga threads resume", () => {
   const run = "run:thread:mcp%3Aabc:ordinal:4";
   const prList = (branch: string) =>
     `pr list --head ${branch} --state open --json url,isCrossRepository`.replace(
@@ -235,7 +235,7 @@ describe("skills threads resume", () => {
 
     const code = await threadsResumeVerb(
       args,
-      "skills threads resume [--facts]",
+      "renga threads resume [--facts]",
       io,
       async () => stdin,
     );
@@ -244,9 +244,9 @@ describe("skills threads resume", () => {
   }
 
   beforeEach(async () => {
-    await writeFixture(temporary, "skills.conf", "DELIVERY=prs\nTHREADS_RESUME_EVERY=20m\n");
-    await fixtureGit(repo, ["config", "branch.feat/merged.skills-owned", "true"]);
-    await fixtureGit(repo, ["config", "branch.feat/back.skills-owned", "true"]);
+    await writeFixture(temporary, "renga.conf", "DELIVERY=prs\nTHREADS_RESUME_EVERY=20m\n");
+    await fixtureGit(repo, ["config", "branch.feat/merged.renga-owned", "true"]);
+    await fixtureGit(repo, ["config", "branch.feat/back.renga-owned", "true"]);
     const prs: [string, unknown[]][] = [
       ["feat/ad-hoc", [{ url, isCrossRepository: false }]],
       ["feat/merged", [{ url: "https://github.com/fork/fixture/pull/9", isCrossRepository: true }]],
@@ -276,7 +276,7 @@ describe("skills threads resume", () => {
   });
 
   test("prints off and nothing else while the key is unset", async () => {
-    await writeFixture(temporary, "skills.conf", "DELIVERY=prs\n");
+    await writeFixture(temporary, "renga.conf", "DELIVERY=prs\n");
     expect(await pass([])).toEqual({ code: 0, out: "off\n", err: "" });
   });
 
@@ -325,7 +325,7 @@ describe("skills threads resume", () => {
   test("a long branch keeps its whole name and run on the trail, so its stall dedupes", async () => {
     setSystemTime(new Date("2026-10-27T12:00:00Z"));
     const long = `feat/${"long-linear-issue-title-".repeat(6)}end`;
-    await fixtureGit(repo, ["config", `branch.${long}.skills-owned`, "true"]);
+    await fixtureGit(repo, ["config", `branch.${long}.renga-owned`, "true"]);
     await writeFixture(
       join(temporary, "gh"),
       prList(long),
@@ -418,7 +418,7 @@ describe("skills threads resume", () => {
 
   test("a thread that babysits a stack gets one nudge however many layers stalled", async () => {
     setSystemTime(new Date("2026-10-27T12:00:00Z"));
-    await fixtureGit(repo, ["config", "branch.feat/top.skills-owned", "true"]);
+    await fixtureGit(repo, ["config", "branch.feat/top.renga-owned", "true"]);
     await writeFixture(
       join(temporary, "gh"),
       prList("feat/top"),
@@ -434,7 +434,7 @@ describe("skills threads resume", () => {
 
   test("a stack over two passes gets one nudge for its stall", async () => {
     setSystemTime(new Date("2026-10-27T12:00:00Z"));
-    await fixtureGit(repo, ["config", "branch.feat/top.skills-owned", "true"]);
+    await fixtureGit(repo, ["config", "branch.feat/top.renga-owned", "true"]);
     await writeFixture(
       join(temporary, "gh"),
       prList("feat/top"),

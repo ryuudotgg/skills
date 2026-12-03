@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
-import { COLUMNS } from "skills-core";
+import { COLUMNS } from "renga-core";
 import { runCommand, suiteEnvironment } from "./process.ts";
 
 const repo = resolve(import.meta.dir, "../../../..");
@@ -308,7 +308,7 @@ async function machine(dir: string, name: string, kind: PlanKind): Promise<void>
 
   const paths = {
     home: join(root, "home"),
-    conf: join(root, "skills.conf"),
+    conf: join(root, "renga.conf"),
     agents: join(root, "home/.agents"),
     claude: join(root, "home/.claude"),
     codex: join(root, "home/.codex"),
@@ -328,7 +328,7 @@ async function machine(dir: string, name: string, kind: PlanKind): Promise<void>
 
   const exports: [string, string][] = [
     ["HOME", paths.home],
-    ["SKILLS_CONF", paths.conf],
+    ["RENGA_CONF", paths.conf],
     ["AGENTS_DIR", paths.agents],
     ["CLAUDE_CONFIG_DIR", paths.claude],
     ["CODEX_HOME", paths.codex],
@@ -336,8 +336,8 @@ async function machine(dir: string, name: string, kind: PlanKind): Promise<void>
     ["HUB_URL", url],
     ["HUB_NETWORK", "local"],
     ["PLANS_DIR", paths.plans],
-    ["SKILLS_AUTO_UPDATE", "0"],
-    ["SKILLS_MACHINE_REFRESH", "0"],
+    ["RENGA_AUTO_UPDATE", "0"],
+    ["RENGA_MACHINE_REFRESH", "0"],
   ];
 
   const lines = exports.map(([key, value]) => `export ${key}=${quoted(value)}`);

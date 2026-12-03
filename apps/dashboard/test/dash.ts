@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 
-const skills = join(resolve(import.meta.dir, "../../.."), "skills/playbook/bin/skills");
+const skills = join(resolve(import.meta.dir, "../../.."), "skills/playbook/bin/renga");
 
 const START_LIMIT_MS = 20_000;
 
@@ -20,7 +20,7 @@ async function firstLine(stream: ReadableStream<Uint8Array>): Promise<string> {
     if (text.includes("\n")) return text.slice(0, text.indexOf("\n"));
   }
 
-  throw new Error(`skills dash printed no line: ${text}`);
+  throw new Error(`renga dash printed no line: ${text}`);
 }
 
 export async function startDash(options: {

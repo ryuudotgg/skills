@@ -21,13 +21,13 @@ async function buildPublishRepo(root: string, branch: string): Promise<RepoLayou
 
   await fixtureGit(repo, ["push", "--quiet", "origin", "main"]);
   await fixtureGit(repo, ["checkout", "--quiet", "-b", "feat/parent"]);
-  await fixtureGit(repo, ["config", "branch.feat/parent.skills-base", "origin/main"]);
+  await fixtureGit(repo, ["config", "branch.feat/parent.renga-base", "origin/main"]);
 
   await writeFixture(repo, "parent", "parent\n");
   await commitFixture(repo);
 
   await fixtureGit(repo, ["checkout", "--quiet", "-b", branch]);
-  await fixtureGit(repo, ["config", `branch.${branch}.skills-base`, "feat/parent"]);
+  await fixtureGit(repo, ["config", `branch.${branch}.renga-base`, "feat/parent"]);
 
   return { repo, origin };
 }
@@ -52,7 +52,7 @@ async function buildStartCloseRepo(root: string): Promise<RepoLayout> {
   await commitFixture(repo);
 
   await fixtureGit(repo, ["checkout", "--quiet", "-b", "feat/a"]);
-  await fixtureGit(repo, ["config", "branch.feat/a.skills-base", "origin/main"]);
+  await fixtureGit(repo, ["config", "branch.feat/a.renga-base", "origin/main"]);
   await writeFixture(repo, "a", "a\n");
   await commitFixture(repo);
 

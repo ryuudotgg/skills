@@ -84,9 +84,17 @@ export function agentsSpelling(agentsDir: string, home: string): string {
   return agentsDir === join(home, ".agents/skills") ? homeAgents : agentsDir;
 }
 
-export function commandFor(target: HookTarget, agentsDir: string): string {
-  const path = join(agentsDir, "playbook/bin/skills");
+function commandAt(bin: string, target: HookTarget, agentsDir: string): string {
+  const path = join(agentsDir, bin);
   return `${agentsDir === homeAgents ? path : shellWord(path)} ${target}`;
+}
+
+export function commandFor(target: HookTarget, agentsDir: string): string {
+  return commandAt("playbook/bin/renga", target, agentsDir);
+}
+
+export function formerCommandFor(target: HookTarget, agentsDir: string): string {
+  return commandAt("playbook/bin/skills", target, agentsDir);
 }
 
 export function hookBlock(

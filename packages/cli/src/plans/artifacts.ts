@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { AD_HOC_ID, bookkeepingEvents, type Histories, historiesOf, historyKey } from "skills-core";
+import { AD_HOC_ID, bookkeepingEvents, type Histories, historiesOf, historyKey } from "renga-core";
 import type { Io } from "../io.ts";
 import { asciiLower, gitRead } from "../project.ts";
 import { closedStatus, holds, listWorktrees, physical, type Worktree } from "./checkouts.ts";

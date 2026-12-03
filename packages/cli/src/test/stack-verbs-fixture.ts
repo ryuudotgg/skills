@@ -8,7 +8,7 @@ import { appendFixture, prList } from "./fixtures.ts";
 import { stackRepo, type StackCase, type StackVerb } from "./stack-fixture.ts";
 
 export const sourceSkills = resolve(import.meta.dir, "../../../../skills");
-export const stackBaseUsage = "skills plans stack-base [--cut] <Project> <id>";
+export const stackBaseUsage = "renga plans stack-base [--cut] <Project> <id>";
 const header = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote";
 
 type Thread = {
@@ -73,8 +73,8 @@ export async function verbCase(testCase: StackCase) {
   const fixtures = env.GH_STUB_DIR!;
   const log = env.GH_STUB_LOG!;
 
-  env.GIT_AUTHOR_NAME = "skills test";
-  env.GIT_COMMITTER_NAME = "skills test";
+  env.GIT_AUTHOR_NAME = "renga test";
+  env.GIT_COMMITTER_NAME = "renga test";
 
   await mkdir(join(root, "greptile"), { recursive: true });
   await copyFile(

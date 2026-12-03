@@ -7,7 +7,7 @@ import {
   trailEntry,
   type EventRecord,
   type PlanEvent,
-} from "skills-core";
+} from "renga-core";
 import { commitEvents, type Touch } from "./commit.ts";
 import { EVENT_COLUMNS, eventRecord, type EventRow } from "./copies.ts";
 import { FILE_PLAN, isOwnFile } from "./ignore.ts";

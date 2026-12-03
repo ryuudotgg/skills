@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readFrontmatter } from "../frontmatter.ts";
+import { adoptFormer, settleAdopted } from "./files.ts";
 import { installerEnvironment, runCommand } from "../test/process.ts";
 import {
   installOpenCodeAgents,
@@ -38,13 +39,13 @@ afterEach(() => {
 });
 
 function fixture() {
-  const home = mkdtempSync(join(tmpdir(), "skills-install-opencode-"));
+  const home = mkdtempSync(join(tmpdir(), "renga-install-opencode-"));
   directories.push(home);
   const agents = join(home, ".agents/skills");
   const env = installerEnvironment({
     HOME: home,
     AGENTS_DIR: agents,
-    SKILLS_CONF: join(home, "skills.conf"),
+    RENGA_CONF: join(home, "renga.conf"),
     CLAUDE_HOME: join(home, ".claude"),
     CODEX_HOME: join(home, ".codex"),
     SEED_DIRS: join(home, "seed"),
@@ -86,7 +87,7 @@ function flaggedSkills(): string[] {
 test("OpenCode --without prs adds publishing denies without prompting, --with prs leaves them outside a terminal", async () => {
   const value = fixture();
   mkdirSync(value.config, { recursive: true });
-  writeFileSync(value.env.SKILLS_CONF!, "AGENT_RULES=deny\n");
+  writeFileSync(value.env.RENGA_CONF!, "AGENT_RULES=deny\n");
   const path = join(value.config, "opencode.jsonc");
   const denied = await install(value, ["--without", "prs"]);
 
@@ -106,7 +107,7 @@ test("OpenCode --without prs adds publishing denies without prompting, --with pr
   expect(left.stdout).toContain("left   opencode publishing remove deny");
   expect(left.stdout).toContain("rerun ./install.sh in a terminal to apply it");
   expect(readFileSync(path, "utf8")).toBe(before);
-  expect(readFileSync(value.env.SKILLS_CONF!, "utf8")).toContain("DELIVERY=prs\n");
+  expect(readFileSync(value.env.RENGA_CONF!, "utf8")).toContain("DELIVERY=prs\n");
 });
 
 test.each(["default", "xdg", "override"])(
@@ -124,7 +125,7 @@ test.each(["default", "xdg", "override"])(
 
     mkdirSync(config, { recursive: true });
     const result = await install(value);
-    const path = join(config, "plugins/skills.ts");
+    const path = join(config, "plugins/renga.ts");
 
     expect(result.code).toBe(0);
     expect(result.stdout.split("\n").filter((line) => line === `opencode ${path}`)).toHaveLength(1);
@@ -133,10 +134,10 @@ test.each(["default", "xdg", "override"])(
       pathToFileURL(join(value.agents, "playbook/opencode/plugin.ts")).href,
     );
 
-    const manifestPath = join(config, ".skills-install.json");
+    const manifestPath = join(config, ".renga-install.json");
     const bytes = readFileSync(path);
     const manifest = readFileSync(manifestPath, "utf8");
-    expect(JSON.parse(manifest).files["plugins/skills.ts"]).toBe(
+    expect(JSON.parse(manifest).files["plugins/renga.ts"]).toBe(
       createHash("sha256").update(bytes).digest("hex"),
     );
 
@@ -145,10 +146,10 @@ test.each(["default", "xdg", "override"])(
       ...flaggedSkills()
         .filter((name) => result.stdout.includes(`skill  ${name}\n`))
         .map((name) => `commands/${name}.md`),
-      "plugins/skills.ts",
+      "plugins/renga.ts",
     ]);
 
-    expect(ownedFile(config, "plugins/skills.ts")).toBe(true);
+    expect(ownedFile(config, "plugins/renga.ts")).toBe(true);
 
     const rerun = await install(value);
     expect(rerun.code).toBe(0);
@@ -164,20 +165,20 @@ test.each(["default", "xdg", "override"])(
 
 test("the installer preserves a handwritten plugin", async () => {
   const value = fixture();
-  const path = join(value.config, "plugins/skills.ts");
+  const path = join(value.config, "plugins/renga.ts");
   mkdirSync(join(value.config, "plugins"), { recursive: true });
   writeFileSync(path, "export default { id: 'personal' };\n");
   const result = await install(value);
 
   expect(result.code).toBe(0);
   expect(result.stdout).toContain(
-    `skip   skills.ts (${path} is not a file this installer placed, left in place)`,
+    `skip   renga.ts (${path} is not a file this installer placed, left in place)`,
   );
 
   expect(readFileSync(path, "utf8")).toBe("export default { id: 'personal' };\n");
   const manifest = readManifest(value.config);
   assert(manifest.kind === "valid");
-  expect(manifest.files).not.toHaveProperty("plugins/skills.ts");
+  expect(manifest.files).not.toHaveProperty("plugins/renga.ts");
 });
 
 const agentNames = ["comment-sicko", "fable-judgment", "opus-review", "playbook-agent"];
@@ -246,7 +247,7 @@ test("agents translate to v2 subagents with unchanged bodies and stable ownershi
     bytes.set(path, readFileSync(path));
   }
 
-  bytes.set(join(home, ".skills-install.json"), readFileSync(join(home, ".skills-install.json")));
+  bytes.set(join(home, ".renga-install.json"), readFileSync(join(home, ".renga-install.json")));
   expect(installOpenCodeAgents(home, repo)).toEqual([]);
   for (const [path, content] of bytes) expect(readFileSync(path)).toEqual(content);
 });
@@ -352,11 +353,11 @@ test("an invalid manifest never authorizes agent pruning", () => {
   const source = sourceFixture(home);
   installOpenCodeAgents(home, source);
   rmSync(join(source, "agents/comment-sicko.md"));
-  writeFileSync(join(home, ".skills-install.json"), "invalid\n");
+  writeFileSync(join(home, ".renga-install.json"), "invalid\n");
 
   expect(installOpenCodeAgents(home, source).join("\n")).not.toContain("prune  ");
   expect(existsSync(join(home, "agents/comment-sicko.md"))).toBe(true);
-  expect(readFileSync(join(home, ".skills-install.json"), "utf8")).toBe("invalid\n");
+  expect(readFileSync(join(home, ".renga-install.json"), "utf8")).toBe("invalid\n");
 });
 
 test.each([
@@ -434,7 +435,7 @@ test("linked slash skills get one command each and unchanged installs write noth
   expect(plans).toContain("with these arguments: $ARGUMENTS\n");
   const snapshots = [
     ...expected.map((name) => join(commands, name)),
-    join(value.config, ".skills-install.json"),
+    join(value.config, ".renga-install.json"),
   ].map((path) => ({ path, bytes: readFileSync(path) }));
 
   const rerun = await install(value);
@@ -472,7 +473,7 @@ test.each(["unlinked", "unflagged"])("commands for %s skills prune only owned fi
   writeFileSync(join(home, "commands/edited.md"), "Personal edit\n");
   writeFileSync(join(home, "commands/personal.md"), "Handwritten\n");
   rmSync(join(home, "commands/missing.md"));
-  writeOwned(home, "plugins/skills.ts", "plugin");
+  writeOwned(home, "plugins/renga.ts", "plugin");
 
   const names = kind === "unlinked" ? [] : ["owned", "edited", "missing"];
   if (kind === "unflagged")
@@ -489,7 +490,7 @@ test.each(["unlinked", "unflagged"])("commands for %s skills prune only owned fi
   expect(readFileSync(join(home, "commands/personal.md"), "utf8")).toBe("Handwritten\n");
   expect(readManifest(home)).toEqual({
     kind: "valid",
-    files: { "plugins/skills.ts": createHash("sha256").update("plugin").digest("hex") },
+    files: { "plugins/renga.ts": createHash("sha256").update("plugin").digest("hex") },
   });
 
   expect(installOpenCodeCommands(home, root, names)).toEqual([]);
@@ -505,7 +506,7 @@ test.each(["unreadable", "malformed"])(
 
     installOpenCodeCommands(home, root, ["plans"]);
     const before = readFileSync(join(home, "commands/plans.md"));
-    const manifest = readFileSync(join(home, ".skills-install.json"));
+    const manifest = readFileSync(join(home, ".renga-install.json"));
 
     if (kind === "unreadable") rmSync(join(root, "plans/SKILL.md"));
     else writeFileSync(join(root, "plans/SKILL.md"), "---\ndisable-model-invocation: [\n");
@@ -515,7 +516,7 @@ test.each(["unreadable", "malformed"])(
     ]);
 
     expect(readFileSync(join(home, "commands/plans.md")).equals(before)).toBe(true);
-    expect(readFileSync(join(home, ".skills-install.json")).equals(manifest)).toBe(true);
+    expect(readFileSync(join(home, ".renga-install.json")).equals(manifest)).toBe(true);
   },
 );
 
@@ -549,7 +550,7 @@ test("command descriptions round trip YAML and absent descriptions omit frontmat
 test("invalid manifests prevent command writes and removals", () => {
   const { home } = fixture();
   writeOwned(home, "commands/old.md", "owned");
-  writeFileSync(join(home, ".skills-install.json"), "invalid");
+  writeFileSync(join(home, ".renga-install.json"), "invalid");
   expect(removeRecorded(home, "commands/old.md")).toBe("unrecorded");
   expect(installOpenCodeCommands(home, join(repo, "skills"), ["plans"])[0]).toStartWith(
     "skip   plans.md",
@@ -557,7 +558,7 @@ test("invalid manifests prevent command writes and removals", () => {
 
   expect(installOpenCodeCommands(home, join(repo, "skills"), [])).toEqual([]);
   expect(readFileSync(join(home, "commands/old.md"), "utf8")).toBe("owned");
-  expect(readFileSync(join(home, ".skills-install.json"), "utf8")).toBe("invalid");
+  expect(readFileSync(join(home, ".renga-install.json"), "utf8")).toBe("invalid");
 });
 
 test.skipIf(process.getuid?.() === 0)(
@@ -617,7 +618,7 @@ test("owned writes update hashes, sort keys and preserve modified files", () => 
   const { home } = fixture();
   expect(writeOwned(home, "z.ts", "first")).toEqual([`opencode ${join(home, "z.ts")}`]);
   writeOwned(home, "a.ts", "second");
-  expect(readFileSync(join(home, ".skills-install.json"), "utf8")).toBe(
+  expect(readFileSync(join(home, ".renga-install.json"), "utf8")).toBe(
     JSON.stringify(
       {
         files: {
@@ -634,10 +635,10 @@ test("owned writes update hashes, sort keys and preserve modified files", () => 
   expect(ownedFile(home, "z.ts")).toBe(true);
 
   writeFileSync(join(home, "z.ts"), "personal");
-  const manifest = readFileSync(join(home, ".skills-install.json"));
+  const manifest = readFileSync(join(home, ".renga-install.json"));
   expect(writeOwned(home, "z.ts", "replacement")[0]).toStartWith("skip   z.ts");
   expect(readFileSync(join(home, "z.ts"), "utf8")).toBe("personal");
-  expect(readFileSync(join(home, ".skills-install.json"))).toEqual(manifest);
+  expect(readFileSync(join(home, ".renga-install.json"))).toEqual(manifest);
 });
 
 test("a file already holding the wanted bytes is adopted after an interrupted record", () => {
@@ -673,12 +674,12 @@ test.each(["broken json", "null", "{}", '{"files":[]}', '{"files":{"entry.ts":"b
   "invalid manifest %s is never clobbered",
   (manifest) => {
     const { home } = fixture();
-    writeFileSync(join(home, ".skills-install.json"), manifest);
+    writeFileSync(join(home, ".renga-install.json"), manifest);
 
     expect(readManifest(home)).toEqual({ kind: "invalid" });
     expect(writeOwned(home, "entry.ts", "new")[0]).toStartWith("skip   entry.ts");
     expect(existsSync(join(home, "entry.ts"))).toBe(false);
-    expect(readFileSync(join(home, ".skills-install.json"), "utf8")).toBe(manifest);
+    expect(readFileSync(join(home, ".renga-install.json"), "utf8")).toBe(manifest);
   },
 );
 
@@ -686,10 +687,10 @@ test("a symlinked manifest stays untouched", () => {
   const { home } = fixture();
   const target = join(home, "personal.json");
   writeFileSync(target, '{"files":{}}\n');
-  symlinkSync(target, join(home, ".skills-install.json"));
+  symlinkSync(target, join(home, ".renga-install.json"));
 
   expect(writeOwned(home, "entry.ts", "new")[0]).toStartWith("skip   entry.ts");
-  expect(lstatSync(join(home, ".skills-install.json")).isSymbolicLink()).toBe(true);
+  expect(lstatSync(join(home, ".renga-install.json")).isSymbolicLink()).toBe(true);
   expect(readFileSync(target, "utf8")).toBe('{"files":{}}\n');
 });
 
@@ -698,7 +699,7 @@ test("missing store plugin writes nothing", () => {
 
   expect(installOpenCodePlugin(home, agents)[0]).toContain("is missing");
   expect(existsSync(join(home, "plugins"))).toBe(false);
-  expect(existsSync(join(home, ".skills-install.json"))).toBe(false);
+  expect(existsSync(join(home, ".renga-install.json"))).toBe(false);
 });
 
 test("a stub loads the plugin and a moved store fails closed for shell only", async () => {
@@ -706,9 +707,9 @@ test("a stub loads the plugin and a moved store fails closed for shell only", as
   mkdirSync(value.config, { recursive: true });
   expect((await install(value)).code).toBe(0);
 
-  const path = join(value.config, "plugins/skills.ts");
+  const path = join(value.config, "plugins/renga.ts");
   const live = (await import(pathToFileURL(path).href)).default;
-  expect(live.id).toBe("skills-guard");
+  expect(live.id).toBe("renga-guard");
 
   const liveHooks: string[] = [];
   const hook = async (name: string) => {
@@ -735,7 +736,7 @@ test("a stub loads the plugin and a moved store fails closed for shell only", as
   mkdirSync(fallbackConfig);
   installOpenCodePlugin(fallbackConfig, missing);
   rmSync(missing, { recursive: true });
-  const fallback = (await import(pathToFileURL(join(fallbackConfig, "plugins/skills.ts")).href))
+  const fallback = (await import(pathToFileURL(join(fallbackConfig, "plugins/renga.ts")).href))
     .default;
 
   const callbacks: ((event: { tool: string; input: unknown }) => Promise<void>)[] = [];
@@ -765,9 +766,9 @@ test("an unwritable plugins dir skips with a line instead of aborting the instal
   try {
     const lines = installOpenCodePlugin(home, store);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toStartWith("skip   skills.ts");
+    expect(lines[0]).toStartWith("skip   renga.ts");
     expect(lines[0]).toContain("could not be written");
-    expect(existsSync(join(home, "plugins/skills.ts"))).toBe(false);
+    expect(existsSync(join(home, "plugins/renga.ts"))).toBe(false);
   } finally {
     chmodSync(join(home, "plugins"), 0o700);
   }
@@ -780,7 +781,7 @@ test("a stub whose store exports no plugin fails closed", async () => {
   writeFileSync(join(store, "playbook/opencode/plugin.ts"), "export default {};\n");
   installOpenCodePlugin(home, store);
 
-  const stub = (await import(pathToFileURL(join(home, "plugins/skills.ts")).href)).default;
+  const stub = (await import(pathToFileURL(join(home, "plugins/renga.ts")).href)).default;
   const callbacks: ((event: { tool: string; input: unknown }) => Promise<void>)[] = [];
   await stub.setup({
     tool: {
@@ -790,8 +791,50 @@ test("a stub whose store exports no plugin fails closed", async () => {
     },
   });
 
-  expect(stub.id).toBe("skills-guard");
+  expect(stub.id).toBe("renga-guard");
   await expect(callbacks[0]!({ tool: "shell", input: { command: "pwd" } })).rejects.toThrow(
     "its default export is not a plugin",
   );
+});
+
+test("the former manifest is adopted and its plugin stub replaced", () => {
+  const config = mkdtempSync(join(tmpdir(), "renga-opencode-former-"));
+  const agents = mkdtempSync(join(tmpdir(), "renga-opencode-former-agents-"));
+  try {
+    mkdirSync(join(agents, "playbook/opencode"), { recursive: true });
+    writeFileSync(join(agents, "playbook/opencode/plugin.ts"), "export default {};\n");
+
+    writeOwned(config, "plugins/skills.ts", "former stub\n");
+    writeFileSync(
+      join(config, ".skills-install.json"),
+      readFileSync(join(config, ".renga-install.json")),
+    );
+
+    rmSync(join(config, ".renga-install.json"));
+
+    const adopted = adoptFormer(
+      join(config, ".skills-install.json"),
+      join(config, ".renga-install.json"),
+    );
+
+    expect(adopted?.path).toBe(join(config, ".renga-install.json"));
+    expect(ownedFile(config, "plugins/skills.ts")).toBe(true);
+
+    const lines = installOpenCodePlugin(config, agents);
+
+    expect(lines).toContain(`prune  ${join(config, "plugins/skills.ts")}`);
+    expect(existsSync(join(config, "plugins/skills.ts"))).toBe(false);
+    expect(ownedFile(config, "plugins/renga.ts")).toBe(true);
+
+    settleAdopted([adopted!], true);
+
+    expect(existsSync(join(config, ".skills-install.json"))).toBe(false);
+
+    const manifest = readManifest(config);
+
+    expect(manifest.kind === "valid" && Object.keys(manifest.files)).toEqual(["plugins/renga.ts"]);
+  } finally {
+    rmSync(config, { recursive: true, force: true });
+    rmSync(agents, { recursive: true, force: true });
+  }
 });

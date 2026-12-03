@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { DIGEST_SECTIONS, digestOf, eventFrom, type FeedEvent } from "skills-core";
+import { DIGEST_SECTIONS, digestOf, eventFrom, type FeedEvent } from "renga-core";
 import { blobs, cut, digestMarkdown, events, machines, stored } from "./fixture.ts";
 import { renderShell, text } from "./render.ts";
 

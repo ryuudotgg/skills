@@ -52,7 +52,7 @@ test("a copy whose config still names its template is refused", async () => {
     return { repo, origin: join(root, "origin.git") };
   });
 
-  const directory = realpathSync(await mkdtemp(join(tmpdir(), "skills-repo-template-test-")));
+  const directory = realpathSync(await mkdtemp(join(tmpdir(), "renga-repo-template-test-")));
   try {
     const kept = { repo: join(directory, "kept"), origin: join(directory, "kept.git") };
     await expect(copyTemplate(template, kept, async () => {}, "default")).rejects.toThrow(

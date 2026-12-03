@@ -6,7 +6,7 @@ import {
   isoWeekSpan,
   parseTime,
   type WeekSpan,
-} from "skills-core";
+} from "renga-core";
 import { isDirectory, type Io } from "../io.ts";
 import { openPlansStore } from "./commit.ts";
 import { Refusal } from "./import.ts";

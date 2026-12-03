@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 function temporary(): string {
-  const directory = mkdtempSync(join(tmpdir(), "skills-whole-pr-"));
+  const directory = mkdtempSync(join(tmpdir(), "renga-whole-pr-"));
   directories.push(directory);
   return directory;
 }
@@ -174,14 +174,14 @@ test("a hung gh api read ends the spawned watch at its timeout", async () => {
   chmodSync(executable, 0o755);
 
   const result = await runCommand(
-    [join(checkout, "skills/playbook/bin/skills"), "pr", "watch", ...explicit, "--timeout", "1"],
+    [join(checkout, "skills/playbook/bin/renga"), "pr", "watch", ...explicit, "--timeout", "1"],
     {
       cwd: checkout,
       env: {
         ...suiteEnvironment(),
         PATH: `${shim}:${originalPath}`,
         GH_SHIM_MARKER: marker,
-        SKILLS_READ_FLOOR_MS: undefined,
+        RENGA_READ_FLOOR_MS: undefined,
       },
       timeout: 10_000,
     },

@@ -10,7 +10,7 @@ const allWatch = [
   "bunfig.toml",
   "tsconfig.json",
   "packages/*/package.json",
-  "skills/playbook/bin/skills",
+  "skills/playbook/bin/renga",
 ];
 
 function isMarkdown(path: string): boolean {

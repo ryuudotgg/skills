@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type IndexRow, issuesByRef, type TrailEntry, type World } from "skills-core";
+import { type IndexRow, issuesByRef, type TrailEntry, type World } from "renga-core";
 import { verifyRecordedViews } from "./commit.ts";
 import { importRoot, Refusal } from "./import.ts";
 import {
@@ -111,7 +111,7 @@ function unrecordedIndex(path: string): "none" | "empty" | "unimported" {
 }
 
 function notInStore(path: string): string {
-  return `${path} is not in the store yet, run skills plans import`;
+  return `${path} is not in the store yet, run renga plans import`;
 }
 
 function world(store: Store, root: string, checked: boolean): Projected {

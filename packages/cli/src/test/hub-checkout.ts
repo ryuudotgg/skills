@@ -21,8 +21,8 @@ export function gitEnv(home: string): NodeJS.ProcessEnv {
     ...suiteEnvironment(),
     HOME: home,
     HUB_URL: "",
-    SKILLS_AUTO_UPDATE: "0",
-    SKILLS_MACHINE_REFRESH: "0",
+    RENGA_AUTO_UPDATE: "0",
+    RENGA_MACHINE_REFRESH: "0",
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_AUTHOR_NAME: "fixture",
@@ -39,7 +39,7 @@ export function envOf(m: Machine, fixture: HubFixture): NodeJS.ProcessEnv {
     HUB_URL: fixture.url,
     HUB_NETWORK: "local",
     PLANS_DIR: m.root,
-    SKILLS_CONF: join(m.root, "skills.conf"),
+    RENGA_CONF: join(m.root, "renga.conf"),
   };
 }
 

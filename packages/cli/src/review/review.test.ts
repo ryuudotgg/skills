@@ -28,7 +28,7 @@ import {
 type Comment = { url: string; author: { login: string } | null; body: string };
 type Thread = { id: string; isResolved: boolean; comments: Comment[] };
 
-const bin = join(repo, "skills/playbook/bin/skills");
+const bin = join(repo, "skills/playbook/bin/renga");
 const pull = "https://github.com/owner/repo/pull/18#discussion_r";
 const bot = "greptile-apps";
 
@@ -139,11 +139,11 @@ function replyArgs(id = "T1"): string[] {
 }
 
 function fixture(names = ["greptile"]) {
-  const directory = mkdtempSync(join(tmpdir(), "skills-review-"));
+  const directory = mkdtempSync(join(tmpdir(), "renga-review-"));
   temporary.push(directory);
 
   const root = join(directory, "skills");
-  const conf = join(directory, "skills.conf");
+  const conf = join(directory, "renga.conf");
   const body = join(directory, "body");
   mkdirSync(root);
   writeFileSync(body, "The guard runs before the write, see abc1234.\n");
@@ -167,7 +167,7 @@ function fixture(names = ["greptile"]) {
   const deps: Dependencies = {
     root,
     cwd: directory,
-    env: { SKILLS_CONF: conf, HOME: "/tmp/home" },
+    env: { RENGA_CONF: conf, HOME: "/tmp/home" },
     gh: async (args, deadline, input) => {
       calls.push({ args, deadline });
       inputs.push(input);
@@ -361,7 +361,7 @@ if (args.includes("query=" + queries.threadsQuery)) {
   const env = {
     ...suiteEnvironment(),
     PATH: `${value.directory}:${process.env.PATH}`,
-    SKILLS_CONF: value.conf,
+    RENGA_CONF: value.conf,
     TMPDIR: value.directory,
   };
 
@@ -536,7 +536,7 @@ for (const [body, reason] of [
   });
 
 for (const variant of ["missing file", "missing body", "wrong PR", "non numeric PR"])
-  test(`test-review-threads: usage: skills review reply (${variant}); reply called gh on a bad body or usage`, async () => {
+  test(`test-review-threads: usage: renga review reply (${variant}); reply called gh on a bad body or usage`, async () => {
     const value = fixture();
     const args =
       variant === "missing file"
@@ -718,7 +718,7 @@ for (const args of [
   ["18", `${pull}1x`],
   ["18", pull],
 ])
-  test(`test-review-threads: usage: skills review resolve (${args.join(" ")}); resolve or reply called gh without greptile active`, async () => {
+  test(`test-review-threads: usage: renga review resolve (${args.join(" ")}); resolve or reply called gh without greptile active`, async () => {
     const value = fixture();
     writeFileSync(value.conf, "DELIVERY=hands-off\nWITH=greptile\n");
     refusal(await runResolve(args, value.deps, usage("resolve")), usage("resolve"), 2);
@@ -843,7 +843,7 @@ for (const [body, home, message] of [
   ["See /tmp/home/x for it.", "/tmp/home/", "home path: /tmp/home/x"],
 ] as const)
   test(`outgoing check: the PR body holds a ${message.split(":")[0]} (${JSON.stringify(body)})`, () => {
-    const directory = mkdtempSync(join(tmpdir(), "skills-outgoing-"));
+    const directory = mkdtempSync(join(tmpdir(), "renga-outgoing-"));
     temporary.push(directory);
     writeFileSync(
       join(directory, ".env"),
@@ -856,7 +856,7 @@ for (const [body, home, message] of [
   });
 
 test("outgoing check: a secret in the repo root .env is refused from a subdirectory", () => {
-  const directory = mkdtempSync(join(tmpdir(), "skills-outgoing-"));
+  const directory = mkdtempSync(join(tmpdir(), "renga-outgoing-"));
   temporary.push(directory);
   const key = "qv8Zr2Lm4Tn6Xp9W";
 
@@ -876,7 +876,7 @@ test("outgoing check: a secret in the repo root .env is refused from a subdirect
 });
 
 test("outgoing check: a .env above the repo root is not read", () => {
-  const directory = mkdtempSync(join(tmpdir(), "skills-outgoing-"));
+  const directory = mkdtempSync(join(tmpdir(), "renga-outgoing-"));
   temporary.push(directory);
   mkdirSync(join(directory, "repo/.git"), { recursive: true });
   const outside = "outsidevalue1";
@@ -894,7 +894,7 @@ test("outgoing check: a .env above the repo root is not read", () => {
 });
 
 function outgoingPr(body: string): () => void {
-  const directory = mkdtempSync(join(tmpdir(), "skills-outgoing-"));
+  const directory = mkdtempSync(join(tmpdir(), "renga-outgoing-"));
   temporary.push(directory);
 
   return () =>
@@ -1495,7 +1495,7 @@ function postedInputs(value: ReturnType<typeof fixture>) {
   );
 }
 
-test("AGENT_DISCLOSURE=on in skills.conf starts the reply with the disclosure sentence", async () => {
+test("AGENT_DISCLOSURE=on in renga.conf starts the reply with the disclosure sentence", async () => {
   const value = disclosureFixture();
   expect((await runReply(["18", `${pull}10`, value.body], value.deps, usage("reply"))).code).toBe(
     0,
@@ -1504,11 +1504,11 @@ test("AGENT_DISCLOSURE=on in skills.conf starts the reply with the disclosure se
   expect(postedInputs(value)).toEqual([`${disclosure}\n\nFixed the lookup.\n`]);
 });
 
-test("skills.agent-disclosure on in git config starts the reply with the disclosure sentence", async () => {
+test("renga.agent-disclosure on in git config starts the reply with the disclosure sentence", async () => {
   const value = fixture();
   writeFileSync(value.body, "Fixed the lookup.\n");
   await fixtureGit(value.directory, ["init", "--quiet"]);
-  await fixtureGit(value.directory, ["config", "--local", "skills.agent-disclosure", "on"]);
+  await fixtureGit(value.directory, ["config", "--local", "renga.agent-disclosure", "on"]);
 
   expect((await runReply(["18", `${pull}10`, value.body], value.deps, usage("reply"))).code).toBe(
     0,

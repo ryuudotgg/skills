@@ -10,7 +10,7 @@ import {
   sessionList,
   type FeedEvent,
   type RevisionEntry,
-} from "skills-core";
+} from "renga-core";
 import { MAX_EDITS, hunkHeader, unifiedDiff } from "../src/diff.ts";
 import { Markdown, parseMarkdown } from "../src/markdown.tsx";
 import { PlanDetail, defaultPair, type Texts } from "../src/views/plan.tsx";
@@ -305,8 +305,8 @@ test("markdown keeps inline backticks, link parentheses and nesting in bounds", 
   const markup = (source: string) =>
     renderToStaticMarkup(createElement(Markdown, { text: source }));
 
-  expect(parseMarkdown("```skills plans do``` runs it\n\n## Next")).toEqual([
-    { kind: "paragraph", text: "```skills plans do``` runs it" },
+  expect(parseMarkdown("```renga plans do``` runs it\n\n## Next")).toEqual([
+    { kind: "paragraph", text: "```renga plans do``` runs it" },
     { kind: "heading", level: 2, text: "Next" },
   ]);
 

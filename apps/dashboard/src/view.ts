@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { Scene } from "skills-core";
+import type { Scene } from "renga-core";
 
 export type Reply = { status: number; text: string };
 

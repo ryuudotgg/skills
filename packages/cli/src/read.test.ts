@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 function command(body: string): string[] {
-  const directory = mkdtempSync(join(tmpdir(), "skills-read-"));
+  const directory = mkdtempSync(join(tmpdir(), "renga-read-"));
   directories.push(directory);
   return ["sh", "-c", body, "sh", join(directory, "pid")];
 }
@@ -35,7 +35,7 @@ const ignoresTerm = 'trap "" TERM; sleep 30 & echo $! > "$1"; wait';
 const stderrHeld = 'sleep 30 >&2 & echo $! > "$1"; printf out';
 
 function floor(value?: string): Record<string, string | undefined> {
-  return { ...suiteEnvironment(), SKILLS_READ_FLOOR_MS: value };
+  return { ...suiteEnvironment(), RENGA_READ_FLOOR_MS: value };
 }
 
 test("an exited child with held stdout ends after the fixed grace", async () => {
@@ -81,7 +81,7 @@ for (const [name, run] of [
   });
 
   test(`${name} missing binary is a spawn failure`, async () => {
-    failure(await run(["/no/such/skills-read-binary"], { deadline: 1500 }), "spawn");
+    failure(await run(["/no/such/renga-read-binary"], { deadline: 1500 }), "spawn");
   });
 
   test(`${name} unsolicited signal is distinct from a deadline`, async () => {
@@ -113,7 +113,7 @@ for (const [name, run] of [
   const endless = ["sleep", "30"];
 
   test(`${name} floor from the process outlasts a short deadline`, async () => {
-    expect(process.env.SKILLS_READ_FLOOR_MS).toBe("60000");
+    expect(process.env.RENGA_READ_FLOOR_MS).toBe("60000");
     expect(await run(slow, { deadline: 50 })).toMatchObject({ ok: true, code: 0, stdout: "out" });
   });
 
@@ -178,8 +178,8 @@ test("labels exclude query bodies and clip long tokens", async () => {
   );
 
   expect(
-    describe({ kind: "deadline", read: "git config --get branch.x.skills-base", deadline: 2000 }),
-  ).toBe("git config --get branch.x.skills-base: no exit within 2 s");
+    describe({ kind: "deadline", read: "git config --get branch.x.renga-base", deadline: 2000 }),
+  ).toBe("git config --get branch.x.renga-base: no exit within 2 s");
 
   const clipped = await read(["/no/such/binary", "x".repeat(80) + " rest"], { deadline: 100 });
   if (clipped.ok) throw new Error("expected a failed read");

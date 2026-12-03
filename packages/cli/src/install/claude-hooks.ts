@@ -4,6 +4,7 @@ import {
   claudeBlock,
   agentsSpelling,
   commandFor,
+  formerCommandFor,
   hookOverrideKey,
   hookTable,
   reachesClaudeNames,
@@ -69,6 +70,10 @@ export function claudeHost(input: ClaudeHooksInput): HookHost {
     retiredCommands: (name) => [
       join(input.hooksDir, name),
       ...(underHome ? [`~/${join(hooksRelative, name)}`] : []),
+    ],
+    formerCommands: (target) => [
+      formerCommandFor(target, input.agents),
+      formerCommandFor(target, agents),
     ],
   };
 }

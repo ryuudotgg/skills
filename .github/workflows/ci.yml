@@ -40,7 +40,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Code Checks
-        run: skills/playbook/bin/skills check
+        run: skills/playbook/bin/renga check
 
       - name: Type Checks
         run: bun run typecheck
@@ -92,4 +92,4 @@ jobs:
         run: bunx playwright install chromium
 
       - name: Test
-        run: skills/playbook/bin/skills test --all
+        run: skills/playbook/bin/renga test --all

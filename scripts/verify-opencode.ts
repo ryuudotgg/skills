@@ -47,7 +47,7 @@ function install(home: string, config: string): NodeJS.ProcessEnv {
     ...inherited,
     HOME: home,
     AGENTS_DIR: join(home, ".agents/skills"),
-    SKILLS_CONF: join(home, "skills.conf"),
+    RENGA_CONF: join(home, "renga.conf"),
     CLAUDE_HOME: join(home, ".claude"),
     CLAUDE_CONFIG_DIR: join(home, ".claude"),
     CODEX_HOME: join(home, ".codex"),
@@ -59,10 +59,10 @@ function install(home: string, config: string): NodeJS.ProcessEnv {
   };
 
   mkdirSync(join(config, "skills"), { recursive: true });
-  writeFileSync(env.SKILLS_CONF, "DELIVERY=prs\nAGENT_RULES=deny\n");
+  writeFileSync(env.RENGA_CONF, "DELIVERY=prs\nAGENT_RULES=deny\n");
   console.log(run("/bin/sh", [join(repo, "install.sh")], repo, env).trim());
-  assert(existsSync(join(config, "plugins/skills.ts")), "installer did not write the plugin");
-  assert(existsSync(join(config, ".skills-install.json")), "installer did not write the manifest");
+  assert(existsSync(join(config, "plugins/renga.ts")), "installer did not write the plugin");
+  assert(existsSync(join(config, ".renga-install.json")), "installer did not write the manifest");
   assert(
     existsSync(join(config, "commands/plans.md")),
     "installer did not write the plans command",
@@ -490,7 +490,7 @@ async function verify(): Promise<void> {
     "OpenCode v2 required",
   );
 
-  const temporary = mkdtempSync(join(tmpdir(), "skills-verify-opencode-"));
+  const temporary = mkdtempSync(join(tmpdir(), "renga-verify-opencode-"));
   const home = join(temporary, "home");
   const config = join(home, ".config/opencode");
   const directory = join(temporary, "repo");
@@ -540,7 +540,7 @@ async function verify(): Promise<void> {
 
   const payload = { tool_name: "Bash", tool_input: { command }, cwd: directory };
   const expected = spawnSync(
-    join(installed.AGENTS_DIR!, "playbook/bin/skills"),
+    join(installed.AGENTS_DIR!, "playbook/bin/renga"),
     ["hook", "pre-tool-use"],
     {
       cwd: directory,
@@ -601,8 +601,8 @@ async function verify(): Promise<void> {
   await verifyReplyGuard(temporary, env);
   await verifyCommands(temporary, config, directory, env);
 
-  rmSync(join(config, "plugins/skills.ts"));
-  assert(!existsSync(join(config, "plugins/skills.ts")), "scratch plugin was not removed");
+  rmSync(join(config, "plugins/renga.ts"));
+  assert(!existsSync(join(config, "plugins/renga.ts")), "scratch plugin was not removed");
 
   const mergeCommand = "gh pr merge 7";
   const merge = shellRun(mergeCommand, directory, env);

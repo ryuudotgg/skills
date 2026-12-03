@@ -1,6 +1,6 @@
 import { createGetUrl } from "fumadocs-core/source";
 
-export const appName = "Ryuu's Skills";
+export const appName = "Renga";
 export const docsRoute = "/";
 export const docsImageRoute = "/og";
 export const docsContentRoute = "/llms.mdx";

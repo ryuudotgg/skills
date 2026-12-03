@@ -1,16 +1,16 @@
 import type { Area } from "../registry.ts";
 
 export const driveUsage =
-  "skills round drive <pr> <branch> [critical=true] [<reviewer>=fixed|<reviewer>=dismissed ...] (ROUND_DRIVE_CAP=<seconds>, default 570)";
+  "renga round drive <pr> <branch> [critical=true] [<reviewer>=fixed|<reviewer>=dismissed ...] (ROUND_DRIVE_CAP=<seconds>, default 570)";
 
-export const gateUsage = "skills round gate <pr> [--wait] [critical=true]";
+export const gateUsage = "renga round gate <pr> [--wait] [critical=true]";
 
 export const decideUsage =
-  "skills round decide <pr> <branch> [critical=true] [<reviewer>=fixed|<reviewer>=dismissed ...]";
+  "renga round decide <pr> <branch> [critical=true] [<reviewer>=fixed|<reviewer>=dismissed ...]";
 
-export const reviewersUsage = "skills reviewers [--active] (<KEY> | --settings)";
+export const reviewersUsage = "renga reviewers [--active] (<KEY> | --settings)";
 
-export const settingsUsage = "skills settings <reviewer>";
+export const settingsUsage = "renga settings <reviewer>";
 
 export const round: Area = {
   verbs: [

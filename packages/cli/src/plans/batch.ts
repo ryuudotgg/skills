@@ -5,7 +5,7 @@ import {
   localIds,
   parseBlockers,
   type World,
-} from "skills-core";
+} from "renga-core";
 import { leftNeedsLine, type Unmet } from "./needs.ts";
 
 export type Left =

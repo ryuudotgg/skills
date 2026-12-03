@@ -50,7 +50,7 @@ const audit: typeof auditCommand = async (args, options) => {
 };
 
 beforeEach(async () => {
-  store = await mkdtemp(join(tmpdir(), "skills-audit-"));
+  store = await mkdtemp(join(tmpdir(), "renga-audit-"));
   await cp(join(import.meta.dir, "fixture"), store, { recursive: true });
   await mkdir(join(store, "claude/broken.jsonl"));
 
@@ -173,7 +173,7 @@ describe("audit on the fixture store", () => {
       expect(result.code).toBe(2);
       expect(result.stdout).toBe("");
       expect(result.stderr).toStartWith(
-        "usage: skills audit [-h] [--days DAYS] [--json] [--prs] [--project-dir PROJECT_DIR] [--compare OLD [NEW] | --digest]\nskills audit: error: ",
+        "usage: renga audit [-h] [--days DAYS] [--json] [--prs] [--project-dir PROJECT_DIR] [--compare OLD [NEW] | --digest]\nrenga audit: error: ",
       );
     }
   });
@@ -184,7 +184,7 @@ describe("audit on the fixture store", () => {
       expect(result).toEqual({
         code: 0,
         stdout:
-          "usage: skills audit [-h] [--days DAYS] [--json] [--prs] [--project-dir PROJECT_DIR] [--compare OLD [NEW] | --digest]\n\nReport task timing from local session stores.\n\noptions:\n  -h, --help            show this help message and exit\n  --days DAYS\n  --json\n  --prs                 read merged PRs from GitHub\n  --project-dir PROJECT_DIR\n  --compare OLD [NEW]   compare OLD audit JSON with NEW, or with this run\n  --digest              save this run under <plans>/audit and compare it with the last saved run\n",
+          "usage: renga audit [-h] [--days DAYS] [--json] [--prs] [--project-dir PROJECT_DIR] [--compare OLD [NEW] | --digest]\n\nReport task timing from local session stores.\n\noptions:\n  -h, --help            show this help message and exit\n  --days DAYS\n  --json\n  --prs                 read merged PRs from GitHub\n  --project-dir PROJECT_DIR\n  --compare OLD [NEW]   compare OLD audit JSON with NEW, or with this run\n  --digest              save this run under <plans>/audit and compare it with the last saved run\n",
         stderr: "",
       });
     }
@@ -285,7 +285,7 @@ describe("follow-up fixes", () => {
 
   function published(number: number): Block[] {
     return [
-      use(`publish-${number}`, "skills publish"),
+      use(`publish-${number}`, "renga publish"),
       result(`publish-${number}`, `https://github.com/example/repo/pull/${number}`),
     ];
   }
@@ -902,11 +902,11 @@ describe("follow-up fixes", () => {
       use("pending", "codex exec -m pending -s workspace-write task"),
       ...published(4),
       result("pending"),
-      use("publish-5", "skills publish"),
+      use("publish-5", "renga publish"),
       delegate("late", "late"),
       result("late"),
       result("publish-5", "/pull/5"),
-      use("start", "skills plans start 2"),
+      use("start", "renga plans start 2"),
       result("unmatched", "2\tDOING\tname"),
       ...published(6),
       result("start", "2\tDOING\tname"),
@@ -969,7 +969,7 @@ describe("follow-up fixes", () => {
       use("write", opencodeWrite("vendor/sol-model#high")),
       result("write"),
       ...published(1),
-      use("start", "skills plans start Skills 9"),
+      use("start", "renga plans start Skills 9"),
       result("start", "009\tname\tDOING\tP3"),
       use("read", opencodeRead("vendor/terra-model")),
       result("read"),
@@ -1038,7 +1038,7 @@ describe("follow-up fixes", () => {
       [
         ...published(1),
         result("unrelated", "/pull/2"),
-        use("branch", "skills publish"),
+        use("branch", "renga publish"),
         result("branch", "/pull/new/branch"),
       ],
       "2026-09-08T12:00:00Z",
@@ -1261,7 +1261,7 @@ describe("the default store covers every checkout of the repository", () => {
   }
 
   beforeEach(async () => {
-    root = await realpath(await mkdtemp(join(tmpdir(), "skills-audit-repo-")));
+    root = await realpath(await mkdtemp(join(tmpdir(), "renga-audit-repo-")));
     home = join(root, "home");
     main = join(root, "work/repo");
     live = join(root, "elsewhere/repo-live");
@@ -1565,7 +1565,7 @@ describe("window edits and waits", () => {
   }
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "skills-audit-window-"));
+    root = await mkdtemp(join(tmpdir(), "renga-audit-window-"));
   });
 
   afterEach(async () => {

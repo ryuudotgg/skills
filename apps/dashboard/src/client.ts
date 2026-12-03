@@ -1,4 +1,4 @@
-import { mergeFeed, parseFeed, parseSync, type FeedEvent, type SyncState } from "skills-core";
+import { mergeFeed, parseFeed, parseSync, type FeedEvent, type SyncState } from "renga-core";
 
 export type FeedStatus =
   | { kind: "loading" }

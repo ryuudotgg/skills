@@ -9,7 +9,7 @@ import { frontmatterBlockers } from "./overlap.ts";
 import { readProject } from "./projection.ts";
 import { markStarted } from "./claim.ts";
 
-const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 const header = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote";
 let temporary: string;
 let plans: string;
@@ -33,15 +33,15 @@ async function index(project: string, rows: readonly string[]): Promise<void> {
 async function skills(args: readonly string[], cwd = temporary) {
   return runCommand([bin, ...args], {
     cwd,
-    env: { ...suiteEnvironment(), PLANS_DIR: plans, SKILLS_CONF: join(temporary, "skills.conf") },
+    env: { ...suiteEnvironment(), PLANS_DIR: plans, RENGA_CONF: join(temporary, "renga.conf") },
     timeout: 60_000,
   });
 }
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-cross-"));
+  temporary = await mkdtemp(join(tmpdir(), "renga-cross-"));
   plans = join(temporary, "plans");
-  await writeFixture(temporary, "skills.conf", "DELIVERY=hands-off\n");
+  await writeFixture(temporary, "renga.conf", "DELIVERY=hands-off\n");
 });
 
 afterEach(async () => {
@@ -202,7 +202,7 @@ test("a project with rows the store has not imported refuses naming the import",
   const refused = await skills(["plans", "add", "Alpha", "cross", "P3", "XS", "Gamma/001", "-"]);
   expect([refused.code, refused.stderr]).toEqual([
     1,
-    "blocked_by Gamma/001: Gamma is not in the store yet, run skills plans import\n",
+    "blocked_by Gamma/001: Gamma is not in the store yet, run renga plans import\n",
   ]);
 });
 

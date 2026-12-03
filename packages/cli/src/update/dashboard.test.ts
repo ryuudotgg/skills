@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 async function fixture(version = "2.0.0") {
-  const root = mkdtempSync(join(tmpdir(), "skills-dashboard-"));
+  const root = mkdtempSync(join(tmpdir(), "renga-dashboard-"));
   scratch.push(root);
 
   const release = await dashboardRelease(root, version);
@@ -122,7 +122,7 @@ test("another process holding the install lock keeps the target until it lets go
 });
 
 function stubGh(env: NodeJS.ProcessEnv, script: string) {
-  const bin = mkdtempSync(join(tmpdir(), "skills-dashboard-gh-"));
+  const bin = mkdtempSync(join(tmpdir(), "renga-dashboard-gh-"));
   scratch.push(bin);
   writeFileSync(join(bin, "gh"), `#!/bin/sh\n${script}\n`);
   chmodSync(join(bin, "gh"), 0o755);
@@ -169,7 +169,7 @@ test("a dashboard directory it cannot write refuses instead of throwing", async 
 
   expect(await installDashboard("2.0.0", fx.env)).toMatchObject({
     kind: "refused",
-    reason: expect.stringMatching(/^cannot install skills-dashboard-2\.0\.0\.tar\.gz: /),
+    reason: expect.stringMatching(/^cannot install renga-dashboard-2\.0\.0\.tar\.gz: /),
   });
 });
 
@@ -179,7 +179,7 @@ test("a sum mismatch leaves no byte behind", async () => {
 
   expect(await installDashboard("2.0.0", fx.env)).toEqual({
     kind: "refused",
-    reason: "skills-dashboard-2.0.0.tar.gz does not match its sha256 in SHA256SUMS",
+    reason: "renga-dashboard-2.0.0.tar.gz does not match its sha256 in SHA256SUMS",
   });
 
   expect(existsSync(fx.dashboard)).toBe(false);
@@ -209,7 +209,7 @@ test("names a release it cannot read", async () => {
   });
 });
 
-test("skills dash fetch installs once, then reads no release", async () => {
+test("renga dash fetch installs once, then reads no release", async () => {
   const fx = await fixture(checkoutVersion);
   const fetch = () =>
     runCommand([process.execPath, "--no-env-file", cli, "dash", "fetch"], {
@@ -251,7 +251,7 @@ async function dash(env: NodeJS.ProcessEnv) {
   return { code, url: first.trim(), stderr };
 }
 
-test("skills dash with no build fetches it once, and refuses a bad sum with one line", async () => {
+test("renga dash with no build fetches it once, and refuses a bad sum with one line", async () => {
   const fx = await fixture(checkoutVersion);
 
   const served = await dash(fx.env);

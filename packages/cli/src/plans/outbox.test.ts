@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, ISSUE_FILED, issuePlan, LOG_HEADER } from "skills-core";
+import { COLUMNS, ISSUE_FILED, issuePlan, LOG_HEADER } from "renga-core";
 import { importStore } from "./import.ts";
 import { held, hold, publishQuarantine, quarantinedCount, release, unsealed } from "./outbox.ts";
 import { appendEvent, openStore, type Store } from "./store.ts";

@@ -60,7 +60,7 @@ function envOf(m: Machine, url: string): NodeJS.ProcessEnv {
     HUB_NETWORK: "local",
     HUB_URL: url,
     PLANS_DIR: m.root,
-    SKILLS_CONF: join(m.root, "skills.conf"),
+    RENGA_CONF: join(m.root, "renga.conf"),
   };
 }
 
@@ -86,7 +86,7 @@ test("a waiting join frees hub.lock", async () => {
   const env = envOf(b, fixture.url);
   const out: string[] = [];
   const err: string[] = [];
-  const joining = hubVerb("join", [fixture.url, line], "skills hub join <url> <invite>", {
+  const joining = hubVerb("join", [fixture.url, line], "renga hub join <url> <invite>", {
     cwd: b.root,
     env,
     out: (text) => out.push(text),
@@ -127,7 +127,7 @@ test("hub init cuts the default label to 64 bytes on a character boundary", asyn
   const code = await hubVerb(
     "init",
     [fixture.url, "--code", fixture.initCode ?? ""],
-    "skills hub init <url>",
+    "renga hub init <url>",
     {
       cwd: a.root,
       env: { ...envOf(a, fixture.url), PATH: stubs },

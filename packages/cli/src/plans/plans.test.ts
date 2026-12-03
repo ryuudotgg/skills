@@ -12,7 +12,7 @@ import { surfaceValue } from "./lint.ts";
 import type { Io } from "../io.ts";
 import { chainVerb, frontierVerb, handoffVerb, logVerb } from "./verbs.ts";
 
-const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 const header = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote";
 let temporary: string;
 let plans: string;
@@ -42,7 +42,7 @@ async function index(
 }
 
 function fixtureEnv(): NodeJS.ProcessEnv {
-  return { ...suiteEnvironment(), PLANS_DIR: plans, SKILLS_CONF: join(temporary, "skills.conf") };
+  return { ...suiteEnvironment(), PLANS_DIR: plans, RENGA_CONF: join(temporary, "renga.conf") };
 }
 
 async function skills(args: readonly string[], cwd = repo) {
@@ -54,10 +54,10 @@ async function skills(args: readonly string[], cwd = repo) {
 }
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-plans-"));
+  temporary = await mkdtemp(join(tmpdir(), "renga-plans-"));
   plans = join(temporary, "plans");
   repo = join(temporary, "fixture");
-  await writeFixture(temporary, "skills.conf", "DELIVERY=hands-off\n");
+  await writeFixture(temporary, "renga.conf", "DELIVERY=hands-off\n");
   await initRepo(repo);
 });
 
@@ -290,13 +290,13 @@ describe("plans handoff", () => {
       "kept",
     );
 
-    await fixtureGit(repo, ["config", "branch.feat/a.skills-base", "origin/main"]);
+    await fixtureGit(repo, ["config", "branch.feat/a.renga-base", "origin/main"]);
     const before = await viewText(path);
-    const testCase = await stackCase("skills-handoff-", { views: "kept" });
+    const testCase = await stackCase("renga-handoff-", { views: "kept" });
     try {
       testCase.env.PLANS_DIR = plans;
       await faultGit(testCase);
-      testCase.env.FAULT_PATTERN = "config --get branch.feat/a.skills-base";
+      testCase.env.FAULT_PATTERN = "config --get branch.feat/a.renga-base";
 
       const result = await testCase.run(
         (args, io) => handoffVerb(args, "plans handoff", io),
@@ -305,7 +305,7 @@ describe("plans handoff", () => {
       );
 
       expect([result.code, result.stdout]).toEqual([1, ""]);
-      expect(result.stderr).toContain("handoff: cannot read branch.feat/a.skills-base");
+      expect(result.stderr).toContain("handoff: cannot read branch.feat/a.renga-base");
       expect(await viewText(path)).toEqual(before);
     } finally {
       await testCase.dispose();
@@ -319,10 +319,10 @@ describe("plans handoff", () => {
       "kept",
     );
 
-    await fixtureGit(repo, ["config", "branch.feat/a.skills-base", "feat/b"]);
-    await fixtureGit(repo, ["config", "branch.feat/b.skills-base", "feat/a"]);
+    await fixtureGit(repo, ["config", "branch.feat/a.renga-base", "feat/b"]);
+    await fixtureGit(repo, ["config", "branch.feat/b.renga-base", "feat/a"]);
     const before = await viewText(path);
-    const testCase = await stackCase("skills-handoff-", { views: "kept" });
+    const testCase = await stackCase("renga-handoff-", { views: "kept" });
     try {
       testCase.env.PLANS_DIR = plans;
       const result = await testCase.run(
@@ -361,7 +361,7 @@ describe("plans handoff", () => {
       ["feat/low", "origin/main"],
       ["feat/base", "origin/main"],
     ])
-      await fixtureGit(repo, ["config", `branch.${branch}.skills-base`, base ?? ""]);
+      await fixtureGit(repo, ["config", `branch.${branch}.renga-base`, base ?? ""]);
 
     const before = await viewText(path);
     const base = await skills(["plans", "handoff", "fixture", "010"]);
@@ -389,7 +389,7 @@ describe("plans handoff", () => {
       row("013", "after-both", "TODO", "P1", "S", "010,011", "-"),
     ]);
 
-    await fixtureGit(repo, ["config", "branch.feat/batch-x.skills-base", "origin/main"]);
+    await fixtureGit(repo, ["config", "branch.feat/batch-x.renga-base", "origin/main"]);
 
     const result = await skills(["plans", "handoff", "fixture", "010"]);
     expect([result.code, result.stdout]).toEqual([0, "babysit feat/batch-x\nnext 012\nnext 013\n"]);
@@ -411,9 +411,9 @@ describe("plans handoff", () => {
 
 describe("plans chain", () => {
   test("test-preflight cycle: chain refuses a recorded base cycle", async () => {
-    await fixtureGit(repo, ["config", "branch.feat/a.skills-base", "feat/b"]);
-    await fixtureGit(repo, ["config", "branch.feat/b.skills-base", "feat/a"]);
-    const testCase = await stackCase("skills-chain-", { views: "deleted" });
+    await fixtureGit(repo, ["config", "branch.feat/a.renga-base", "feat/b"]);
+    await fixtureGit(repo, ["config", "branch.feat/b.renga-base", "feat/a"]);
+    const testCase = await stackCase("renga-chain-", { views: "deleted" });
     try {
       const result = await testCase.run(
         (args, io) => chainVerb(args, "plans chain", io),
@@ -620,7 +620,7 @@ describe("plans index writes", () => {
       ...suiteEnvironment(),
       PLANS_DIR: plans,
       SKILLS: bin,
-      SKILLS_CONF: join(temporary, "skills.conf"),
+      RENGA_CONF: join(temporary, "renga.conf"),
     };
 
     const loops = [

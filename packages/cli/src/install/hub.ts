@@ -24,7 +24,7 @@ export class HubTargetError extends Error {
   override name = "HubTargetError";
 }
 
-const TAILSCALE_ENV = "~/skills-hub.env";
+const TAILSCALE_ENV = "~/renga-hub.env";
 
 export function hubNetwork(value: string): Network {
   if (!(NETWORKS as readonly string[]).includes(value))
@@ -58,7 +58,7 @@ export function hubTarget(raw: string, network: Network): HubTarget {
 
   if (network === "tailscale" && !isTailnetName(url.hostname))
     throw new HubTargetError(
-      `${url.hostname} is not a tailnet name, HUB_NETWORK=tailscale takes the sidecar's MagicDNS name, such as skills-hub.<your tailnet>.ts.net`,
+      `${url.hostname} is not a tailnet name, HUB_NETWORK=tailscale takes the sidecar's MagicDNS name, such as renga-hub.<your tailnet>.ts.net`,
     );
 
   if (url.protocol === "https:") return { url: url.origin, network };
@@ -84,10 +84,17 @@ export function inviteOf(line: string, target: HubTarget): string {
   const words = line.trim().split(/\s+/).filter(Boolean);
   if (words.length === 1) return words[0]!;
 
-  const [skills, hub, verb, url, invite, ...extra] = words;
-  if (skills !== "skills" || hub !== "hub" || verb !== "join" || !url || !invite || extra.length)
+  const [name, hub, verb, url, invite, ...extra] = words;
+  if (
+    (name !== "renga" && name !== "skills") ||
+    hub !== "hub" ||
+    verb !== "join" ||
+    !url ||
+    !invite ||
+    extra.length
+  )
     throw new HubTargetError(
-      `paste the ${JOIN_USAGE} line skills hub invite printed, or its invite`,
+      `paste the ${JOIN_USAGE} line renga hub invite printed, or its invite`,
     );
 
   let origin: string;
@@ -169,7 +176,7 @@ function startLines(repo: string, target: HubTarget): string[] {
           `next   the sidecar joins your tailnet as ${new URL(target.url).hostname.split(".")[0]} and serves ${target.url} once you turn on HTTPS certificates in the Tailscale admin console; when another machine holds that name it takes one ending in -1, and ${target.url} has to change to match`,
         ]
       : []),
-    `next   skills hub init ${target.url} --code <init code>, with the init code from ${logs}`,
+    `next   renga hub init ${target.url} --code <init code>, with the init code from ${logs}`,
   ];
 }
 
@@ -181,7 +188,7 @@ export function hubReport(repo: string, setup: HubSetup): string[] {
 
   return [
     head,
-    `next   to join it: skills hub join ${target.url} <invite>, with the line skills hub invite prints on an enrolled machine`,
+    `next   to join it: renga hub join ${target.url} <invite>, with the line renga hub invite prints on an enrolled machine`,
     "next   to start it instead:",
     ...startLines(repo, target),
   ];

@@ -49,5 +49,5 @@ export function autoUpdateNote(config: { content: string; invalid: boolean }): s
       ? `${autoUpdateKey} is unset`
       : `${autoUpdateKey}=${reading.value} is not off, notify or on`;
 
-  return `${state}, so skills never updates itself; run ./install.sh with no flags at a terminal with CI unset to choose, or pass --auto-update off|notify|on`;
+  return `${state}, so Renga never updates itself; run ./install.sh with no flags at a terminal with CI unset to choose, or pass --auto-update off|notify|on`;
 }

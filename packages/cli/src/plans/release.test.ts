@@ -9,7 +9,7 @@ import { removeTemporary, suiteEnvironment } from "../test/process.ts";
 import { releaseVerb } from "./release.ts";
 
 const stubBin = resolve(import.meta.dir, "../../../../scripts/stubs");
-const usage = "skills plans release <Project> [--dry-run] [--facts]";
+const usage = "renga plans release <Project> [--dry-run] [--facts]";
 const header = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote";
 const fields =
   "number,state,baseRefName,mergeCommit,headRefOid,title,isCrossRepository,mergedAt,closedAt,mergeable";
@@ -97,11 +97,11 @@ async function track(tree: Tree, path: string): Promise<void> {
 }
 
 async function conf(tree: Tree, content: string): Promise<void> {
-  await writeFile(join(tree.directory, "skills.conf"), content);
+  await writeFile(join(tree.directory, "renga.conf"), content);
 }
 
 async function createTree(): Promise<Tree> {
-  const directory = realpathSync(await mkdtemp(join(tmpdir(), "skills-release-")));
+  const directory = realpathSync(await mkdtemp(join(tmpdir(), "renga-release-")));
   temporary.push(directory);
 
   const tree: Tree = {
@@ -113,7 +113,7 @@ async function createTree(): Promise<Tree> {
       ...suiteEnvironment(),
       PATH: `${stubBin}:${process.env.PATH ?? ""}`,
       PLANS_DIR: join(directory, "plans"),
-      SKILLS_CONF: join(directory, "skills.conf"),
+      RENGA_CONF: join(directory, "renga.conf"),
       GH_STUB_DIR: join(directory, "gh"),
       GH_STUB_LOG: join(directory, "gh.log"),
       GIT_CONFIG_NOSYSTEM: "1",
@@ -653,7 +653,7 @@ describe("plans release", () => {
   test("holds every checkout and exits 1 when PLANS_DISPOSABLE is set twice", async () => {
     const tree = await createTree();
     await conf(tree, "PLANS_DISPOSABLE=android\nPLANS_DISPOSABLE=ios\n");
-    await expectKept(tree, `${tree.env.SKILLS_CONF}: PLANS_DISPOSABLE is set more than once`, 1);
+    await expectKept(tree, `${tree.env.RENGA_CONF}: PLANS_DISPOSABLE is set more than once`, 1);
   });
 
   test("holds every checkout and exits 1 with no lsof on PATH", async () => {
@@ -743,7 +743,7 @@ describe("plans release", () => {
     const result = await release(tree);
     expect([result.code, result.stdout]).toEqual([1, "released 0 of 0\n"]);
     expect(result.stderr).toBe(
-      `release: ${tree.env.SKILLS_CONF}: PLANS_DISPOSABLE is set more than once\n`,
+      `release: ${tree.env.RENGA_CONF}: PLANS_DISPOSABLE is set more than once\n`,
     );
   });
 
@@ -944,7 +944,7 @@ describe("plans release", () => {
     const result = await release(tree, ["fixture", "--facts"], tree.repo, "[]");
     expect([result.code, result.stdout]).toEqual([
       1,
-      `kept 1 ${tree.holder}: ${tree.env.SKILLS_CONF}: PLANS_DISPOSABLE is set more than once\nreleased 0 of 1\n`,
+      `kept 1 ${tree.holder}: ${tree.env.RENGA_CONF}: PLANS_DISPOSABLE is set more than once\nreleased 0 of 1\n`,
     ]);
   });
 

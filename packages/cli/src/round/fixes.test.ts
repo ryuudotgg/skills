@@ -20,7 +20,7 @@ async function setup() {
   await commitFixture(repo);
 
   await fixtureGit(repo, ["checkout", "-q", "-b", "feature"]);
-  await fixtureGit(repo, ["config", "branch.feature.skills-base", "main"]);
+  await fixtureGit(repo, ["config", "branch.feature.renga-base", "main"]);
   appendFileSync(join(repo, "shared"), "feature\n");
   await commitFixture(repo);
   const git = dependencies("", repo, {
@@ -97,7 +97,7 @@ test.concurrent("fix facts: equal tip, rebase-only, small fix, new file, thirty 
   writeFileSync(join(value.repo, "repeated"), "second\n");
   await commitFixture(value.repo);
   await check(3, 3, 1, true);
-  await fixtureGit(value.repo, ["config", "--unset", "branch.feature.skills-base"]);
+  await fixtureGit(value.repo, ["config", "--unset", "branch.feature.renga-base"]);
   await fixtureGit(value.repo, ["update-ref", "refs/remotes/origin/main", "main"]);
   await fixtureGit(value.repo, [
     "symbolic-ref",
@@ -112,13 +112,13 @@ test.concurrent("fix facts: equal tip, rebase-only, small fix, new file, thirty 
     "cannot resolve origin/HEAD",
   );
 
-  await fixtureGit(value.repo, ["config", "branch.feature.skills-base", "missing-base"]);
+  await fixtureGit(value.repo, ["config", "branch.feature.renga-base", "missing-base"]);
 
   await expect(readFixes(reviewed, "feature", value.git)).rejects.toThrow(
     "cannot resolve origin/HEAD",
   );
 
-  await fixtureGit(value.repo, ["config", "branch.feature.skills-base", "main"]);
+  await fixtureGit(value.repo, ["config", "branch.feature.renga-base", "main"]);
 
   await expect(readFixes("missing-commit", "feature", value.git)).rejects.toThrow(
     "reviewed is not a commit",
@@ -147,13 +147,13 @@ test.concurrent("fix facts follow a parent fix, child rebase, squashed and delet
   ]);
 
   await fixtureGit(value.repo, ["checkout", "-q", "-b", "layer-1"]);
-  await fixtureGit(value.repo, ["config", "branch.layer-1.skills-base", "main"]);
+  await fixtureGit(value.repo, ["config", "branch.layer-1.renga-base", "main"]);
   writeFileSync(join(value.repo, "parent"), "parent\n");
   await commitFixture(value.repo);
   const parent = await value.tip();
 
   await fixtureGit(value.repo, ["checkout", "-q", "-b", "layer-2"]);
-  await fixtureGit(value.repo, ["config", "branch.layer-2.skills-base", "layer-1"]);
+  await fixtureGit(value.repo, ["config", "branch.layer-2.renga-base", "layer-1"]);
   writeFileSync(join(value.repo, "child"), "child\n");
   await commitFixture(value.repo);
   const child = await value.tip();
@@ -271,7 +271,7 @@ test("auto off: a restack requests no Greptile review, and the first review sits
     throw new Error("decide waited for an automatic review");
   };
 
-  await fixtureGit(value.repo, ["config", "--local", "skills.greptile.auto", "no"]);
+  await fixtureGit(value.repo, ["config", "--local", "renga.greptile.auto", "no"]);
   await fixtureGit(value.repo, ["checkout", "-q", "main"]);
   writeFileSync(join(value.repo, "parent"), "parent moved\n");
   await commitFixture(value.repo);

@@ -89,7 +89,7 @@ async function faults(
 }
 
 test.concurrent("restack-layer refuses read faults before its push", async () => {
-  const fixture = await stackCase("skills-read-faults-", {
+  const fixture = await stackCase("renga-read-faults-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -118,9 +118,9 @@ test.concurrent("restack-layer refuses read faults before its push", async () =>
         { pattern: "symbolic-ref --quiet --short HEAD", read: "cannot read HEAD" },
         { pattern: "symbolic-ref --quiet --short HEAD", read: "cannot read HEAD", signal: true },
         { pattern: "--git-dir=* symbolic-ref -q HEAD", read: "symbolic-ref" },
-        { pattern: "config*skills-base*", read: "skills-base" },
-        { pattern: "config branch.feat/b.skills-restack-lease", read: "skills-restack-lease" },
-        { pattern: "config branch.feat/b.skills-restack-onto", read: "skills-restack-onto" },
+        { pattern: "config*renga-base*", read: "renga-base" },
+        { pattern: "config branch.feat/b.renga-restack-lease", read: "renga-restack-lease" },
+        { pattern: "config branch.feat/b.renga-restack-onto", read: "renga-restack-onto" },
         { pattern: "config --bool core.bare", read: "core.bare" },
         { pattern: "rev-parse --absolute-git-dir", read: "git rev-parse" },
         { pattern: "rev-parse --path-format=absolute --git-common-dir", read: "git rev-parse" },
@@ -137,7 +137,7 @@ test.concurrent("restack-layer refuses read faults before its push", async () =>
 });
 
 test.concurrent("fix-round refuses read faults before its branch push", async () => {
-  const fixture = await stackCase("skills-read-faults-", {
+  const fixture = await stackCase("renga-read-faults-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -154,7 +154,7 @@ test.concurrent("fix-round refuses read faults before its branch push", async ()
       ["-P", "Proj", "-m", "fix: round", "round"],
       [
         { pattern: "for-each-ref*", read: "git for-each-ref" },
-        { pattern: "config*skills-base*", read: "skills-base" },
+        { pattern: "config*renga-base*", read: "renga-base" },
         { pattern: "symbolic-ref --quiet --short HEAD", read: "cannot read HEAD" },
         { pattern: "--git-dir=* symbolic-ref -q HEAD", read: "symbolic-ref" },
         {
@@ -175,7 +175,7 @@ test.concurrent("fix-round refuses read faults before its branch push", async ()
 });
 
 test.concurrent("lease-rebase refuses read faults before any layer push", async () => {
-  const fixture = await stackCase("skills-read-faults-", {
+  const fixture = await stackCase("renga-read-faults-", {
     assertNoGhCalls: true,
     views: "deleted",
   });

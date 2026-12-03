@@ -739,7 +739,7 @@ function checkCommand(command: string, verbs: readonly Verb[], fenced: boolean):
     tokens = tokens.slice(tokens[0] === "--root" ? 2 : 1);
 
   if (tokens[0]?.startsWith("-") && tokens[0] !== "-")
-    return [`skills does not accept ${tokens[0]}`];
+    return [`renga does not accept ${tokens[0]}`];
 
   const words: string[] = [];
   for (const token of tokens) {
@@ -755,7 +755,7 @@ function checkCommand(command: string, verbs: readonly Verb[], fenced: boolean):
 
   const matched = matches[0];
   const namespace = verbs.filter((verb) => words.every((part, index) => part === verb.name[index]));
-  if (!matched && namespace.length === 0) return [`unknown verb skills ${words.join(" ")}`];
+  if (!matched && namespace.length === 0) return [`unknown verb renga ${words.join(" ")}`];
 
   const name = matched ? matched.name.join(" ") : words.join(" ");
   const usage = matched ? matched.usage : namespace.map((verb) => verb.usage).join("\n");
@@ -767,7 +767,7 @@ function checkCommand(command: string, verbs: readonly Verb[], fenced: boolean):
       const flag = part.split("=")[0]!;
       if (flag === "--") return errors;
       if (flag.startsWith("-") && flag !== "-" && flag !== "--help" && !flagKnown(flag, flagUsage))
-        errors.push(`skills ${name} does not accept ${flag}`);
+        errors.push(`renga ${name} does not accept ${flag}`);
     }
 
   return errors;
@@ -797,15 +797,15 @@ export function checkCommands(
     }
 
     const starts: { start: number; command: string }[] = [];
-    const bare = fence === undefined ? null : line.match(/^\s*(?:\$ )?skills ([a-z-][^\n]*)/u);
-    if (bare) starts.push({ start: line.indexOf("skills "), command: bare[1]! });
+    const bare = fence === undefined ? null : line.match(/^\s*(?:\$ )?renga ([a-z-][^\n]*)/u);
+    if (bare) starts.push({ start: line.indexOf("renga "), command: bare[1]! });
 
-    for (const match of line.matchAll(/`skills ([a-z-][^`\n]*)(?:`|(?<=\\)$)/gu))
+    for (const match of line.matchAll(/`renga ([a-z-][^`\n]*)(?:`|(?<=\\)$)/gu))
       if ((line.slice(0, match.index).match(/`/g)?.length ?? 0) % 2 === 0)
         starts.push({ start: match.index, command: match[1]! });
 
     for (const match of line.matchAll(
-      /(^|[\s`("])(?:["'](?:<[^>]+>|[^\s`"'])*bin\/skills["']|(?:<[^>]+>|[^\s`"'])*?bin\/skills)(?=\s|`|$)/gu,
+      /(^|[\s`("])(?:["'](?:<[^>]+>|[^\s`"'])*bin\/renga["']|(?:<[^>]+>|[^\s`"'])*?bin\/renga)(?=\s|`|$)/gu,
     )) {
       const position = match.index + match[1]!.length;
       const quoted = line[position - 1] === '"';
@@ -851,7 +851,7 @@ function checkScriptPaths(root: string, path: string, text: string, report: Repo
             ? join(root, "skills/playbook")
             : base === "~/.agents/skills"
               ? join(root, "skills")
-              : ["<skills checkout>", "<repo>", "<root>"].includes(base!)
+              : ["<renga checkout>", "<repo>", "<root>"].includes(base!)
                 ? root
                 : undefined;
 
@@ -864,7 +864,7 @@ function checkScriptPaths(root: string, path: string, text: string, report: Repo
       report(
         path,
         index + 1,
-        `script ${ref} does not exist${verb ? `, ported to skills ${verb}` : ""}`,
+        `script ${ref} does not exist${verb ? `, ported to renga ${verb}` : ""}`,
       );
     }
 }

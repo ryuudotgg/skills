@@ -8,8 +8,8 @@ import {
   readRuleGroups,
   type Cell,
   type RuleGroup,
-} from "skills-cli/deny-set";
-import { readDeclarations, type Declaration } from "skills-cli/reviewers/declaration";
+} from "renga-cli/deny-set";
+import { readDeclarations, type Declaration } from "renga-cli/reviewers/declaration";
 import { code, row, table, text } from "./mdast";
 import { repoRoot } from "./repo";
 
@@ -30,7 +30,7 @@ function settingsTable(declarations: Declaration[]): Table {
     declaration.settings.map((setting) =>
       row([
         [code(setting.key)],
-        [code(`skills.${declaration.name}.${setting.name}`)],
+        [code(`renga.${declaration.name}.${setting.name}`)],
         [code(setting.defaultValue)],
         allowed(setting.pattern),
       ]),
@@ -39,7 +39,7 @@ function settingsTable(declarations: Declaration[]): Table {
 
   if (!rows.length) throw new Error("no reviewer settings");
 
-  return table(["skills.conf key", "git config key", "default", "allowed"], rows);
+  return table(["renga.conf key", "git config key", "default", "allowed"], rows);
 }
 
 function modeCell(value: Cell): string {
@@ -65,11 +65,11 @@ function denyTable(groups: RuleGroup[]): Table {
 }
 
 function cliAllow(groups: RuleGroup[]): Root["children"][number] {
-  const group = groups.find((group) => group.id === "skills-cli");
+  const group = groups.find((group) => group.id === "renga-cli");
   const verbs = [
     ...new Set(
       (group?.entries ?? []).flatMap((entry) => {
-        const match = /^Bash\(\{agents\}\/playbook\/bin\/skills ([^*]+) \*\)$/.exec(entry);
+        const match = /^Bash\(\{agents\}\/playbook\/bin\/renga ([^*]+) \*\)$/.exec(entry);
         return match ? [match[1]!] : [];
       }),
     ),
@@ -80,7 +80,7 @@ function cliAllow(groups: RuleGroup[]): Root["children"][number] {
     ordered: false,
     children: verbs.map((verb) => ({
       type: "listItem",
-      children: [{ type: "paragraph", children: [code(`skills ${verb}`)] }],
+      children: [{ type: "paragraph", children: [code(`renga ${verb}`)] }],
     })),
   };
 }
@@ -92,7 +92,7 @@ function ruleLevelsTable(groups: RuleGroup[]): Table {
       row([[code(overrideKey(id))], [text(label)], allowed(levelsFor(kind).join("|"))]),
     );
 
-  return table(["skills.conf key", "group", "allowed"], rows);
+  return table(["renga.conf key", "group", "allowed"], rows);
 }
 
 export function remarkDelivery() {

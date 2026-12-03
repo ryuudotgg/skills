@@ -14,12 +14,12 @@
       },
     },
     "apps/dashboard": {
-      "name": "skills-dashboard",
+      "name": "renga-dashboard",
       "version": "1.5.2",
       "dependencies": {
         "react": "19.3.0",
         "react-dom": "19.3.0",
-        "skills-core": "workspace:*",
+        "renga-core": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "1.4.2",
@@ -31,7 +31,7 @@
       },
     },
     "apps/docs": {
-      "name": "skills-docs",
+      "name": "renga-docs",
       "dependencies": {
         "fumadocs-core": "16.15.17",
         "fumadocs-mdx": "15.4.5",
@@ -39,7 +39,7 @@
         "next": "16.3.7",
         "react": "^19.3.0",
         "react-dom": "^19.3.0",
-        "skills-cli": "workspace:*",
+        "renga-cli": "workspace:*",
         "yaml": "^2.9.1",
       },
       "devDependencies": {
@@ -59,26 +59,26 @@
       },
     },
     "apps/hub": {
-      "name": "skills-hub",
+      "name": "renga-hub",
       "version": "1.5.2",
       "dependencies": {
-        "skills-core": "workspace:*",
+        "renga-core": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "1.4.2",
       },
     },
     "packages/cli": {
-      "name": "skills-cli",
+      "name": "renga-cli",
       "version": "1.5.2",
       "dependencies": {
         "@clack/core": "1.5.1",
         "@clack/prompts": "1.8.1",
-        "skills-core": "workspace:*",
+        "renga-core": "workspace:*",
       },
     },
     "packages/core": {
-      "name": "skills-core",
+      "name": "renga-core",
       "version": "0.0.0",
     },
   },
@@ -875,6 +875,16 @@
 
     "remark-stringify": ["remark-stringify@11.0.0", "", { "dependencies": { "@types/mdast": "^4.0.0", "mdast-util-to-markdown": "^2.0.0", "unified": "^11.0.0" } }, "sha512-1OSmLd3awB/t8qdoEOMazZkNsfVTeY4fTsgzcQFdXNq8ToTN4ZGwrMnlda4K6smTFKD+GRV6O48i6Z4iKgPPpw=="],
 
+    "renga-cli": ["renga-cli@workspace:packages/cli"],
+
+    "renga-core": ["renga-core@workspace:packages/core"],
+
+    "renga-dashboard": ["renga-dashboard@workspace:apps/dashboard"],
+
+    "renga-docs": ["renga-docs@workspace:apps/docs"],
+
+    "renga-hub": ["renga-hub@workspace:apps/hub"],
+
     "reselect": ["reselect@5.3.0", "", {}, "sha512-XGoLeRAVzUTcJ1qkxPQhDJyIZ5d6zzZD9nT7AEZOaaU9UbWclhycElmhO+VD5bFeLuzhPBaOV2oXC8uG35ZSpg=="],
 
     "scheduler": ["scheduler@0.28.0", "", {}, "sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw=="],
@@ -888,16 +898,6 @@
     "shiki": ["shiki@4.4.3", "", { "dependencies": { "@shikijs/core": "4.4.3", "@shikijs/engine-javascript": "4.4.3", "@shikijs/engine-oniguruma": "4.4.3", "@shikijs/langs": "4.4.3", "@shikijs/themes": "4.4.3", "@shikijs/types": "4.4.3", "@shikijs/vscode-textmate": "^10.0.2", "@types/hast": "^3.0.5" } }, "sha512-Mb/GvXPHBAXdgGIcnfU5L3ldpn1XcxrGkPHwqgRx17/I2XRfqlFKk2vGkHWINn1kdXvzJZeuO3is6I9KLPFm0g=="],
 
     "sisteransi": ["sisteransi@1.0.5", "", {}, "sha512-bLGGlR1QxBcynn2d5YmDX4MGjlZvy2MRBDRNHLJ8VI6l6+9FUiyTFNJ0IveOSP0bcXgVDPRcfGqA0pjaqUpfVg=="],
-
-    "skills-cli": ["skills-cli@workspace:packages/cli"],
-
-    "skills-core": ["skills-core@workspace:packages/core"],
-
-    "skills-dashboard": ["skills-dashboard@workspace:apps/dashboard"],
-
-    "skills-docs": ["skills-docs@workspace:apps/docs"],
-
-    "skills-hub": ["skills-hub@workspace:apps/hub"],
 
     "source-map": ["source-map@0.7.6", "", {}, "sha512-i5uvt8C3ikiWeNZSVZNWcfZPItFQOsYTUAOkcUPGd8DqDy1uOUikjt5dG+uRlwyvR108Fb9DOd4GvXfT0N2/uQ=="],
 

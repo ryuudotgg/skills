@@ -106,11 +106,7 @@ async function run(verb: Verb, usage: string, args: readonly string[]) {
 }
 
 async function list(...args: string[]): Promise<string[][]> {
-  const result = await run(
-    listVerb,
-    "skills sessions list [Project] [--plan <Project>/<id>]",
-    args,
-  );
+  const result = await run(listVerb, "renga sessions list [Project] [--plan <Project>/<id>]", args);
 
   expect(result.stderr).toBe("");
   expect(result.code).toBe(0);
@@ -122,7 +118,7 @@ async function list(...args: string[]): Promise<string[][]> {
 }
 
 async function scanned() {
-  return run(scanVerb, "skills sessions scan", []);
+  return run(scanVerb, "renga sessions scan", []);
 }
 
 async function scan(): Promise<string> {
@@ -148,7 +144,7 @@ const recorded = () =>
   );
 
 async function policy(...args: string[]) {
-  return run(policyVerb, "skills sessions policy <Project> [full|redacted|stats|off]", args);
+  return run(policyVerb, "renga sessions policy <Project> [full|redacted|stats|off]", args);
 }
 
 async function hook(payload: string) {
@@ -166,16 +162,16 @@ beforeEach(async () => {
   machine = await ledgerMachine();
   dir = machine.root;
 
-  const conf = join(dir, "skills.conf");
+  const conf = join(dir, "renga.conf");
   writeFileSync(conf, "");
   env = {
     ...suiteEnvironment(),
     HOME: join(dir, "home"),
     PLANS_DIR: join(dir, "plans"),
-    SKILLS_CONF: conf,
+    RENGA_CONF: conf,
     AGENT_HOOKS: "1",
-    SKILLS_AUTO_UPDATE: "0",
-    SKILLS_MACHINE_REFRESH: "0",
+    RENGA_AUTO_UPDATE: "0",
+    RENGA_MACHINE_REFRESH: "0",
     HUB_URL: "",
   };
 
@@ -214,7 +210,7 @@ test("the Claude Code hook records one session that a resume folds into", async 
 test("the Codex hook and the OpenCode plugin record their own hosts", async () => {
   await hook(machine.hooks.codex);
 
-  const plugin = createPlugin({ env, cli: join(repo, "skills/playbook/bin/skills") });
+  const plugin = createPlugin({ env, cli: join(repo, "skills/playbook/bin/renga") });
   let context: ((event: { sessionID: string; system: unknown[] }) => Promise<void>) | undefined;
   const cleanup = await plugin.setup({
     location: { directory: join(dir, "checkout/Alpha") },
@@ -854,7 +850,7 @@ test("a scan after a relocation reads only what was appended", async () => {
   await scan();
 
   const to = join(dirname(from), encodedName(join(dir, "checkout/Renamed")));
-  const moved = await run(relocateVerb, "skills relocate <from> <to> [--dry-run]", [
+  const moved = await run(relocateVerb, "renga relocate <from> <to> [--dry-run]", [
     "checkout/Alpha",
     "checkout/Renamed",
   ]);

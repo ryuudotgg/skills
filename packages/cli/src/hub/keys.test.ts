@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { exportPrivate, hex, randomId } from "skills-core";
+import { exportPrivate, hex, randomId } from "renga-core";
 import { keyStore, KeyStoreError, type DeviceKeys, type Enrollment } from "./keys.ts";
 import { removeTemporary } from "../test/process.ts";
 
@@ -95,7 +95,7 @@ describe("keychain", () => {
   const made: DeviceKeys[] = [];
 
   beforeAll(() => {
-    temporary = mkdtempSync(join(tmpdir(), "skills-hub-keys-"));
+    temporary = mkdtempSync(join(tmpdir(), "renga-hub-keys-"));
 
     const bin = join(temporary, "bin");
     mkdirSync(bin);
@@ -259,7 +259,7 @@ describe("files", () => {
   const mode = (path: string) => (statSync(path).mode & 0o777).toString(8);
 
   beforeAll(() => {
-    temporary = mkdtempSync(join(tmpdir(), "skills-hub-files-"));
+    temporary = mkdtempSync(join(tmpdir(), "renga-hub-files-"));
   });
 
   afterAll(async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { compareEvents, parseTime, sceneAt } from "skills-core";
+import { compareEvents, parseTime, sceneAt } from "renga-core";
 import { FrontierBoard } from "../src/views/frontier.tsx";
 import { cut, events, machines, now, row, stored } from "./fixture.ts";
 import { text } from "./render.ts";
@@ -180,7 +180,7 @@ test("a number filed twice shows every title and the renumber command in its inb
   );
 
   expect(list(html, "Beta", "inbox")).toEqual([
-    "Beta#1 needs sync API | needs sync push blocks Alpha/003 conflict, run skills issues renumber Beta#1",
+    "Beta#1 needs sync API | needs sync push blocks Alpha/003 conflict, run renga issues renumber Beta#1",
   ]);
 });
 

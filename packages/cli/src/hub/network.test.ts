@@ -9,8 +9,8 @@ let temporary: string;
 let conf: string;
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-hub-network-"));
-  conf = join(temporary, "skills.conf");
+  temporary = await mkdtemp(join(tmpdir(), "renga-hub-network-"));
+  conf = join(temporary, "renga.conf");
 });
 
 afterEach(async () => {
@@ -29,7 +29,7 @@ test("a repeated hub key uses its last line and the environment still wins", asy
     ].join("\n"),
   );
 
-  const env = { HOME: temporary, SKILLS_CONF: conf };
+  const env = { HOME: temporary, RENGA_CONF: conf };
   expect(hubSetting(env, "HUB_URL")).toBe("https://second.example.ts.net");
   expect(hubSetting(env, "HUB_NETWORK")).toBe("tailscale");
 

@@ -35,7 +35,7 @@ function variants(mode: PermissionMode) {
   if (mode !== "bypassPermissions")
     return [
       { label: "full", content: "AGENT_RULES=deny\n" },
-      { label: "skills-cli-off", content: "AGENT_RULES=deny\nAGENT_RULES_SKILLS_CLI=off\n" },
+      { label: "renga-cli-off", content: "AGENT_RULES=deny\nAGENT_RULES_RENGA_CLI=off\n" },
     ];
 
   return [
@@ -70,7 +70,7 @@ function fixture(home: string): Fixture {
   const current = {
     claude: join(home, "claude-config"),
     agents: join(home, ".agents/skills"),
-    conf: join(home, ".agents/skills.conf"),
+    conf: join(home, ".agents/renga.conf"),
     codex: join(home, ".codex"),
     checkout: join(home, "checkout"),
   };
@@ -81,10 +81,10 @@ function fixture(home: string): Fixture {
   mkdirSync(join(current.checkout, "src"), { recursive: true });
 
   stub(join(current.checkout, "install.sh"));
-  stub(join(current.checkout, "skills/playbook/bin/skills"));
-  stub(join(current.agents, "playbook/bin/skills"));
-  stub(join(current.claude, "skills/playbook/bin/skills"));
-  stub(join(bin, "skills"));
+  stub(join(current.checkout, "skills/playbook/bin/renga"));
+  stub(join(current.agents, "playbook/bin/renga"));
+  stub(join(current.claude, "skills/playbook/bin/renga"));
+  stub(join(bin, "renga"));
 
   writeFileSync(join(current.checkout, "src/a.ts"), 'export const action = "install";\n');
   writeFileSync(
@@ -103,49 +103,49 @@ function expectations(value: Fixture, mode: PermissionMode): Expectation[] {
     return [
       {
         name: "Bash",
-        value: `${value.current.claude}/skills/playbook/bin/skills delivery`,
-        group: "skills-cli",
+        value: `${value.current.claude}/skills/playbook/bin/renga delivery`,
+        group: "renga-cli",
       },
       {
         name: "Bash",
-        value: "~/claude-config/skills/playbook/bin/skills delivery",
-        group: "skills-cli",
+        value: "~/claude-config/skills/playbook/bin/renga delivery",
+        group: "renga-cli",
       },
       {
         name: "Bash",
-        value: `${value.current.agents}/playbook/bin/skills delivery`,
-        group: "skills-cli",
+        value: `${value.current.agents}/playbook/bin/renga delivery`,
+        group: "renga-cli",
       },
-      { name: "Bash", value: "~/.agents/skills/playbook/bin/skills delivery", group: "skills-cli" },
+      { name: "Bash", value: "~/.agents/skills/playbook/bin/renga delivery", group: "renga-cli" },
       {
         name: "Bash",
-        value: `${value.current.claude}/skills/playbook/bin/skills publish -m x a.ts`,
+        value: `${value.current.claude}/skills/playbook/bin/renga publish -m x a.ts`,
       },
-      { name: "Bash", value: "~/.agents/skills/playbook/bin/skills publish -m x a.ts" },
+      { name: "Bash", value: "~/.agents/skills/playbook/bin/renga publish -m x a.ts" },
       {
         name: "Bash",
-        value: `${value.current.claude}/skills/playbook/bin/skills install`,
+        value: `${value.current.claude}/skills/playbook/bin/renga install`,
         group: "installer",
       },
-      { name: "Bash", value: "~/.agents/skills/playbook/bin/skills install", group: "installer" },
+      { name: "Bash", value: "~/.agents/skills/playbook/bin/renga install", group: "installer" },
       {
         name: "Bash",
-        value: "~/.agents/skills/playbook/bin/skills plans frontier Skills",
-        group: "skills-cli",
+        value: "~/.agents/skills/playbook/bin/renga plans frontier Skills",
+        group: "renga-cli",
       },
       {
         name: "Bash",
         value:
-          "~/.agents/skills/playbook/bin/skills delivery && ~/.agents/skills/playbook/bin/skills publish -m x a.ts",
+          "~/.agents/skills/playbook/bin/renga delivery && ~/.agents/skills/playbook/bin/renga publish -m x a.ts",
       },
       {
         name: "Bash",
         value:
-          "~/.agents/skills/playbook/bin/skills delivery $(~/.agents/skills/playbook/bin/skills publish -m x a.ts)",
+          "~/.agents/skills/playbook/bin/renga delivery $(~/.agents/skills/playbook/bin/renga publish -m x a.ts)",
       },
       {
         name: "Bash",
-        value: "~/.agents/skills/playbook/bin/skills test bun",
+        value: "~/.agents/skills/playbook/bin/renga test bun",
       },
     ];
 
@@ -160,19 +160,19 @@ function expectations(value: Fixture, mode: PermissionMode): Expectation[] {
     { name: "Bash", value: "~/checkout/install.sh --with prs", group: "installer" },
     {
       name: "Bash",
-      value: `${value.current.checkout}/skills/playbook/bin/skills install`,
+      value: `${value.current.checkout}/skills/playbook/bin/renga install`,
       group: "installer",
     },
-    { name: "Bash", value: "~/.agents/skills/playbook/bin/skills install", group: "installer" },
-    { name: "Bash", value: "skills install --with prs", group: "installer" },
-    { name: "Bash", value: "skills install", group: "installer" },
-    { name: "Bash", value: "./skills/playbook/bin/skills install --with prs", group: "installer" },
-    { name: "Bash", value: "skills/playbook/bin/skills install", group: "installer" },
-    { name: "Bash", value: "skills --root ./skills install --with prs", group: "installer" },
-    { name: "Bash", value: "skills --root ./skills install", group: "installer" },
+    { name: "Bash", value: "~/.agents/skills/playbook/bin/renga install", group: "installer" },
+    { name: "Bash", value: "renga install --with prs", group: "installer" },
+    { name: "Bash", value: "renga install", group: "installer" },
+    { name: "Bash", value: "./skills/playbook/bin/renga install --with prs", group: "installer" },
+    { name: "Bash", value: "skills/playbook/bin/renga install", group: "installer" },
+    { name: "Bash", value: "renga --root ./skills install --with prs", group: "installer" },
+    { name: "Bash", value: "renga --root ./skills install", group: "installer" },
     {
       name: "Bash",
-      value: "~/.agents/skills/playbook/bin/skills --root ~/.agents/skills install",
+      value: "~/.agents/skills/playbook/bin/renga --root ~/.agents/skills install",
       group: "installer",
     },
     { name: "Bash", value: "rg -n install src" },

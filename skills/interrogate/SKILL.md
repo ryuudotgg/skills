@@ -38,7 +38,7 @@ Intent only: what the change is for and the constraints it must hold. Keep your 
 
 ## Step 3, Spawn Reviewers
 
-Before launching, run `skills arms` (the playbook skill's `bin/skills arms`, by absolute path), then fill the seats below per the playbook skill's `references/codex-arms.md` **Roster** and **Panels** and launch the reviewers in a single message.
+Before launching, run `renga arms` (the playbook skill's `bin/renga arms`, by absolute path), then fill the seats below per the playbook skill's `references/codex-arms.md` **Roster** and **Panels** and launch the reviewers in a single message.
 
 | Reviewer   | Arm                               | Role                                                                                                                                                                   |
 | ---------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

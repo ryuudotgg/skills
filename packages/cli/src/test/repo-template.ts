@@ -32,7 +32,7 @@ export function repoTemplate<Layout extends RepoLayout>(
 
 async function templateRoot(): Promise<string> {
   const parent = process.env.PLANS_SCRATCH ?? tmpdir();
-  return realpathSync(await mkdtemp(join(parent, "skills-repo-template-")));
+  return realpathSync(await mkdtemp(join(parent, "renga-repo-template-")));
 }
 
 export async function copyTemplate(

@@ -30,7 +30,7 @@ function startLog(id: string, branch: string): string {
 
 describe("plans below", () => {
   test.concurrent("start and stack-base refuse a BLOCKED layer before gh or cutting a branch", async () => {
-    const testCase = await stackCase("skills-blocked-layer-", {
+    const testCase = await stackCase("renga-blocked-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -61,7 +61,7 @@ describe("plans below", () => {
       }
 
       const started = await testCase.run(
-        (args, io) => startVerb(args, "skills plans start <Project> <id>", root, io),
+        (args, io) => startVerb(args, "renga plans start <Project> <id>", root, io),
         ["fixture", "131"],
         repo,
       );
@@ -76,7 +76,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("refuses a failed middle base read before reading any PR threads", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, threads, calls, below } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
@@ -85,12 +85,12 @@ describe("plans below", () => {
       await threads("1", page([]));
       await threads("2", page([]));
       await faultGit(testCase);
-      testCase.env.FAULT_PATTERN = "config --get branch.feat/a.skills-base";
+      testCase.env.FAULT_PATTERN = "config --get branch.feat/a.renga-base";
 
       const result = await below("feat/b");
       expect([result.code, result.stdout]).toEqual([1, ""]);
       expect(result.stderr).toContain("cannot read the base chain of feat/b");
-      expect(result.stderr).toContain("branch.feat/a.skills-base");
+      expect(result.stderr).toContain("branch.feat/a.renga-base");
       expect(await calls()).toEqual([]);
     } finally {
       await testCase.dispose();
@@ -98,11 +98,11 @@ describe("plans below", () => {
   });
 
   test.concurrent("refuses a recorded base cycle before reading any PR threads", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { repository, calls, below } = await belowCase(testCase);
 
-      await repository.git(["config", "branch.feat/a.skills-base", "feat/b"]);
+      await repository.git(["config", "branch.feat/a.renga-base", "feat/b"]);
 
       const result = await below("feat/b");
       expect([result.code, result.stdout]).toEqual([1, ""]);
@@ -117,7 +117,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("start refuses a failed resumable base read", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "kept" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "kept" });
     try {
       const { root, repository, calls } = await belowCase(testCase);
 
@@ -126,12 +126,12 @@ describe("plans below", () => {
 
       const before = await storedRows(repository.index!);
       await faultGit(testCase);
-      testCase.env.FAULT_PATTERN = "config --get branch.feat/new.skills-base";
+      testCase.env.FAULT_PATTERN = "config --get branch.feat/new.renga-base";
       const start: StackVerb = (args, io) => startVerb(args, "plans start", root, io);
 
       const result = await repository.run(start, ["fixture", "3"]);
       expect([result.code, result.stdout]).toEqual([1, ""]);
-      expect(result.stderr).toContain("start: cannot read branch.feat/new.skills-base");
+      expect(result.stderr).toContain("start: cannot read branch.feat/new.renga-base");
       expect(await storedRows(repository.index!)).toEqual(before);
       expect(await calls()).toEqual([]);
     } finally {
@@ -140,7 +140,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-preflight resolved: accepts resolved layers without checks or writes", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { repo, log, fixture, threads, calls, rawGit, below } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
@@ -165,7 +165,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-preflight unresolved: names the thread and never pushes", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, threads, calls, below } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
@@ -187,7 +187,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-reviewers: unresolved Greptile or TestBot or ThirdBot threads below the base", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { env, root, fixture, threads, calls, below } = await belowCase(testCase);
       for (const name of ["testbot", "thirdbot"]) {
@@ -199,7 +199,7 @@ describe("plans below", () => {
         );
       }
 
-      await writeFile(env.SKILLS_CONF!, "DELIVERY=prs\nWITH=greptile testbot\n");
+      await writeFile(env.RENGA_CONF!, "DELIVERY=prs\nWITH=greptile testbot\n");
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
       const nodes = [
         thread(60, false, "testbot"),
@@ -238,7 +238,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("installed Greptile and CodeRabbit refuse their open threads regardless of delivery", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { env, root, fixture, threads, below } = await belowCase(testCase);
       for (const name of ["greptile", "coderabbit"]) {
@@ -248,7 +248,7 @@ describe("plans below", () => {
           await copyFile(join(sourceSkills, name, file), join(root, name, file));
       }
 
-      await writeFile(env.SKILLS_CONF!, "DELIVERY=hands-off\n");
+      await writeFile(env.RENGA_CONF!, "DELIVERY=hands-off\n");
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
 
       for (const login of ["GREPTILE-APPS", "coderabbitai[bot]"]) {
@@ -271,7 +271,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-preflight trunk: reads no PRs and prints nothing", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { calls, below } = await belowCase(testCase);
       const before = await calls();
@@ -285,7 +285,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-preflight merged: skips the merged layer's threads", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { log, fixture, threads, calls, below } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 5, state: "MERGED" }]));
@@ -304,7 +304,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-preflight unowned: refuses a branch without an index row", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { calls, refusal } = await belowCase(testCase);
       await refusal("feat/unowned", "feat/unowned is not an owned branch");
@@ -315,7 +315,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-preflight closed: refuses a PR closed without merging", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, calls, refusal } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 7, state: "CLOSED" }]));
@@ -327,7 +327,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-preflight restarted: a PR merged before the row's start does not skip the layer", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { temporary, fixture, calls, refusal } = await belowCase(testCase);
       await writeFixture(temporary, "plans/log.tsv", startLog("1", "feat/a"), testCase.views);
@@ -340,7 +340,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-preflight empty: refuses a branch without a PR", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, calls, refusal } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([]));
@@ -352,7 +352,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-preflight threads-failed: refuses a failed thread read", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, threads, calls, refusal } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
@@ -366,7 +366,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-preflight wrong checkout: preserves branches, config and the gh log", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { calls, rawGit, below } = await belowCase(testCase);
       const otherRepository = await stackRepo(testCase, {
@@ -382,7 +382,7 @@ describe("plans below", () => {
       const other = otherRepository.repo;
 
       const branches = await rawGit(other, ["branch", "--list"]);
-      const config = await rawGit(other, ["config", "--get-regexp", "skills-base"]);
+      const config = await rawGit(other, ["config", "--get-regexp", "renga-base"]);
       const before = await calls();
 
       const result = await below("feat/b", other);
@@ -393,7 +393,7 @@ describe("plans below", () => {
       ]);
 
       expect(await rawGit(other, ["branch", "--list"])).toBe(branches);
-      expect(await rawGit(other, ["config", "--get-regexp", "skills-base"])).toBe(config);
+      expect(await rawGit(other, ["config", "--get-regexp", "renga-base"])).toBe(config);
       expect(await calls()).toEqual(before);
     } finally {
       await testCase.dispose();
@@ -401,7 +401,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("150 threads: finds only reviewer thread 120 on the second page", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, threads, calls, below } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
@@ -453,7 +453,7 @@ describe("plans below", () => {
       '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[],"pageInfo":{"hasNextPage":true,"endCursor":7}}}}}}',
     ],
   ])("refuses %s at the thread JSON boundary", async (_name, output) => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, threads, refusal } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
@@ -465,7 +465,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("buffers open lines until every layer succeeds", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, threads, refusal } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
@@ -479,7 +479,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("reads the first OPEN PR even after MERGED and CLOSED PRs", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, threads, calls, below } = await belowCase(testCase);
       await fixture(
@@ -505,7 +505,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-reviewers: missing reviewers checks PR state without querying threads", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { root, fixture, calls, below, refusal } = await belowCase(testCase);
       await rm(join(root, "greptile/reviewer.conf"));
@@ -523,7 +523,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("ignores null authors, human starters and resolved reviewer threads", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, threads, below } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
@@ -544,7 +544,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("test-reviewers: below queried with unreadable declarations", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { root, calls, below } = await belowCase(testCase);
       await mkdir(join(root, "thirdbot"));
@@ -567,7 +567,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("does not count a fork PR with the same head name", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, refusal } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN", fork: true }]));
@@ -578,7 +578,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("refuses a failed PR read", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, refusal } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), "", 1);
@@ -589,7 +589,7 @@ describe("plans below", () => {
   });
 
   test.concurrent("caps thread pagination at 100 pages without printing buffered lines", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { fixture, threads, calls, refusal } = await belowCase(testCase);
       await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
@@ -621,7 +621,7 @@ describe("plans stack-base", () => {
     ["129", "a merge into a layer selects the child", "feat/child"],
     ["134", "a merge into a parent that squash merged into main selects trunk", "origin/main"],
   ])("test-stack-base %s: %s", async (id, _name, base) => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { log, stackBase } = await baseCase(testCase);
       const result = await stackBase(id);
@@ -647,7 +647,7 @@ describe("plans stack-base", () => {
       "merged, but not yet into origin/main",
     ],
   ])("test-stack-base %s: %s", async (id, _name, reason) => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { refuseBase } = await baseCase(testCase);
       await refuseBase(id, reason);
@@ -657,7 +657,7 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base 141: a blocker PR merged before the row's start does not release it", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { temporary, fixture, stackBase } = await baseCase(testCase);
       await appendFixture(
@@ -691,7 +691,7 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base gh-not-found: refuses with the fake absent from PATH", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { calls, refuseBase, withoutGh } = await baseCase(testCase);
       await withoutGh();
@@ -703,7 +703,7 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base no-branch-before-gh: refuses an unstarted blocker before looking up gh", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { calls, refuseBase, withoutGh } = await baseCase(testCase);
       await withoutGh();
@@ -715,7 +715,7 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base dirty: refuses an untracked file", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { repo, refuseBase } = await baseCase(testCase);
       await writeFixture(repo, "dirt");
@@ -726,7 +726,7 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base unrelated-DOING: another checkout is silent", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { stackBase, doingRows } = await baseCase(testCase);
       await doingRows();
@@ -738,7 +738,7 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base DOING-blocker: prs refuses blocker 130", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { refuseBase, doingRows } = await baseCase(testCase);
       await doingRows();
@@ -749,7 +749,7 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base prs-held: refuses row 120 on the current branch", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { repository, refuseBase, doingRows } = await baseCase(testCase);
       await doingRows();
@@ -762,13 +762,13 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base hands-off-held: warns about row 120 and selects the base", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { env, repository, stackBase, doingRows } = await baseCase(testCase);
       await doingRows();
       await repository.branch("feat/busy", "main");
       await repository.git(["checkout", "--quiet", "feat/busy"]);
-      await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=hands-off\n");
+      await writeFile(env.RENGA_CONF ?? "", "DELIVERY=hands-off\n");
 
       const result = await stackBase("111");
       expect([result.code, result.stdout, result.stderr]).toEqual([
@@ -782,13 +782,13 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base hands-off-blocker: warns then checks the DOING blocker's PR", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { env, fixture, calls, repository, stackBase, doingRows } = await baseCase(testCase);
       await doingRows();
       await repository.branch("feat/held", "main");
       await fixture(prListArgs("feat/held"), prList([{ number: 1, state: "OPEN" }]));
-      await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=hands-off\n");
+      await writeFile(env.RENGA_CONF ?? "", "DELIVERY=hands-off\n");
 
       const result = await stackBase("131");
       expect([result.code, result.stdout, result.stderr]).toEqual([
@@ -804,27 +804,27 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base cut: checks out feat/cut-me and records feat/open", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { repo, rawGit, stackBase } = await baseCase(testCase);
       const result = await stackBase("117", true);
       expect([result.code, result.stdout, result.stderr]).toEqual([0, "feat/open\n", ""]);
 
       expect(await rawGit(repo, ["branch", "--show-current"])).toBe("feat/cut-me\n");
-      expect(await rawGit(repo, ["config", "branch.feat/cut-me.skills-base"])).toBe("feat/open\n");
+      expect(await rawGit(repo, ["config", "branch.feat/cut-me.renga-base"])).toBe("feat/open\n");
     } finally {
       await testCase.dispose();
     }
   });
 
   test.concurrent("test-stack-base trunk-cut: records origin/main without tracking it", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { repo, rawGit, command, stackBase } = await baseCase(testCase);
       const result = await stackBase("118", true);
       expect([result.code, result.stdout, result.stderr]).toEqual([0, "origin/main\n", ""]);
 
-      expect(await rawGit(repo, ["config", "branch.feat/unblocked.skills-base"])).toBe(
+      expect(await rawGit(repo, ["config", "branch.feat/unblocked.renga-base"])).toBe(
         "origin/main\n",
       );
 
@@ -836,7 +836,7 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base already-exists: refuses a previously cut branch", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { stackBase, refuseBase } = await baseCase(testCase);
       const result = await stackBase("117", true);
@@ -848,7 +848,7 @@ describe("plans stack-base", () => {
   });
 
   test.concurrent("test-stack-base linked: accepts the project's linked checkout", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { repository, stackBase } = await baseCase(testCase);
       await repository.branch("linked", "main");
@@ -861,8 +861,8 @@ describe("plans stack-base", () => {
     }
   });
 
-  test.concurrent("test-stack-base wrong-checkout: leaves branches, skills-base config and gh calls unchanged", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+  test.concurrent("test-stack-base wrong-checkout: leaves branches, renga-base config and gh calls unchanged", async () => {
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { log, rawGit, stackBase } = await baseCase(testCase);
       const base = await stackBase("111");
@@ -881,7 +881,7 @@ describe("plans stack-base", () => {
       const other = otherRepository.repo;
 
       const branches = await rawGit(other, ["branch", "--list"]);
-      const config = await rawGit(other, ["config", "--get-regexp", "skills-base"]);
+      const config = await rawGit(other, ["config", "--get-regexp", "renga-base"]);
       const ghLog = await readFile(log, "utf8");
 
       const result = await stackBase("118", true, other);
@@ -890,7 +890,7 @@ describe("plans stack-base", () => {
       expect(result.stderr).toContain("fixture");
 
       expect(await rawGit(other, ["branch", "--list"])).toBe(branches);
-      expect(await rawGit(other, ["config", "--get-regexp", "skills-base"])).toBe(config);
+      expect(await rawGit(other, ["config", "--get-regexp", "renga-base"])).toBe(config);
       expect(await readFile(log, "utf8")).toBe(ghLog);
     } finally {
       await testCase.dispose();

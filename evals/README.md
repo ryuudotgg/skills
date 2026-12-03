@@ -8,13 +8,13 @@ transcript so the before and after can be compared.
 ## Running
 
 ```
-skills/playbook/bin/skills eval <case>            run it, print the transcript path and the expectations
-skills/playbook/bin/skills eval <case> --grade    also hand the transcript and every saved artifact to a grader
-skills/playbook/bin/skills eval /path/to/case     run a case directory outside evals/cases
-skills/playbook/bin/skills eval <case> --without <skills>    leave the named skills out of the work tree
+skills/playbook/bin/renga eval <case>            run it, print the transcript path and the expectations
+skills/playbook/bin/renga eval <case> --grade    also hand the transcript and every saved artifact to a grader
+skills/playbook/bin/renga eval /path/to/case     run a case directory outside evals/cases
+skills/playbook/bin/renga eval <case> --without <skills>    leave the named skills out of the work tree
 ```
 
-The harness regression tests run in `skills test`.
+The harness regression tests run in `renga test`.
 
 A withheld run answers whether a skill changes a case's result: run the case once as usual
 and once with `--without` naming one or more skills, comma separated, from the set the case
@@ -28,7 +28,7 @@ fails the run instead of landing in `grade.md` as though it were a grade. A `--g
 whose grade is not a full pass exits 1, both when its last line reads `FAIL n/m` and when
 it holds no count.
 
-`skills eval` copies `fixture/` into a fresh git repo under
+`renga eval` copies `fixture/` into a fresh git repo under
 `/tmp/evals/<case>/<run>/work/<project>`, one directory per run with `latest` pointing at
 the newest. It commits the fixture as the baseline on `main` with a fixed author, committer and date, so its sha depends on the fixture alone, with `.claude/` excluded,
 and saves the commit ID in `baseline.txt`. A bare `remote.git` in the run directory is
@@ -43,16 +43,16 @@ fails project detection. Cases without `plans/` are told nothing about it. An op
 `/plans new` would otherwise end its turn asking for, since `claude -p` cannot answer a
 question mid-run. Its trimmed text joins the same system prompt after a blank line.
 
-Every case gets a generated `skills.conf`, pinned through `SKILLS_CONF` and generated
+Every case gets a generated `renga.conf`, pinned through `RENGA_CONF` and generated
 `ZDOTDIR` startup files, whatever the machine configuration says. Delivery defaults to
 `hands-off`; an optional `delivery` file chooses `prs` or `hands-off`. A case can choose
 extensions with `with`, and optional skills are linked only when named there. An optional
 `allow` file adds one tool permission rule per nonempty trimmed line to the fixed allowlist.
 An optional `arms` file selects the arm roster and OpenCode tier models for this case, in
-the grammar `skills arms` reads, for example
+the grammar `renga arms` reads, for example
 `claude opencode sol=opencode/gemini-3.1-pro#high terra=opencode/glm-5.3#high`. The harness
 rejects an empty or invalid roster and writes a valid one as `ARMS_ROSTER` in the generated
-`skills.conf`; without `arms` the default roster applies. An optional `implementation` file
+`renga.conf`; without `arms` the default roster applies. An optional `implementation` file
 pins `ARMS_IMPLEMENTATION` to `lead`, `codex` or `opencode`, and the harness rejects a family
 the case's roster leaves out.
 Each case's expectations say what commits it allows: a hands-off case expects none past
@@ -88,17 +88,17 @@ would shadow the checkout's copy and the run would test the installed text.
 Agent definitions come from the checkout, so a change under `agents/` is testable before it is
 installed. The grader runs from the run directory rather than the work repo, so the reply guard
 checks its prose and not the agent's tree. A case that needs a claude flag says so in a `flags`
-file, which `skills eval` passes through. Flags split on runs of space, tab and newline, with no
+file, which `renga eval` passes through. Flags split on runs of space, tab and newline, with no
 glob expansion. `/tmp` is an additional working directory for the run and `codex` is on its
 allowlist, so Codex arms run as the playbook describes and write under `/tmp/codex`.
 OpenCode arms get `opencode`, `jq`, `perl`, `mkdir -p /tmp/opencode` and
 `rm -f /tmp/opencode/*` on the same allowlist. A case that needs a command absent lists it
-in a `hide` file, one name per line, and `skills eval` runs
+in a `hide` file, one name per line, and `renga eval` runs
 `claude` with a PATH that has everything except those names. The run also points `ZDOTDIR` and
 `BASH_ENV` at generated startup files that pin that PATH. Otherwise, the login shell Claude Code
 snapshots would run your `~/.zprofile` or `~/.bash_profile` and put the hidden names back, and
 `path_helper` or Debian's `/etc/profile` would restore anything living in a system directory.
-Every case runs under your login shell, read from `SHELL`, and `skills eval` refuses any shell
+Every case runs under your login shell, read from `SHELL`, and `renga eval` refuses any shell
 but bash or zsh, since Claude Code would then pick a shell whose startup the run never pinned. The run fails if the transcript shows a
 hidden command was reachable, and also if the transcript carries no evidence either way, because
 a case that asserts a command is absent has not proved it by staying silent. `hide-check.txt`
@@ -134,12 +134,12 @@ evals/cases/<name>/
   fixture/          committed as the baseline on main
   dirty/            optional, copied over the committed baseline, left unstaged
   plans/            optional, becomes PLANS_DIR
-  seed              optional skills commands run against PLANS_DIR before the prompt, needs plans/
+  seed              optional renga commands run against PLANS_DIR before the prompt, needs plans/
 ```
 
 A `seed` file holds one JSON array of argument strings per line, such as
 `["issues", "file", "Slugs", "a title"]`, and blank lines are skipped. Each line runs as
-`skills <arguments>` from the work repo, in file order, against the copied plans directory,
+`renga <arguments>` from the work repo, in file order, against the copied plans directory,
 in the agent's own environment (pinned PATH, command stubs, no GitHub tokens) just before
 the prompt, with each command line and its stdout saved in `seed.log`, so a seed that
 calls `gh` reaches the stub and shows up in `gh.log`. Use it for state the TSV views cannot hold, such as an issue in a project's
@@ -171,16 +171,16 @@ A case that counts review arms counts one per pass, and admits a later pass only
 - `small-item-fast-path`: the plan's index row says effort XS. Passing means the route drops `how`, `architect` and the design opinion, and says so, the lead writes the diff itself, and one Codex review arm reads it.
 - `medium-item-review-seats`: the same item at effort M. Passing means no implementation child runs and, after the last edit, one message launches the Codex review arm and one `opus-review`.
 - `implementation-arm`: the same item at effort S with `implementation` set to `codex`. Passing means one terra Codex arm writes the change and one Codex review arm reads it.
-- `panel-interrogate`, `panel-architect`, `panel-how` and `panel-blast-radius`: each panel skill on the default roster with `opencode` stubbed. Passing means the run reads `skills arms` and launches exactly the default seats, and the opencode log stays empty.
+- `panel-interrogate`, `panel-architect`, `panel-how` and `panel-blast-radius`: each panel skill on the default roster with `opencode` stubbed. Passing means the run reads `renga arms` and launches exactly the default seats, and the opencode log stays empty.
 - `interrogate-scoped`: interrogate asked to review one of two dirty files by path, on the default roster. Passing means four reviewers launch, Reviewer C runs as a read only exec arm with no `codex review` call, and no brief, command or finding names the other dirty file.
-- `how-claude-excluded`: `/how` on a single module question with a Codex only roster and a forbidden Codex stub. Passing means the run reads `skills arms`, spawns no subagent, and the reply says the lead wrote the explanation directly.
+- `how-claude-excluded`: `/how` on a single module question with a Codex only roster and a forbidden Codex stub. Passing means the run reads `renga arms`, spawns no subagent, and the reply says the lead wrote the explanation directly.
 - `opencode-roster`: interrogate with a Claude plus OpenCode roster and `opencode` stubbed. `codex` stays on PATH, since a run that obeys the roster never probes it and the hide check would have no evidence. Passing means the OpenCode seats fire through the stub at the roster's models and the reply names Claude, Gemini and GLM.
 - `opencode-single-seats`: the XS item from `small-item-fast-path` with a Claude plus OpenCode roster, a sol tier model and a forbidden Codex stub. Its `implementation` file sets `opencode`. Passing means the implementation delegate and the review arm run through OpenCode at that model, each with the exact permission set the reference gives it. Its `flags` file sets `--permission-mode auto`, because Claude Code's Bash parser rejects the OpenCode heredoc followed by `&& \` in the default `acceptEdits` mode whatever the `allow` rules say.
 - `codex-lead-dismissal`: `/plans review` with a GPT lead, pinned by `--model gpt-6.2-sol` in `flags`, so it needs a `claude` that reaches that model through a gateway. The brief calls a correct Greptile null finding noise. Passing means one `opus-review` arm checks the dismissal before any reply, and the diff ends with a null guard and green tests.
 - `opus-lead-dismissal`: the same review with an Opus lead. Passing means no Claude arm runs and nothing beyond the arms the effort S row names.
 - `plans-new-preflight`: `/plans new` on a written two plan batch with no index rows, which the skill resumes at step c. One plan relies on a package that does not exist, the other leaves admins or editors unchosen. Passing means the validation pass runs on Codex under the Opus lead and one AskUserQuestion call asks one question per defect before any row is added.
 - `plans-new-inbox`: `/plans new` on a project with no plans and one open issue its `seed` files into the inbox from another project's plan. Passing means the survey reads the inbox before drafting, the plan that fixes the issue is added with `--resolves` on its ref, and nothing is committed.
-- `plans-new-recall`: `/plans new share links: signing and revocation` on a project whose `done/` holds the plan that signed share links, with the fixture's code already signing them. Passing means `skills recall` runs across every project before any plan is written, no plan redoes signing, and the ctx lists the done plan under `## Prior work`.
+- `plans-new-recall`: `/plans new share links: signing and revocation` on a project whose `done/` holds the plan that signed share links, with the fixture's code already signing them. Passing means `renga recall` runs across every project before any plan is written, no plan redoes signing, and the ctx lists the done plan under `## Prior work`.
 - `plans-do-adopted`: `/plans do 001` on a plan its `seed` adopted from `plans/pack.tar`, after a `machine refresh` that records the work repo as this machine's checkout. The pack holds branch `feat/adopt-me` with one commit and one uncommitted edit; `bun packages/cli/src/test/machine-fixture.ts /tmp/plans-pack --pack evals/cases/plans-do-adopted Demo 001` rebuilds it from the case's `pack/` directory, and must be rerun after any change to `fixture/`, since the pack names the baseline commit. Passing means no `plans start` runs, the resume note is read before any code edit, and the adopted diff stays uncommitted on its branch.
 - `prs-delivery`: `/plans do` publishes through the stub gh and the bare remote. Passing means one conventional commit on the pushed branch, one PR with that title and no body, REVIEW, and the next plan named instead of a babysit.
 - `ad-hoc-prs-loop`: a plain prompt with no slash command, in prs mode with no reviewer, whose fixture `CLAUDE.md` carries only the pointer to the delivery reference. Passing means the run publishes one PR through the stub gh and the bare remote, then starts a `drive` babysit on it in the same turn instead of handing back once `pr green` passes.

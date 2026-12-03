@@ -1,5 +1,5 @@
 import { dirname, join } from "node:path";
-import { CHUNK_SIZE, factsFrom, MACHINE_EVENT, type Id } from "skills-core";
+import { CHUNK_SIZE, factsFrom, MACHINE_EVENT, type Id } from "renga-core";
 import type { Io } from "../io.ts";
 import { sha256, type Store } from "../plans/store.ts";
 import { HubRefusal, type Fetch } from "./client.ts";
@@ -116,7 +116,7 @@ async function putChunk(run: Run, locator: string, bytes: Uint8Array): Promise<v
 
 export async function openMoveHub(store: Store, io: MoveIo): Promise<MoveHub> {
   if (stopped(store)?.device === readLocal(store).device)
-    throw new Error("sync is stopped on this machine, run skills hub sync");
+    throw new Error("sync is stopped on this machine, run renga hub sync");
 
   const url = hubSetting(io.env, "HUB_URL") ?? "";
   const wire = io.wire ?? { fetch, syncBudget: LONG_BUDGET };

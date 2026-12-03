@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { existsSync, linkSync, lstatSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { HEARTBEAT, leasePlan, MOVED, projectPolicy, type IndexRow, type Moved } from "skills-core";
+import { HEARTBEAT, leasePlan, MOVED, projectPolicy, type IndexRow, type Moved } from "renga-core";
 import type { MoveHub, MoveIo, Party } from "../hub/move.ts";
 import type { Io } from "../io.ts";
 import { withLock } from "../lock.ts";
 import { checkoutIs, gitOutput } from "../project.ts";
 import { projectPolicies } from "../sessions/policy.ts";
-import { recordedBase } from "../stack/skills-base.ts";
+import { recordedBase } from "../stack/renga-base.ts";
 import { openPlansStore } from "./commit.ts";
 import { NEWEST_FIRST } from "./copies.ts";
 import { plansDir } from "./index-tsv.ts";
@@ -139,7 +139,7 @@ async function baseOf(
 ): Promise<{ ref: string; sha: string }> {
   const recorded = await recordedBase(checkout, branch, io);
   if (!recorded.ok) refuse(recorded.reason);
-  if (recorded.base === undefined) refuse(`${branch} has no recorded skills-base`);
+  if (recorded.base === undefined) refuse(`${branch} has no recorded renga-base`);
 
   const sha = await gitOutput(checkout, ["merge-base", recorded.base, branch], {}, io);
   if (!sha?.trim()) refuse(`${branch} shares no commit with its base ${recorded.base}`);
@@ -411,7 +411,7 @@ async function move(project: string, id: string, to: Destination, io: MoveIo): P
 
     if (route.kind === "file") await writeExclusive(route.path, pack.bytes, locked);
     else if (!(await route.hub.publish(project, id, commit)))
-      io.err("move: the move waits to reach the hub, run skills hub sync\n");
+      io.err("move: the move waits to reach the hub, run renga hub sync\n");
 
     return `${summary(project, id, shown, pack)}\n/plans do ${id}\n`;
   } finally {

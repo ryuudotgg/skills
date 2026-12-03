@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { AuthoredEvent } from "skills-core";
+import type { AuthoredEvent } from "renga-core";
 import {
   authored,
   count,

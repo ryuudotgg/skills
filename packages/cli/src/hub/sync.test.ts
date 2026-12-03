@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { COLUMNS, HEARTBEAT, hex, signEvent, type Id } from "skills-core";
+import { COLUMNS, HEARTBEAT, hex, signEvent, type Id } from "renga-core";
 import { appendLog, recordWorkingCopies, updateIndex } from "../plans/commit.ts";
 import { walkFiles } from "../plans/files.ts";
 import {
@@ -150,7 +150,7 @@ test("an edit on one side lands on the other, a concurrent edit conflicts on bot
   await sync(a, fixture.url);
 
   const onB = await sync(b, fixture.url);
-  expect(onB[0]).toBe("conflict Skills/001-one.md, run skills plans show --conflict Skills 001");
+  expect(onB[0]).toBe("conflict Skills/001-one.md, run renga plans show --conflict Skills 001");
 
   expect(readFileSync(join(b.root, "Skills/001-one.md"), "utf8")).toEndWith("then B\n");
 
@@ -729,7 +729,7 @@ test("a revoked device holds its outbox until it publishes it under a new enroll
 
   await enroll(a, b, fixture, "B2");
   expect((await sync(b, fixture.url))[0]).toBe(
-    "quarantined 1 events wait, run skills hub sync --publish-quarantine to publish them",
+    "quarantined 1 events wait, run renga hub sync --publish-quarantine to publish them",
   );
 
   expect((await sync(b, fixture.url, true))[0]).toBe("published 1 quarantined events");
@@ -903,7 +903,7 @@ test("a blob refused for its epoch twice ends the run and stays queued", async (
   };
 
   expect(await refusal(syncVerb(over(a, rotating).deps, fixture.url, LONG))).toBe(
-    "the hub refused this device's epoch, run skills hub sync again",
+    "the hub refused this device's epoch, run renga hub sync again",
   );
 
   const [first, second] = [requests.indexOf("PUT"), requests.lastIndexOf("PUT")];
@@ -979,7 +979,7 @@ test("a third machine lands the newest of two concurrent edits and flags the oth
 
   const onC = await sync(c, fixture.url);
   expect(onC).toContain("landed Skills/001-one.md from B");
-  expect(onC).toContain("conflict Skills/001-one.md, run skills plans show --conflict Skills 001");
+  expect(onC).toContain("conflict Skills/001-one.md, run renga plans show --conflict Skills 001");
   expect(readFileSync(join(c.root, "Skills/001-one.md"), "utf8")).toEndWith("from B\n");
 });
 
@@ -1134,7 +1134,7 @@ function hubEnv(m: Machine, url: string | undefined): NodeJS.ProcessEnv {
     HUB_KEYS: "file",
     HUB_NETWORK: "local",
     PLANS_DIR: m.root,
-    SKILLS_CONF: join(m.root, "skills.conf"),
+    RENGA_CONF: join(m.root, "renga.conf"),
     ...(url === undefined ? {} : { HUB_URL: url }),
   };
 }
@@ -1145,7 +1145,7 @@ async function statusLines(m: Machine, url: string): Promise<string[]> {
   return [...m.lines];
 }
 
-test("shortSync reports the facts skills hub status prints, and its offline reason once the hub stops", async () => {
+test("shortSync reports the facts renga hub status prints, and its offline reason once the hub stops", async () => {
   const fixture = await hub();
   const { a } = await enrolledPair(fixture);
   const url = fixture.url;
@@ -1182,7 +1182,7 @@ test("status lists a copy conflict a quiet sync recorded", async () => {
   await sync(a, fixture.url);
   await quietSync(b, fixture.url);
 
-  const plan = "conflict Skills/001-one.md, run skills plans show --conflict Skills 001";
+  const plan = "conflict Skills/001-one.md, run renga plans show --conflict Skills 001";
   const one = await statusLines(b, fixture.url);
   expect(one.slice(one.indexOf("conflicts 1")).slice(0, 3)).toEqual([
     "conflicts 1",
@@ -1532,7 +1532,7 @@ test("a backlog blob too large for the time left waits for a fresh run, one too 
   expect(stuck.code).toBe(1);
   expect(stuck.ms).toBeLessThan(budget + 2_000);
   expect(stuck.lines.at(-1)).toMatch(
-    /^error: a 12\.0 MiB blob takes longer to send at [\d.]+ MiB\/s than one sync allows, run skills hub sync again from a faster network$/,
+    /^error: a 12\.0 MiB blob takes longer to send at [\d.]+ MiB\/s than one sync allows, run renga hub sync again from a faster network$/,
   );
 
   expect(stuck.lines.at(-2)).toMatch(PUSHED);

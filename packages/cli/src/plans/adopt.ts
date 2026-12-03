@@ -24,14 +24,14 @@ import {
   writeSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { ADOPTED, moveRefusal, type IndexRow, type LeaseHeld } from "skills-core";
+import { ADOPTED, moveRefusal, type IndexRow, type LeaseHeld } from "renga-core";
 import type { MoveHub, MoveIo } from "../hub/move.ts";
 import type { LeaseSession } from "../hub/plan-leases.ts";
 import type { Io } from "../io.ts";
 import { withLock } from "../lock.ts";
 import { describe, read } from "../read.ts";
 import { OPERATIONS } from "../stack/restack.ts";
-import { recordBase } from "../stack/skills-base.ts";
+import { recordBase } from "../stack/renga-base.ts";
 import { markStarted } from "./claim.ts";
 import { openPlansStore } from "./commit.ts";
 import { NEWEST_FIRST } from "./copies.ts";
@@ -110,12 +110,10 @@ function paths(output: string): string[] {
 function recordedCheckout(store: Store, project: string): string {
   const path = newestFacts(store)?.checkouts[project]?.path;
   if (path === undefined)
-    refuse(
-      `no checkout of ${project} recorded on this machine, run skills machine refresh from it`,
-    );
+    refuse(`no checkout of ${project} recorded on this machine, run renga machine refresh from it`);
 
   if (!existsSync(path))
-    refuse(`${path} recorded for ${project} is gone, run skills machine refresh from a checkout`);
+    refuse(`${path} recorded for ${project} is gone, run renga machine refresh from a checkout`);
 
   return path;
 }
@@ -184,7 +182,7 @@ async function packBytes(store: Store, hub: MoveHub, project: string, id: string
   const adopted = moved === undefined ? adoptedHere(store, project, id) : undefined;
   if (adopted !== undefined) refuse(`${id} is already adopted here on ${adopted}`);
   if (moved === undefined)
-    refuse(`no move of ${id} recorded here, run skills hub sync or pass --file <path>`);
+    refuse(`no move of ${id} recorded here, run renga hub sync or pass --file <path>`);
 
   if (moved.blobs.length === 0) refuse(`${id} was moved to a file, pass --file <path>`);
 

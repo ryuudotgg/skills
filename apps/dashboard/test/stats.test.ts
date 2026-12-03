@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { compareEvents, sceneAt, type StatsFilter } from "skills-core";
+import { compareEvents, sceneAt, type StatsFilter } from "renga-core";
 import { StatsBoard, type StatsPages } from "../src/views/stats.tsx";
 import { cut, events, now, row, stored, trail } from "./fixture.ts";
 import { renderShell, text } from "./render.ts";

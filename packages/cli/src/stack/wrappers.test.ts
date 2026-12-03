@@ -19,10 +19,10 @@ import { both, carriedBoth, root, within } from "../test/takeover-fixture.ts";
 
 setDefaultTimeout(60_000);
 
-const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 
 test.concurrent("chain wrapper", async () => {
-  const fixture = await stackCase("skills-lease-rebase-wrapper-", { views: "deleted" });
+  const fixture = await stackCase("renga-lease-rebase-wrapper-", { views: "deleted" });
   try {
     const { repo, state, git, command, stack, fixParent, expectClean, expectRebased, chainOutput } =
       await leaseCase(fixture, "chain-wrapper");
@@ -44,7 +44,7 @@ test.concurrent("chain wrapper", async () => {
 });
 
 test.concurrent("usage wrapper", async () => {
-  const fixture = await stackCase("skills-lease-rebase-wrapper-", { views: "deleted" });
+  const fixture = await stackCase("renga-lease-rebase-wrapper-", { views: "deleted" });
   try {
     const result = await fixture.command([bin, "lease-rebase"], fixture.temporary);
     expect([result.code, result.stdout, result.stderr]).toEqual([2, "", `usage: ${leaseUsage}\n`]);
@@ -54,7 +54,7 @@ test.concurrent("usage wrapper", async () => {
 });
 
 test.concurrent("wrapper uses the case cwd and environment", async () => {
-  const fixture = await stackCase("skills-restack-layer-wrapper-", {
+  const fixture = await stackCase("renga-restack-layer-wrapper-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -76,7 +76,7 @@ test.concurrent("wrapper uses the case cwd and environment", async () => {
 });
 
 test.concurrent("usage wrapper", async () => {
-  const fixture = await stackCase("skills-restack-layer-wrapper-", {
+  const fixture = await stackCase("renga-restack-layer-wrapper-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -90,7 +90,7 @@ test.concurrent("usage wrapper", async () => {
 });
 
 test.concurrent("wrapper uses the case cwd and environment", async () => {
-  const fixture = await stackCase("skills-fix-round-wrapper-", {
+  const fixture = await stackCase("renga-fix-round-wrapper-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -117,7 +117,7 @@ test.concurrent("wrapper uses the case cwd and environment", async () => {
 
 describe("fix-round legacy cases", () => {
   test.concurrent("getopts usage", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -135,7 +135,7 @@ describe("fix-round legacy cases", () => {
         expect(result.code).toBe(2);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe(
-          'usage: skills fix-round [-P <Project>] -m "<message>" <file>...\n',
+          'usage: renga fix-round [-P <Project>] -m "<message>" <file>...\n',
         );
       }
     } finally {
@@ -170,12 +170,12 @@ test.concurrent("takeover carries a PR's commits keeping author line and message
 
 describe("plans below", () => {
   test.concurrent("usage names both registered verbs", async () => {
-    const testCase = await stackCase("skills-stack-verbs-", { views: "deleted" });
+    const testCase = await stackCase("renga-stack-verbs-", { views: "deleted" });
     try {
       const { root } = await verbCase(testCase);
       for (const [verb, usage] of [
-        ["below", "skills plans below <Project> <base>"],
-        ["stack-base", "skills plans stack-base [--cut] <Project> <id>"],
+        ["below", "renga plans below <Project> <base>"],
+        ["stack-base", "renga plans stack-base [--cut] <Project> <id>"],
       ] as const) {
         const result = await testCase.command(
           [bin, "--root", root, "plans", verb],
@@ -191,7 +191,7 @@ describe("plans below", () => {
 });
 
 test.concurrent("below wrapper uses the case environment and refusal exit code", async () => {
-  const testCase = await stackCase("skills-stack-verbs-wrapper-", { views: "deleted" });
+  const testCase = await stackCase("renga-stack-verbs-wrapper-", { views: "deleted" });
   try {
     const { root, command, fixture, threads, calls } = await belowCase(testCase);
     await fixture(prListArgs("feat/a"), prList([{ number: 1, state: "OPEN" }]));
@@ -213,7 +213,7 @@ test.concurrent("below wrapper uses the case environment and refusal exit code",
 });
 
 test.concurrent("stack-base wrapper uses the case environment and success exit code", async () => {
-  const testCase = await stackCase("skills-stack-verbs-wrapper-", { views: "deleted" });
+  const testCase = await stackCase("renga-stack-verbs-wrapper-", { views: "deleted" });
   try {
     const { root, command, calls } = await baseCase(testCase);
     const result = await command([bin, "--root", root, "plans", "stack-base", "fixture", "111"]);

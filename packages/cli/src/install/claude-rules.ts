@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -10,6 +10,7 @@ import {
   type RuleGroup,
 } from "../deny-set.ts";
 import { confIn, lines, type DeliveryConfig, type DeliveryMode } from "../delivery.ts";
+import { formerLauncher } from "../former.ts";
 import { shellQuote } from "../shell.ts";
 import { reachesClaudeNames, type HookTarget } from "./hook-table.ts";
 import {
@@ -173,10 +174,16 @@ export function commitGuardWired(
         else if (path.startsWith("~/")) path = join(home, path.slice(2));
 
         if (!path.startsWith("/")) return false;
-        if (store && resolve(path) === resolve(store)) return true;
+        if (
+          store &&
+          [store, formerLauncher(store)].some((known) => resolve(path) === resolve(known))
+        )
+          return true;
 
         try {
-          return realpathSync(path) === realpathSync(cli);
+          return [cli, formerLauncher(cli)].some(
+            (known) => existsSync(known) && realpathSync(path) === realpathSync(known),
+          );
         } catch {
           return false;
         }
@@ -315,7 +322,7 @@ export function planClaudeRules(
     commitGuardWired(
       file.data,
       input.home,
-      join(input.root, "playbook/bin/skills"),
+      join(input.root, "playbook/bin/renga"),
       paths,
       input.store,
     );

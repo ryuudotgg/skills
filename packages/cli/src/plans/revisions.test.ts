@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, LOG_HEADER } from "skills-core";
+import { COLUMNS, LOG_HEADER } from "renga-core";
 import { captureIo } from "../test/fixtures.ts";
 import { recordWorkingCopies } from "./commit.ts";
 import { importStore } from "./import.ts";
@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 function plans(): { root: string; env: NodeJS.ProcessEnv; plan: string } {
-  const root = mkdtempSync(join(tmpdir(), "skills-revisions-"));
+  const root = mkdtempSync(join(tmpdir(), "renga-revisions-"));
   temporary.push(root);
 
   mkdirSync(join(root, "Skills", "done"), { recursive: true });

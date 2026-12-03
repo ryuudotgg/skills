@@ -1,4 +1,4 @@
-import { CryptoRefusal, ENVELOPE, envelopeEpoch, open, seal } from "skills-core";
+import { CryptoRefusal, ENVELOPE, envelopeEpoch, open, seal } from "renga-core";
 import {
   blobFor,
   deletionSent,
@@ -124,7 +124,7 @@ export function mebibytes(bytes: number): string {
 export function tooSlow(stuck: Stuck, bandwidth: number | undefined): Offline {
   const rate = bandwidth === undefined ? "" : ` at ${mebibytes(bandwidth * 1000)}/s`;
   return new Offline(
-    `a ${mebibytes(stuck.size)} ${stuck.kind} takes longer to send${rate} than one sync allows, run skills hub sync again from a faster network`,
+    `a ${mebibytes(stuck.size)} ${stuck.kind} takes longer to send${rate} than one sync allows, run renga hub sync again from a faster network`,
   );
 }
 

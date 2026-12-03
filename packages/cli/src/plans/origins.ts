@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { factsFrom, MACHINE_EVENT } from "skills-core";
+import { factsFrom, MACHINE_EVENT } from "renga-core";
 import { openReadOnly } from "./store.ts";
 
 export type RecordedOrigin = { project: string; origin: string };

@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { MAX_FILE_SIZE } from "skills-core";
+import { MAX_FILE_SIZE } from "renga-core";
 import { describe, read, type Read } from "../read.ts";
 import { scratchRoot } from "./index-tsv.ts";
 import { sha256 } from "./store.ts";
@@ -673,7 +673,7 @@ export async function openPack(
   const fields = parsed(join(root, "pack.json"));
   if (fields.format !== PACK_FORMAT)
     throw new PackRefusal(
-      `pack format ${String(fields.format)} is not ${PACK_FORMAT}, run skills update on both machines`,
+      `pack format ${String(fields.format)} is not ${PACK_FORMAT}, run renga update on both machines`,
     );
 
   const paths = new Set(members.map((member) => member.path));

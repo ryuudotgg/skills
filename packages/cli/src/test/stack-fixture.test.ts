@@ -30,7 +30,7 @@ test.concurrent("each copy of one template keeps its own origin, hooks and workt
   try {
     const spec = threeLayerStack("copies");
     async function copy(): Promise<Copy> {
-      const fixture = await stackCase("skills-stack-fixture-");
+      const fixture = await stackCase("renga-stack-fixture-");
       fixtures.push(fixture);
       return stackRepo(fixture, spec);
     }
@@ -101,7 +101,7 @@ test.concurrent.each([
     const directories: string[] = [];
     try {
       async function copy(): Promise<{ directory: string; layout: RepoLayout }> {
-        const directory = realpathSync(await mkdtemp(join(tmpdir(), "skills-repo-fixture-")));
+        const directory = realpathSync(await mkdtemp(join(tmpdir(), "renga-repo-fixture-")));
         directories.push(directory);
 
         const layout = { repo: join(directory, name), origin: join(directory, "origin.git") };

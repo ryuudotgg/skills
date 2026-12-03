@@ -40,22 +40,22 @@ function execpolicy(rules: string, ...command: string[]): string {
 }
 
 function fixture(content = "DELIVERY=prs\nAGENT_RULES=deny\n") {
-  const home = mkdtempSync(join(tmpdir(), "skills-codex-rules-"));
+  const home = mkdtempSync(join(tmpdir(), "renga-codex-rules-"));
   directories.push(home);
 
   const codex = join(home, ".codex");
-  const conf = join(home, "skills.conf");
+  const conf = join(home, "renga.conf");
   mkdirSync(codex);
   writeFileSync(conf, content);
 
-  return { home, codex, conf, root, rules: join(codex, "rules/skills.rules") };
+  return { home, codex, conf, root, rules: join(codex, "rules/renga.rules") };
 }
 
 type Fixture = ReturnType<typeof fixture>;
 
 function input(value: Fixture): CodexRulesInput {
   const agents = join(value.home, ".agents/skills");
-  const config = readDeliveryConfig({ SKILLS_CONF: value.conf });
+  const config = readDeliveryConfig({ RENGA_CONF: value.conf });
   return {
     root: value.root,
     home: value.home,
@@ -100,12 +100,12 @@ function synthetic(value: Fixture, rows: string[]): Fixture {
   return { ...value, root: join(value.home, "table") };
 }
 
-test("an invalid skills.conf names the conf path", () => {
-  const home = mkdtempSync(join(tmpdir(), "skills-codex-rules-"));
+test("an invalid renga.conf names the conf path", () => {
+  const home = mkdtempSync(join(tmpdir(), "renga-codex-rules-"));
   directories.push(home);
 
   const codex = join(home, ".codex");
-  const conf = join(home, "skills.conf");
+  const conf = join(home, "renga.conf");
   mkdirSync(conf);
 
   const output = applyCodexRules({
@@ -121,13 +121,13 @@ test("an invalid skills.conf names the conf path", () => {
       codex,
       checkout: "/checkout",
     },
-    config: readDeliveryConfig({ SKILLS_CONF: conf }),
+    config: readDeliveryConfig({ RENGA_CONF: conf }),
     env: {},
     stdin: {},
     stdout: {},
   });
 
-  expect(output).toEqual([`skip   ${join(codex, "rules/skills.rules")} (${conf} is invalid)`]);
+  expect(output).toEqual([`skip   ${join(codex, "rules/renga.rules")} (${conf} is invalid)`]);
 });
 
 test("ask level and an off group shape the Codex rules", () => {
@@ -146,7 +146,7 @@ test("ask level and an off group shape the Codex rules", () => {
     expect(execpolicy(value.rules, "git", "push", "origin", "feat/x")).toBe("prompt");
 });
 
-test("a skills.rules without the skills header stays byte identical", () => {
+test("a renga.rules without the skills header stays byte identical", () => {
   const value = fixture();
   mkdirSync(dirname(value.rules));
   const mine = '# mine\nprefix_rule(pattern = ["rm"], decision = "forbidden")\n';
@@ -156,7 +156,7 @@ test("a skills.rules without the skills header stays byte identical", () => {
 
   expect(readFileSync(value.rules, "utf8")).toBe(mine);
   expect(output).toContain(
-    `skip   ${value.rules} (its first line is not "${rulesHeader}", so skills does not own it)\n`,
+    `skip   ${value.rules} (its first line is not "${rulesHeader}", so Renga does not own it)\n`,
   );
 });
 
@@ -189,7 +189,7 @@ test("hand edits: an added owned prefix is held, a stray line is replaced", () =
 
   expect(held).toContain("left   codex merge rewrite forbidden (weakening, ");
   expect(held).not.toContain("restart Codex");
-  expect(held).not.toContain("already holds every skills rule");
+  expect(held).not.toContain("already holds every Renga rule");
 
   expect(readFileSync(value.rules, "utf8")).toBe(owned);
   expect(replaced).toContain("codex  hand edits remove\n");

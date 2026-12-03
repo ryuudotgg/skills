@@ -11,7 +11,7 @@ import {
   type Bytes,
   type Id,
   type Membership,
-} from "skills-core";
+} from "renga-core";
 import { startHub } from "../src/main.ts";
 import { toBase64 } from "../src/wire.ts";
 import {
@@ -353,7 +353,7 @@ test("a restore marker mints a new incarnation", async () => {
 test("a hub that cannot bind its port refuses to start", async () => {
   const v = await vault();
   const port = Number(new URL(v.hub.url).port);
-  const dir = mkdtempSync(join(tmpdir(), "skills-hub-bind-"));
+  const dir = mkdtempSync(join(tmpdir(), "renga-hub-bind-"));
   try {
     await expect(
       startHub({ data: dir, listen: `127.0.0.1:${port}`, log: () => {} }),

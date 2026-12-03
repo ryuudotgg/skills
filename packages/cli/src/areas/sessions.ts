@@ -25,12 +25,12 @@ function verb(
 export const sessions: Area = {
   verbs: [
     {
-      ...verb("scan", "skills sessions scan", ["scanned <n> transcripts, <m> changed"], "scanVerb"),
+      ...verb("scan", "renga sessions scan", ["scanned <n> transcripts, <m> changed"], "scanVerb"),
       sync: true,
     },
     verb(
       "list",
-      "skills sessions list [Project] [--plan <Project>/<id>]",
+      "renga sessions list [Project] [--plan <Project>/<id>]",
       [
         "<host>\t<session>\t<Project> | -\t<id>,<id> | -\t<branch> | -\t<label> | -\t<start>\t<end> | -\t<model>/<effort>,<model>/<effort> | -\t<tokens>\t<policy>",
       ],
@@ -38,7 +38,7 @@ export const sessions: Area = {
     ),
     verb(
       "show",
-      "skills sessions show <session> [--digest]",
+      "renga sessions show <session> [--digest]",
       [
         "<sessions list line>",
         "host <host>",
@@ -62,7 +62,7 @@ export const sessions: Area = {
     {
       ...verb(
         "policy",
-        "skills sessions policy <Project> [full|redacted|stats|off]",
+        "renga sessions policy <Project> [full|redacted|stats|off]",
         ["<Project> <policy>", "<Project> redacted (default)"],
         "policyVerb",
         false,
@@ -71,7 +71,7 @@ export const sessions: Area = {
     },
     verb(
       "restore",
-      "skills sessions restore [--project <Project>] [--since <time>]",
+      "renga sessions restore [--project <Project>] [--since <time>]",
       [
         "wrote <host> <session> <path>",
         "wrote <host> <session> <path> through chunk <n>, chunk <n+1> missing",

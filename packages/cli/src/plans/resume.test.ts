@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bu
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, type TrailEntry } from "skills-core";
+import { COLUMNS, type TrailEntry } from "renga-core";
 import type { DeliveryConfig } from "../delivery.ts";
 import { fixtureGit, writeFixture } from "../test/fixtures.ts";
 import { removeTemporary, suiteEnvironment } from "../test/process.ts";
@@ -20,7 +20,7 @@ import {
 } from "./resume.ts";
 import { appendLog } from "./commit.ts";
 
-const usage = "skills plans resume <Project> [--facts]";
+const usage = "renga plans resume <Project> [--facts]";
 const now = new Date("2026-10-25T12:00:00Z");
 const run = "run:thread:mcp%3Aabc:ordinal:4";
 
@@ -204,7 +204,7 @@ describe("a run's tail", () => {
 });
 
 describe("work in flight", () => {
-  const shell = item("command_execution", "$ skills pr green 12", { status: "running" });
+  const shell = item("command_execution", "$ renga pr green 12", { status: "running" });
   test.each<[string, ThreadFacts, number, boolean]>([
     ["a live thread", thread({ status: "running" }), 0, true],
     ["a thread whose first run has not started", thread({ status: "queued", run: null }), 0, true],
@@ -354,19 +354,19 @@ describe("PLANS_RESUME_EVERY", () => {
   });
 });
 
-describe("skills plans resume", () => {
+describe("renga plans resume", () => {
   let temporary: string;
   let plans: string;
   let repo: string;
   let conf: string;
 
   beforeEach(async () => {
-    temporary = await mkdtemp(join(tmpdir(), "skills-resume-"));
+    temporary = await mkdtemp(join(tmpdir(), "renga-resume-"));
     plans = join(temporary, "plans");
     repo = join(temporary, "fixture");
-    conf = join(temporary, "skills.conf");
+    conf = join(temporary, "renga.conf");
 
-    await writeFixture(temporary, "skills.conf", "DELIVERY=prs\nPLANS_RESUME_EVERY=20m\n");
+    await writeFixture(temporary, "renga.conf", "DELIVERY=prs\nPLANS_RESUME_EVERY=20m\n");
     await fixtureGit(temporary, ["init", "-q", "-b", "feat/stalled", repo]);
     await writeFixture(
       plans,
@@ -388,7 +388,7 @@ describe("skills plans resume", () => {
   });
 
   function env(): NodeJS.ProcessEnv {
-    return { ...suiteEnvironment(), PLANS_DIR: plans, SKILLS_CONF: conf };
+    return { ...suiteEnvironment(), PLANS_DIR: plans, RENGA_CONF: conf };
   }
 
   async function pass(args: string[], facts = "") {
@@ -407,7 +407,7 @@ describe("skills plans resume", () => {
   }
 
   test("prints off and nothing else while the key is unset", async () => {
-    await writeFixture(temporary, "skills.conf", "DELIVERY=prs\n");
+    await writeFixture(temporary, "renga.conf", "DELIVERY=prs\n");
     expect(await pass(["fixture"])).toEqual({ code: 0, out: "off\n", err: "" });
     expect(await pass(["fixture", "--facts"], "not json")).toEqual({
       code: 0,

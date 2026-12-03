@@ -1,6 +1,6 @@
 ---
 packages:
-  skills-cli: patch
+  renga-cli: patch
 ---
 
 ### 🧰 Sessions read env values through the relocation record

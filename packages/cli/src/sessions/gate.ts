@@ -10,7 +10,7 @@ import {
   type SessionStats,
   type TranscriptRecord,
   type Usage,
-} from "skills-core";
+} from "renga-core";
 import { tombstone } from "../plans/outbox.ts";
 import { write, type Store } from "../plans/store.ts";
 import type { RemoteRecord } from "../plans/sync.ts";

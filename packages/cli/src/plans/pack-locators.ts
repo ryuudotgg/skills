@@ -1,4 +1,4 @@
-import { blobId } from "skills-core";
+import { blobId } from "renga-core";
 import { deletedAmong, tombstone } from "./outbox.ts";
 import { metaValue, projectMoves, setMeta, write, type Store } from "./store.ts";
 

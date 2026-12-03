@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commitFixture, createRepo, fixtureGit, writeFixture } from "../test/fixtures.ts";
-import { history } from "./files.ts";
+import { adoptFormer, history, settleAdopted } from "./files.ts";
 
 test("a rollback install still recognises the copy the failed release shipped", async () => {
   const repo = await createRepo();
-  const installed = mkdtempSync(join(tmpdir(), "skills-installed-"));
+  const installed = mkdtempSync(join(tmpdir(), "renga-installed-"));
   try {
     await writeFixture(repo, "agents/reviewer.md", "old\n");
     await commitFixture(repo);
@@ -71,5 +71,114 @@ test("a full history names an unrecognised copy as matching no committed version
     expect((await history(repo)).unmatched).toBe("matches no version this repo committed");
   } finally {
     rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+function adoption() {
+  const directory = mkdtempSync(join(tmpdir(), "renga-adopt-"));
+  const former = join(directory, "former.conf");
+  const path = join(directory, "current.conf");
+  writeFileSync(former, "KEY=old\n");
+
+  return { directory, former, path };
+}
+
+test("a former file is copied under its new name and dropped once the install succeeds", () => {
+  const { directory, former, path } = adoption();
+  try {
+    const adopted = adoptFormer(former, path, (content) => content.replace("old", "new"));
+
+    expect(readFileSync(path, "utf8")).toBe("KEY=new\n");
+    expect(readFileSync(former, "utf8")).toBe("KEY=old\n");
+
+    settleAdopted([adopted!], true);
+
+    expect(existsSync(former)).toBe(false);
+    expect(readFileSync(path, "utf8")).toBe("KEY=new\n");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a failed install removes the copy and leaves the former file", () => {
+  const { directory, former, path } = adoption();
+  try {
+    settleAdopted([adoptFormer(former, path)!], false);
+    expect(existsSync(path)).toBe(false);
+    expect(readFileSync(former, "utf8")).toBe("KEY=old\n");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("an existing destination is never overwritten and its former file is kept", () => {
+  const { directory, former, path } = adoption();
+  try {
+    writeFileSync(path, "KEY=mine\n");
+
+    expect(adoptFormer(former, path)).toBeUndefined();
+    expect(readFileSync(path, "utf8")).toBe("KEY=mine\n");
+    expect(existsSync(former)).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a file edited after the copy survives either outcome", () => {
+  const { directory, former, path } = adoption();
+  try {
+    const adopted = adoptFormer(former, path)!;
+    writeFileSync(former, "KEY=edited\n");
+    settleAdopted([adopted], true);
+
+    expect(readFileSync(former, "utf8")).toBe("KEY=edited\n");
+
+    writeFileSync(path, "KEY=chosen\n");
+    settleAdopted([adopted], false);
+
+    expect(readFileSync(path, "utf8")).toBe("KEY=chosen\n");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a rewrite that declines the content adopts nothing", () => {
+  const { directory, former, path } = adoption();
+  try {
+    expect(adoptFormer(former, path, () => undefined)).toBeUndefined();
+    expect(existsSync(path)).toBe(false);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a replacement that went missing keeps the former file", () => {
+  const { directory, former, path } = adoption();
+  try {
+    const adopted = adoptFormer(former, path)!;
+    rmSync(path);
+
+    expect(settleAdopted([adopted], true)).toEqual([]);
+    expect(readFileSync(former, "utf8")).toBe("KEY=old\n");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("bytes that are not text are copied as they are and compared as bytes", () => {
+  const { directory, former, path } = adoption();
+  try {
+    writeFileSync(former, Buffer.from([0x4b, 0x3d, 0xff, 0x0a]));
+
+    const adopted = adoptFormer(former, path)!;
+
+    expect(readFileSync(path)).toEqual(Buffer.from([0x4b, 0x3d, 0xff, 0x0a]));
+
+    writeFileSync(former, Buffer.from([0x4b, 0x3d, 0xfe, 0x0a]));
+
+    expect(settleAdopted([adopted], true)).toEqual([]);
+    expect(existsSync(former)).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });

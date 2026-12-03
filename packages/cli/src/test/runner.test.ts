@@ -351,14 +351,14 @@ describe("runner", () => {
     expect(output.stderr).toBe("");
 
     const written = output.stdout.replaceAll(/\d+\.\ds/g, "N.Ns");
-    expect(written.startsWith(`${hide}\nskills test · ${repo}\n\n  pass  queued\n`)).toBe(true);
+    expect(written.startsWith(`${hide}\nrenga test · ${repo}\n\n  pass  queued\n`)).toBe(true);
     expect(written.split(hide)).toHaveLength(2);
     expect(written).toContain("\u001b[5A\r\u001b[J");
     expect(written.replaceAll("\u001b[5A", "")).not.toMatch(/\[\d+A/);
     expect(written.slice(written.lastIndexOf("\u001b[J") + 3)).toBe(
       [
         "",
-        `skills test · ${repo}`,
+        `renga test · ${repo}`,
         "",
         "  pass  ok       N.Ns",
         "  fail  FAIL     N.Ns",
@@ -833,7 +833,7 @@ describe("rerun", () => {
     expect(written.slice(written.lastIndexOf("\u001b[J") + 3)).toBe(
       [
         "",
-        `skills test · ${repo}`,
+        `renga test · ${repo}`,
         "",
         "  bun  ok       N.Ns",
         `${show}`,

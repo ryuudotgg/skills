@@ -25,10 +25,10 @@ import { hooks } from "../areas/hooks.ts";
 const check = (payload: unknown, env: NodeJS.ProcessEnv) => verdict(payload, env)?.reason;
 
 const directories: string[] = [];
-const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 
 function temporary(): string {
-  const directory = mkdtempSync(join(tmpdir(), "skills-edit-"));
+  const directory = mkdtempSync(join(tmpdir(), "renga-edit-"));
   directories.push(directory);
   return directory;
 }

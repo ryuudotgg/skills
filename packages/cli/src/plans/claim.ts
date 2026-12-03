@@ -7,7 +7,7 @@ import {
   moveRefusal,
   type IndexRow,
   type LeaseHeld,
-} from "skills-core";
+} from "renga-core";
 import { updateIndex, type Tx } from "./commit.ts";
 import { today, withScratchLock } from "./index-tsv.ts";
 import { enrolledDevice, recordHeld } from "./leases.ts";

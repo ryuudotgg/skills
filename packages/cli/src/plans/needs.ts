@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { lacking, meets, planNeeds, type IndexRow } from "skills-core";
+import { lacking, meets, planNeeds, type IndexRow } from "renga-core";
 import { recordWorkingCopies } from "./commit.ts";
 import { plansDir } from "./index-tsv.ts";
 import { newestFacts, otherMachineFacts } from "./machine.ts";
@@ -23,7 +23,7 @@ function unmetText(unmet: Unmet, own: boolean): string {
     unmet.runOn.length > 0 ? `run on ${unmet.runOn.join(", ")}` : "no known machine has it";
 
   if (unmet.noFacts)
-    return `needs ${missing}, this machine has no facts yet, run skills machine refresh; ${tail}`;
+    return `needs ${missing}, this machine has no facts yet, run renga machine refresh; ${tail}`;
 
   return own ? `needs ${missing}, this machine lacks it; ${tail}` : `needs ${missing}, ${tail}`;
 }

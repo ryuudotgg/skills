@@ -11,7 +11,7 @@ import {
   type Facts,
   type Tool,
   type ToolName,
-} from "skills-core";
+} from "renga-core";
 import { processIo, type Io } from "../io.ts";
 import { withLock } from "../lock.ts";
 import { asciiLower, detectProject, gitOutput } from "../project.ts";
@@ -372,7 +372,7 @@ export async function showVerb(args: readonly string[], usage: string, io: Io): 
 
   const shown = read.kind === "read" ? read.value : undefined;
   if (!shown?.facts) {
-    io.err("machine show: no facts for this machine yet, run skills machine refresh\n");
+    io.err("machine show: no facts for this machine yet, run renga machine refresh\n");
     return 1;
   }
 

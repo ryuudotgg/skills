@@ -721,7 +721,7 @@ function buildOpenCodeRules(input: Input, confirmed: readonly OpenCodeChange[]) 
   const removedPlugin = files.some(({ document }) =>
     [document.data.plugin, document.data.plugins].some(
       (plugins) =>
-        Array.isArray(plugins) && plugins.some((item) => item === "-*" || item === "-skills-guard"),
+        Array.isArray(plugins) && plugins.some((item) => item === "-*" || item === "-renga-guard"),
     ),
   );
 
@@ -729,7 +729,7 @@ function buildOpenCodeRules(input: Input, confirmed: readonly OpenCodeChange[]) 
     !input.noCli &&
     !input.noBun &&
     !removedPlugin &&
-    (!!input.hooksPending || ownedFile(input.opencode, "plugins/skills.ts"));
+    (!!input.hooksPending || ownedFile(input.opencode, "plugins/renga.ts"));
 
   const defaults: Record<Placeholder, string> = {
     claude: join(input.home, ".claude"),

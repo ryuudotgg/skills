@@ -11,7 +11,7 @@ import {
   unreleasedReason,
   type EventDraft,
   type PlanEvent,
-} from "skills-core";
+} from "renga-core";
 import { stamped } from "./plan-events.ts";
 
 let wall = 0;
@@ -104,7 +104,7 @@ test("a number filed twice keeps both filings, a link or close with no filing on
 
   expect(inboxLines(issues)).toEqual([
     "INBOX 1",
-    "Skills#6 conflict: first | second, run skills issues renumber Skills#6",
+    "Skills#6 conflict: first | second, run renga issues renumber Skills#6",
   ]);
 });
 
@@ -161,7 +161,7 @@ test("a link and a close stay on its own filing while rival and through its move
   const bothClosed = held(foldIssues([...events, closed("Skills", 6, "also", 6000)]));
   expect(bothClosed.kind).not.toBe("released");
   expect(unreleasedReason(ref, bothClosed)).toBe(
-    "blocker Skills#6 is filed more than once, run skills issues renumber Skills#6 first",
+    "blocker Skills#6 is filed more than once, run renga issues renumber Skills#6 first",
   );
 
   const moved = foldIssues([
@@ -300,7 +300,7 @@ test("a renumber moves its filing once, an unknown move files plainly", () => {
 
   expect(issues[1]?.rivals.map((rival) => rival.title)).toEqual(["second"]);
   expect(inboxLines(issues)[2]).toBe(
-    "Skills#6 conflict: first | second, run skills issues renumber Skills#6",
+    "Skills#6 conflict: first | second, run renga issues renumber Skills#6",
   );
 });
 

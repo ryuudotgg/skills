@@ -92,7 +92,7 @@ describe("manifest", () => {
   test("check runs the CLI without owning a legacy file", () => {
     expect(suites.find((suite) => suite.name === "check")).toEqual({
       name: "check",
-      argv: ["sh", "skills/playbook/bin/skills", "check"],
+      argv: ["sh", "skills/playbook/bin/renga", "check"],
       files: [],
       watch: ["**"],
       seconds: 0.2,

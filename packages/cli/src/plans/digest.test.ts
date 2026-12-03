@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { isoWeekSpan } from "skills-core";
+import { isoWeekSpan } from "renga-core";
 import { init } from "../hub/enroll.ts";
 import { hub, machine, runCleanup } from "../test/hub-machines.ts";
 import { runCommand, suiteEnvironment } from "../test/process.ts";
@@ -12,14 +12,14 @@ import { digestVerb } from "./digest.ts";
 import { appendEvent, openStore } from "./store.ts";
 
 const HEADER = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote\n";
-const usage = "skills digest [--week <YYYY-MM-DD>]";
+const usage = "renga digest [--week <YYYY-MM-DD>]";
 
 let temporary: string;
 let plans: string;
 let env: NodeJS.ProcessEnv;
 
 beforeEach(() => {
-  temporary = mkdtempSync(join(tmpdir(), "skills-digest-"));
+  temporary = mkdtempSync(join(tmpdir(), "renga-digest-"));
   plans = join(temporary, "plans");
   mkdirSync(join(plans, "Alpha"), { recursive: true });
   writeFileSync(
@@ -149,7 +149,7 @@ test("a machine joined to a hub writes no final digest when no hub sync finished
   expect((await run(["--week", "2026-10-01"])).out).toBe("digest 2026-W40 written\n");
 });
 
-const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 
 test.skipIf(process.platform !== "darwin")(
   "a digest whose pull stalled prints its line and exits without waiting for the stalled sync",
@@ -173,9 +173,9 @@ test.skipIf(process.platform !== "darwin")(
         PLANS_DIR: m.root,
         HUB_URL: fixture.url,
         HUB_NETWORK: "local",
-        SKILLS_CONF: join(m.root, "skills.conf"),
-        SKILLS_AUTO_UPDATE: "0",
-        SKILLS_MACHINE_REFRESH: "0",
+        RENGA_CONF: join(m.root, "renga.conf"),
+        RENGA_AUTO_UPDATE: "0",
+        RENGA_MACHINE_REFRESH: "0",
       },
     });
 

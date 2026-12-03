@@ -11,7 +11,7 @@ import { commitFixture, fixtureGit, writeFixture } from "./test/fixtures.ts";
 import { runCommand, startCommand, suiteEnvironment, type CommandResult } from "./test/process.ts";
 
 const checkout = resolve(import.meta.dir, "../../..");
-const bin = join(checkout, "skills/playbook/bin/skills");
+const bin = join(checkout, "skills/playbook/bin/renga");
 const directories: string[] = [];
 
 afterEach(() => {
@@ -56,7 +56,7 @@ function setup() {
     env: {
       ...suiteEnvironment(),
       PATH: `${shim}:${originalPath}`,
-      SKILLS_CONF: value.conf,
+      RENGA_CONF: value.conf,
       PLANS_DIR: join(value.temporary, "plans"),
       GH_STUB_DIR: stubs,
       READ_HOLDERS: join(value.temporary, "holders"),
@@ -122,7 +122,7 @@ test("plans below names the failed checkout read before 15 seconds", async () =>
   await commitFixture(cwd);
 
   await fixtureGit(cwd, ["branch", "feat/a"]);
-  await fixtureGit(cwd, ["config", "branch.feat/a.skills-base", "main"]);
+  await fixtureGit(cwd, ["config", "branch.feat/a.renga-base", "main"]);
   await writeFixture(
     value.temporary,
     "plans/fixture/index.tsv",
@@ -150,7 +150,7 @@ test("Stop stops tree reads at the first failure and still checks the reply", as
   const started = performance.now();
   const running = startCommand([bin, "hook", "stop"], {
     cwd: value.temporary,
-    env: { ...value.env, SKILLS_READ_FLOOR_MS: undefined },
+    env: { ...value.env, RENGA_READ_FLOOR_MS: undefined },
     input: true,
     timeout: 15_000,
   });
@@ -170,7 +170,7 @@ test("Stop stops tree reads at the first failure and still checks the reply", as
   expect(readFileSync(value.env.READ_HOLDERS, "utf8").trim().split("\n")).toHaveLength(1);
 }, 20_000);
 
-test("skills check reports one codex help failure instead of unknown flags", async () => {
+test("renga check reports one codex help failure instead of unknown flags", async () => {
   const root = scratch();
   await writeFixture(
     root,
@@ -193,7 +193,7 @@ test("skills check reports one codex help failure instead of unknown flags", asy
 for (const [step, label] of [
   [0, "git show-ref --verify --quiet"],
   [3, "git rev-parse --verify origin/HEAD^{commit}"],
-  [4, "git config branch.topic.skills-base"],
+  [4, "git config branch.topic.renga-base"],
   [5, "git rev-parse --verify oid^{commit}"],
 ] as const)
   test(`fix facts retain typed failure from ${label}`, async () => {

@@ -9,7 +9,7 @@ import {
   weekSpanOf,
   type IndexRow,
   type PlanEvent,
-} from "skills-core";
+} from "renga-core";
 import { placed, sequence, type Place } from "./plan-events.ts";
 
 const count = sequence();

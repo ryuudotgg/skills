@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 function fixture() {
-  const cwd = mkdtempSync(join(tmpdir(), "skills-read-writes-"));
+  const cwd = mkdtempSync(join(tmpdir(), "renga-read-writes-"));
   directories.push(cwd);
   const bin = join(cwd, "bin");
   mkdirSync(bin);

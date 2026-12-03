@@ -12,7 +12,7 @@ import {
   trailOf,
   withCheckout,
   type Facts,
-} from "skills-core";
+} from "renga-core";
 
 const facts: Facts = {
   label: "Desk Mac",

@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type IndexRow, inInbox, issuesByRef, type TrailEntry } from "skills-core";
+import { type IndexRow, inInbox, issuesByRef, type TrailEntry } from "renga-core";
 import { readDelivery } from "../delivery.ts";
 import { readStaleMarks } from "../plans/leases.ts";
 import { learnCheckout } from "../plans/machine.ts";
@@ -123,7 +123,7 @@ async function collect(lines: string[], ctx: Context): Promise<void> {
 
   if (!branch || !read || !project) return;
   if (read.kind === "failed") {
-    const fix = read.refused ? "; fix it, then run skills plans import" : "";
+    const fix = read.refused ? "; fix it, then run renga plans import" : "";
     lines.push(`${plansDir}: ${read.reason}${fix}`);
     return;
   }
@@ -147,7 +147,7 @@ async function collect(lines: string[], ctx: Context): Promise<void> {
 
   lines.push(`${plansDir}/${project}: ${open} open. Run /plans for the frontier.`);
 
-  if (inbox > 0) lines.push(`Inbox: ${inbox} open, run skills issues list ${project}`);
+  if (inbox > 0) lines.push(`Inbox: ${inbox} open, run renga issues list ${project}`);
   if (trail.length) lines.push("Recent trail:", ...trail.map((entry) => entry.line));
 }
 

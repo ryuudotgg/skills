@@ -80,7 +80,7 @@ async function reapOne(
 
     const device = await tryLock(deviceLock(platform, artifact.name, io.env), steps);
     return device.held
-      ? kept({ reason: "a skills device call is using it", failed: false })
+      ? kept({ reason: "a renga device call is using it", failed: false })
       : device.value;
   } catch (error) {
     return { kind: "kept", hold: failure(error) };

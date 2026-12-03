@@ -2,7 +2,7 @@ import { afterEach, expect, setDefaultTimeout, setSystemTime, spyOn, test } from
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LEASE_CONFLICT, leasePlan, randomId } from "skills-core";
+import { LEASE_CONFLICT, leasePlan, randomId } from "renga-core";
 import { updateIndex } from "../plans/commit.ts";
 import {
   leasesIn,
@@ -111,7 +111,7 @@ test("a refused provisional claim conflicts until the holder releases, then is o
 
   const lines = await sync(b, fixture.url);
   expect(lines).toContain(
-    "conflict Skills 002 lease held by A, run skills plans lease break Skills 002",
+    "conflict Skills 002 lease held by A, run renga plans lease break Skills 002",
   );
 
   expect(lines.at(-1)).toEndWith("conflicts 1");
@@ -182,7 +182,7 @@ test("a lease conflict a quiet sync recorded is printed by every loud sync until
     const lines = await sync(b, fixture.url);
     refuseLeases = false;
     expect(lines).toContain(
-      "conflict Skills 002 lease held by A, run skills plans lease break Skills 002",
+      "conflict Skills 002 lease held by A, run renga plans lease break Skills 002",
     );
 
     expect(lines.at(-1)).toEndWith("conflicts 1");

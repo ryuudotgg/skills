@@ -8,7 +8,7 @@ import {
   type Issue,
   type IndexRow,
   type ProjectFrontier,
-} from "skills-core";
+} from "renga-core";
 import { clipped, labelled } from "../clip.ts";
 import { planPath } from "../links.ts";
 import type { View, ViewProps } from "../view.ts";
@@ -121,7 +121,7 @@ function Inbox({ issues }: { issues: readonly Issue[] }) {
               <Detail>{`from ${issue.from}`}</Detail>
             )}
             {inConflict(issue) ? (
-              <Detail>{`conflict, run skills issues renumber ${issueRef(issue)}`}</Detail>
+              <Detail>{`conflict, run renga issues renumber ${issueRef(issue)}`}</Detail>
             ) : null}
           </li>
         ))}

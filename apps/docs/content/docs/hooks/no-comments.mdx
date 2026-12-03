@@ -3,7 +3,7 @@ title: "no-comments"
 description: "Lists every comment an edit added and asks whether it earns its place."
 ---
 
-The comment guard runs inside `skills hook post-tool-use` after a file edit and lists every full-line comment the call added to a code file, then blocks with the rule: default none, keep one line only for an external constraint, a landmine, or why the obvious approach lost. Up to six lines are shown with their file name.
+The comment guard runs inside `renga hook post-tool-use` after a file edit and lists every full-line comment the call added to a code file, then blocks with the rule: default none, keep one line only for an external constraint, a landmine, or why the obvious approach lost. Up to six lines are shown with their file name.
 
 What counts as added depends on the edit:
 

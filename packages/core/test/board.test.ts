@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { boardRows, trailEntry, type EventDraft, type IndexRow, type PlanEvent } from "skills-core";
+import { boardRows, trailEntry, type EventDraft, type IndexRow, type PlanEvent } from "renga-core";
 import { stamped } from "./plan-events.ts";
 
 const HOUR = 3_600_000;

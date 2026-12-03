@@ -70,7 +70,7 @@ function checkNotes(
 }
 
 class ReleaseTagTask extends GitTagPublishTask {
-  description = "Release the skills through their v<version> tag.";
+  description = "Release Renga through its v<version> tag.";
 
   async status({ context, plan }: PublishTaskContext) {
     const tag = plan.packages.get(this.pkg.id)?.git?.tag;
@@ -78,9 +78,9 @@ class ReleaseTagTask extends GitTagPublishTask {
   }
 }
 
-function skills(): TegamiPlugin {
+function renga(): TegamiPlugin {
   return {
-    name: "skills",
+    name: "renga",
     enforce: "pre",
     init() {
       // Tegami always adds its npm plugin, which would npm publish the package once publishPreflight below forces it in.
@@ -160,7 +160,7 @@ function skills(): TegamiPlugin {
 // Tegami's npm plugin rewrites every manifest it read in applyDraft, the root's with its old version, so this runs after it.
 function rootVersion(): TegamiPlugin {
   return {
-    name: "skills-root-version",
+    name: "renga-root-version",
     enforce: "post",
     async applyDraft() {
       const pkg = this.graph.getByName(packageName)[0];
@@ -185,8 +185,8 @@ function rootVersion(): TegamiPlugin {
 
 const paper = tegami({
   npm: { updateLockFile: false },
-  groups: { skills: { syncBump: true } },
-  packages: Object.fromEntries(lockstep.map((name) => [name, { group: "skills" as const }])),
+  groups: { renga: { syncBump: true } },
+  packages: Object.fromEntries(lockstep.map((name) => [name, { group: "renga" as const }])),
   generator: {
     generate({ pkg, packageDraft }) {
       return renderRelease(
@@ -196,7 +196,7 @@ const paper = tegami({
       );
     },
   },
-  plugins: [github({ release: false, versionPr: false }), skills(), rootVersion()],
+  plugins: [github({ release: false, versionPr: false }), renga(), rootVersion()],
 });
 
 async function previewVersion() {

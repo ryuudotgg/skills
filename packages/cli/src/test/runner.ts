@@ -99,8 +99,8 @@ function attempt(
   timeout: number,
   signal: AbortSignal,
 ): Promise<Attempt> {
-  return scratch("skills-suite-", (temporary) =>
-    scratch("skills-report-", async (reports) => {
+  return scratch("renga-suite-", (temporary) =>
+    scratch("renga-report-", async (reports) => {
       const report = join(reports, "junit.xml");
       const started = performance.now();
       const result = await runCommand(argv(report), {

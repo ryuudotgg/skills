@@ -8,7 +8,7 @@ import { recordsFromFile } from "./jsonl.ts";
 let temporary: string;
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-jsonl-"));
+  temporary = await mkdtemp(join(tmpdir(), "renga-jsonl-"));
 });
 
 afterEach(async () => {

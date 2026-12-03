@@ -9,38 +9,38 @@ Every lease change is also an event in your [store](/workflow/plans#the-store), 
 
 ## Starting a Plan
 
-`skills plans start`, which `/plans do` runs, takes the plan's lease before it changes anything. The lease lasts while the row is DOING, 24 hours at a time, and every sync refreshes it. Another machine starting the same plan is refused before it cuts a branch:
+`renga plans start`, which `/plans do` runs, takes the plan's lease before it changes anything. The lease lasts while the row is DOING, 24 hours at a time, and every sync refreshes it. Another machine starting the same plan is refused before it cuts a branch:
 
 ```
-$ skills plans start Demo 001
+$ renga plans start Demo 001
 start: 001 held by Studio Mac since 2026-11-12T15:51:45Z
 ```
 
 On other machines the frontier marks a DOING row held elsewhere with `on <label>`.
 
-A `handback` line in the trail, `skills plans close` and a row set DROPPED release the lease. [Moving a plan](/workflow/machines#moving-a-plan) releases it too, and `skills plans adopt` takes it on the machine that adopts the plan.
+A `handback` line in the trail, `renga plans close` and a row set DROPPED release the lease. [Moving a plan](/workflow/machines#moving-a-plan) releases it too, and `renga plans adopt` takes it on the machine that adopts the plan.
 
 ## Pinning Before You Go Offline
 
-`skills plans pin` takes a lease without starting the plan, or extends one this machine holds. Pin what you mean to work on before a flight, so another machine that can reach the hub cannot start it while you are away:
+`renga plans pin` takes a lease without starting the plan, or extends one this machine holds. Pin what you mean to work on before a flight, so another machine that can reach the hub cannot start it while you are away:
 
 ```sh
-skills plans pin <Project> <id>... [--for <duration>]
+renga plans pin <Project> <id>... [--for <duration>]
 ```
 
 ```
-$ skills plans pin Demo 001 --for 3d
+$ renga plans pin Demo 001 --for 3d
 pinned 001 until 2026-11-15T15:51:45Z
 ```
 
-`--for` takes hours or days, such as `12h` or `3d`, up to `30d`, and defaults to `7d`. Each plan gets its own line, and a refusal names the reason, such as `pin 002 refused: at most 30d`. Pinning needs the hub, so it refuses with `hub offline` when it cannot reach it. On other machines the frontier marks a ready row pinned elsewhere with `pinned by <label>`, `skills plans start` refuses it there, and `/plans wave` holds it with `held <id>: pinned by <label>`. A machine that cannot reach the hub can still start it, under a [provisional lease](#starting-offline), and the two meet as a [conflict](#conflicts) at its next sync.
+`--for` takes hours or days, such as `12h` or `3d`, up to `30d`, and defaults to `7d`. Each plan gets its own line, and a refusal names the reason, such as `pin 002 refused: at most 30d`. Pinning needs the hub, so it refuses with `hub offline` when it cannot reach it. On other machines the frontier marks a ready row pinned elsewhere with `pinned by <label>`, `renga plans start` refuses it there, and `/plans wave` holds it with `held <id>: pinned by <label>`. A machine that cannot reach the hub can still start it, under a [provisional lease](#starting-offline), and the two meet as a [conflict](#conflicts) at its next sync.
 
 ## Starting Offline
 
-When `skills plans start` cannot reach the hub, it starts the plan anyway and records a provisional lease, saying so on stderr:
+When `renga plans start` cannot reach the hub, it starts the plan anyway and records a provisional lease, saying so on stderr:
 
 ```
-$ skills plans start Demo 002
+$ renga plans start Demo 002
 start: 002 hub: the hub is unreachable: ECONNREFUSED: Unable to connect. Is the computer able to access the url?
 lease provisional, hub offline
 ```
@@ -49,11 +49,11 @@ The next sync offers the provisional lease to the hub. If no other machine holds
 
 ## Conflicts
 
-If another machine took the plan in the meantime, the sync records a conflict naming both machines and tells you how to end it. Every `skills hub sync` prints the line again until the lease is broken or the holder releases, including when the 2 second sync after a plans verb recorded the conflict:
+If another machine took the plan in the meantime, the sync records a conflict naming both machines and tells you how to end it. Every `renga hub sync` prints the line again until the lease is broken or the holder releases, including when the 2 second sync after a plans verb recorded the conflict:
 
 ```
-$ skills hub sync
-conflict Demo 002 lease held by Studio Mac, run skills plans lease break Demo 002
+$ renga hub sync
+conflict Demo 002 lease held by Studio Mac, run renga plans lease break Demo 002
 pushed 4 events, 0 blobs, pulled 3 events, 0 blobs, conflicts 1
 ```
 
@@ -66,8 +66,8 @@ DOING 002 second-plan feat/second-plan conflict with Studio Mac
 ## Breaking a Lease
 
 ```
-$ skills plans lease break Demo 002
+$ renga plans lease break Demo 002
 broke lease of Studio Mac
 ```
 
-`skills plans lease break <Project> <id>` ends another machine's lease on the plan and records who broke it. It is the one verb that takes a plan away from another machine, so it carries no allow rule and an agent never runs it unasked. Breaking the lease touches no branch: decide which machine's work carries on, and hand back or close the other. It refuses with `lease break: <reason>`, such as `no lease on Demo 002` or `hub offline`.
+`renga plans lease break <Project> <id>` ends another machine's lease on the plan and records who broke it. It is the one verb that takes a plan away from another machine, so it carries no allow rule and an agent never runs it unasked. Breaking the lease touches no branch: decide which machine's work carries on, and hand back or close the other. It refuses with `lease break: <reason>`, such as `no lease on Demo 002` or `hub offline`.

@@ -31,14 +31,14 @@ let env: NodeJS.ProcessEnv;
 let cleanups: (() => void)[] = [];
 
 beforeEach(async () => {
-  temporary = mkdtempSync(join(tmpdir(), "skills-opencode-"));
+  temporary = mkdtempSync(join(tmpdir(), "renga-opencode-"));
   directory = join(temporary, "repo");
   mkdirSync(join(directory, "src"), { recursive: true });
   await fixtureGit(directory, ["init", "-q", "-b", "main"]);
 
-  const conf = join(temporary, "skills.conf");
+  const conf = join(temporary, "renga.conf");
   writeFileSync(conf, "DELIVERY=prs\n");
-  env = { ...suiteEnvironment(), HOME: temporary, SKILLS_CONF: conf, AGENT_HOOKS: "1" };
+  env = { ...suiteEnvironment(), HOME: temporary, RENGA_CONF: conf, AGENT_HOOKS: "1" };
   delete env.AGENT_HOOKS_SKIP;
   delete env.AGENTS_DIR;
 });
@@ -398,7 +398,7 @@ test("paths expand home and patch headers normalize before the CLI", async () =>
   );
 });
 
-const bin = join(repo, "skills/playbook/bin/skills");
+const bin = join(repo, "skills/playbook/bin/renga");
 const dashed = "Done \u2014 the counter works.";
 
 function recording(): string {

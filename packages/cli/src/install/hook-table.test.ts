@@ -52,12 +52,12 @@ test("agent page matcher: Claude and Codex blocks equal the registered hook rend
 test("custom AGENTS_DIR commands are shell quoted and JSON escaped", () => {
   const block = JSON.parse(claudeBlock('/some path/it\'s "mine"'));
   expect(block.hooks.Stop[0].hooks[0].command).toBe(
-    "'/some path/it'\\''s \"mine\"/playbook/bin/skills' hook stop",
+    "'/some path/it'\\''s \"mine\"/playbook/bin/renga' hook stop",
   );
 });
 
 test("default spelling renders the hook command unquoted", () => {
   expect(commandFor("hook stop", "~/.agents/skills")).toBe(
-    "~/.agents/skills/playbook/bin/skills hook stop",
+    "~/.agents/skills/playbook/bin/renga hook stop",
   );
 });

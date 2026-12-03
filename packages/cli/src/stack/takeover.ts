@@ -40,11 +40,11 @@ type Source = {
 
 type Checkout = { s: Session; branch: string; path: string };
 
-const resume = "skills takeover --continue, or skills takeover --abort";
+const resume = "renga takeover --continue, or renga takeover --abort";
 const IDENTITY = /^(?:GIT_(?:AUTHOR_|COMMITTER_|CONFIG)|XDG_CONFIG_HOME$)/;
 const LISTED = 100;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-const RESETTABLE = new Set(["skills-takeover", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]);
+const RESETTABLE = new Set(["renga-takeover", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]);
 
 function commandFor(args: readonly string[]): Command | undefined {
   if (args.length === 1 && args[0] === "--continue") return { kind: "continue" };
@@ -215,7 +215,7 @@ async function checkout(io: Io): Promise<Checkout> {
   if (current.code === 1) refuse("detached HEAD");
 
   const path = (
-    await read(s, ["rev-parse", "--git-path", "skills-takeover"], "cannot read the git directory")
+    await read(s, ["rev-parse", "--git-path", "renga-takeover"], "cannot read the git directory")
   ).stdout.trimEnd();
 
   return { s, branch: current.stdout.trimEnd(), path: resolve(s.cwd, path) };
@@ -278,7 +278,7 @@ async function land(c: Checkout, state: State, commit: Source, unchanged: string
       });
 
       refuse(
-        `git changed the parents, author line or message of ${short(commit.sha)} ${commit.subject}, run skills takeover --abort`,
+        `git changed the parents, author line or message of ${short(commit.sha)} ${commit.subject}, run renga takeover --abort`,
       );
     }
   } else
@@ -358,7 +358,7 @@ async function caughtUp(c: Checkout, state: State): Promise<void> {
   }
 
   refuse(
-    `${state.branch} moved from ${short(state.head)} to ${short(head)}, run skills takeover --abort`,
+    `${state.branch} moved from ${short(state.head)} to ${short(head)}, run renga takeover --abort`,
   );
 }
 
@@ -545,7 +545,7 @@ async function start(c: Checkout, pr: number, named: readonly string[]): Promise
 
 async function proceed(c: Checkout): Promise<number> {
   const state = stopped(c);
-  idle(c, new Set(["skills-takeover"]));
+  idle(c, new Set(["renga-takeover"]));
 
   const unmerged = await unmergedPaths(c.s);
   if (unmerged.length)
@@ -633,7 +633,7 @@ export async function takeoverVerb(
       return start(c, command.pr, command.named);
     });
 
-    if (locked.held) refuse("another skills takeover runs in this checkout");
+    if (locked.held) refuse("another renga takeover runs in this checkout");
     return locked.value;
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
