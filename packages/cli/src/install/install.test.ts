@@ -10,13 +10,14 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import {
   canonical,
   expandEntry,
@@ -2414,4 +2415,79 @@ test("a rollback install prunes only the copies the failed release shipped", asy
 
   expect(readFileSync(join(agents, "edited.md"), "utf8")).toBe("edited agent, changed by hand\n");
   expect(readFileSync(join(hooks, "edited-hook"), "utf8")).toBe("edited hook, changed by hand\n");
+});
+
+test("install links the CLI into ~/.local/bin and notes a PATH without it", async () => {
+  const value = await fixture();
+  const path = join(value.home, ".local/bin/skills");
+
+  const first = await install(value, [], value.root);
+
+  expect(first.code).toBe(0);
+  expect(readlinkSync(path)).toBe(join(value.agents, "playbook/bin/skills"));
+  expect(first.stdout).toContain(`cli    ${path}\n`);
+  expect(first.stdout).toContain(
+    `note   ${join(value.home, ".local/bin")} is not on PATH, add it to run skills by name\n`,
+  );
+
+  value.env.PATH = `${join(value.home, ".local/bin")}:${value.env.PATH}`;
+  const rerun = await install(value, [], value.root);
+
+  expect(rerun.code).toBe(0);
+  expect(readlinkSync(path)).toBe(join(value.agents, "playbook/bin/skills"));
+  expect(rerun.stdout).toContain(`cli    ${path}\n`);
+  expect(rerun.stdout).not.toContain("is not on PATH");
+});
+
+test("install replaces a stale CLI link and leaves anything else at the path", async () => {
+  const value = await fixture();
+  const directory = join(value.home, ".local/bin");
+  const path = join(directory, "skills");
+  mkdirSync(directory, { recursive: true });
+  symlinkSync("/gone/skills/playbook/bin/skills", path);
+
+  expect((await install(value, [], value.root)).code).toBe(0);
+  expect(readlinkSync(path)).toBe(join(value.agents, "playbook/bin/skills"));
+
+  rmSync(path);
+  writeFileSync(path, "personal\n");
+  const kept = await install(value, [], value.root);
+
+  expect(kept.code).toBe(0);
+  expect(readFileSync(path, "utf8")).toBe("personal\n");
+  expect(kept.stdout).toContain(
+    `skip   cli (${path} is not a link to a skills CLI, left in place)\n`,
+  );
+});
+
+test("install links the CLI to an absolute store under a relative AGENTS_DIR", async () => {
+  const value = await fixture();
+  value.env.AGENTS_DIR = relative(dirname(value.root), value.agents);
+
+  const result = await install(value, [], value.root);
+  const path = join(value.home, ".local/bin/skills");
+
+  expect(result.code).toBe(0);
+  expect(readlinkSync(path).startsWith("/")).toBe(true);
+  expect(realpathSync(path)).toBe(realpathSync(join(value.agents, "playbook/bin/skills")));
+});
+
+test("an unreadable ~/.local/bin skips the CLI link and finishes the install", async () => {
+  const value = await fixture();
+  const directory = join(value.home, ".local/bin");
+  mkdirSync(directory, { recursive: true });
+  chmodSync(directory, 0o000);
+
+  try {
+    const result = await install(value, [], value.root);
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      `skip   cli (${join(directory, "skills")} could not be linked:`,
+    );
+
+    expect(result.stdout).toContain("linked into");
+  } finally {
+    chmodSync(directory, 0o755);
+  }
 });
