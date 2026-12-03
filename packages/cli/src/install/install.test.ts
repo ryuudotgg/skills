@@ -2485,6 +2485,7 @@ test("an unreadable ~/.local/bin skips the CLI link and finishes the install", a
     expect(result.stdout).toContain(
       `skip   cli (${join(directory, "skills")} could not be linked:`,
     );
+
     expect(result.stdout).toContain("linked into");
   } finally {
     chmodSync(directory, 0o755);
