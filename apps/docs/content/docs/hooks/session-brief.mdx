@@ -24,7 +24,7 @@ The hook also records the session itself. When the host's payload names a sessio
 
 ## Updates
 
-With `AUTO_UPDATE` at `notify` or `on` (see [Configuration](/reference/configuration)), a session start that finds no run started in the last 24 hours starts `renga update --check`, or `renga update` under `on`, in the background and returns without waiting on it. The run records its result in `renga-update.json` in the skills directory (`AGENTS_DIR`, by default `~/.agents/skills`), and the next session start shows it as the notice above. The 24 hours count from the start, so a run that never finishes still holds the next one for a day. `off`, `CI` set, `RENGA_AUTO_UPDATE=0` or `AGENT_HOOKS=0` start nothing and show no notice.
+With `AUTO_UPDATE` at `notify` or `on` (see [Configuration](/reference/configuration)), a session start that finds no run started in the last 24 hours starts `renga update --check`, or `renga update` under `on`, in the background and returns without waiting on it. The run records its result in `skills-update.json` in the skills directory (`AGENTS_DIR`, by default `~/.agents/skills`), and the next session start shows it as the notice above. The 24 hours count from the start, so a run that never finishes still holds the next one for a day. `off`, `CI` set, `RENGA_AUTO_UPDATE=0` or `AGENT_HOOKS=0` start nothing and show no notice.
 
 Claude Code and Codex also show the notice to you as the hook's `systemMessage`. OpenCode carries it in the brief only.
 

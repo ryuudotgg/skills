@@ -1,4 +1,3 @@
-import { settled } from "../former.ts";
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -31,7 +30,7 @@ export function agentsDir(env: NodeJS.ProcessEnv): string | undefined {
 }
 
 function statePath(agents: string): string {
-  return join(agents, "renga-update.json");
+  return join(agents, "skills-update.json");
 }
 
 function readState(path: string): State {
@@ -59,7 +58,7 @@ function readState(path: string): State {
 
 function stateLock(agents: string): string {
   mkdirSync(agents, { recursive: true });
-  return join(agents, ".renga-update.json.lock");
+  return join(agents, ".skills-update.json.lock");
 }
 
 function within24Hours(since: string | undefined, now: number): boolean {
@@ -146,7 +145,7 @@ export async function sessionNotice(
 
   const path = statePath(agents);
   const locked = await tryLock(stateLock(agents), () => {
-    const state = readState(settled(path, join(agents, "skills-update.json")));
+    const state = readState(path);
     if (mode === "unset") {
       if (within24Hours(state.unsetShown, now)) return undefined;
       writeJsonAtomic(path, { ...state, unsetShown: new Date(now).toISOString() } satisfies State);
@@ -195,7 +194,7 @@ export async function recordUpdate(
 
   const path = statePath(agents);
   await withLock(stateLock(agents), "the update state", () => {
-    const state = readState(settled(path, join(agents, "skills-update.json")));
+    const state = readState(path);
     if (state.started !== started) return;
 
     writeJsonAtomic(path, {

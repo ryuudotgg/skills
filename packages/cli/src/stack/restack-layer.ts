@@ -1,3 +1,4 @@
+import { formerKey } from "../former.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { readDelivery } from "../delivery.ts";
@@ -60,6 +61,17 @@ function argumentsFor(args: readonly string[]): Arguments | undefined {
 
 async function config(s: Session, key: string): Promise<string> {
   return (await read(s, ["config", key], `cannot read ${key}`, [0, 1])).stdout.replace(/\n+$/, "");
+}
+
+async function savedConfig(s: Session, key: string): Promise<string> {
+  return (await config(s, key)) || (await config(s, formerKey(key)));
+}
+
+async function clearConfig(s: Session, key: string): Promise<void> {
+  for (const name of [key, formerKey(key)]) {
+    const unset = await git(s, ["config", "--unset", name], { write: true });
+    if (unset.code !== 0 && unset.code !== 5) refuse("cannot write git config");
+  }
 }
 
 async function writeConfig(s: Session, ...args: string[]): Promise<void> {
@@ -234,8 +246,8 @@ async function rebaseLayer(s: Session, r: Rebase, resume: string): Promise<void>
     );
 
   if (written) {
-    await writeConfig(s, "--unset", leaseKey(r.branch));
-    if (r.onto) await writeConfig(s, "--unset", ontoKey(r.branch));
+    await clearConfig(s, leaseKey(r.branch));
+    if (r.onto) await clearConfig(s, ontoKey(r.branch));
   }
 
   refuse(`cannot rebase ${r.branch} onto ${r.base}: ${rebased.stderr.split("\n")[0] ?? ""}`);
@@ -263,10 +275,10 @@ async function restackUnpublished(s: Session, u: Unpublished): Promise<number> {
 
   if (u.onto) {
     await writeConfig(s, baseKey(u.branch), u.base);
-    await writeConfig(s, "--unset", ontoKey(u.branch));
+    await clearConfig(s, ontoKey(u.branch));
   }
 
-  await writeConfig(s, "--unset", leaseKey(u.branch));
+  await clearConfig(s, leaseKey(u.branch));
   s.out(
     `${lines}rebased ${u.branch} onto ${u.base}, run the standing checks, then renga publish\n`,
   );
@@ -348,8 +360,8 @@ async function restackLayer(
   if (!base && (await marked(s, branch))) base = `origin/${defaultBranch}`;
   if (!base) refuse(noBase(branch));
 
-  let lease = await config(s, leaseKey(branch));
-  const savedOnto = await config(s, ontoKey(branch));
+  let lease = await savedConfig(s, leaseKey(branch));
+  const savedOnto = await savedConfig(s, ontoKey(branch));
   if (savedOnto) {
     if (onto && onto !== savedOnto) refuse("--onto conflicts with the recorded restack");
     onto = savedOnto;
@@ -640,10 +652,10 @@ async function restackLayer(
   try {
     if (onto) {
       await writeConfig(s, baseKey(branch), base);
-      await writeConfig(s, "--unset", ontoKey(branch));
+      await clearConfig(s, ontoKey(branch));
     }
 
-    await writeConfig(s, "--unset", leaseKey(branch));
+    await clearConfig(s, leaseKey(branch));
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
     refuse(`${branch} is pushed, ${error.message}; rerun renga restack-layer --push to finish`);

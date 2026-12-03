@@ -11,6 +11,7 @@ const allWatch = [
   "tsconfig.json",
   "packages/*/package.json",
   "skills/playbook/bin/renga",
+  "skills/playbook/bin/skills",
 ];
 
 function isMarkdown(path: string): boolean {

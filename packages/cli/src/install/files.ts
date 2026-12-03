@@ -7,6 +7,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -232,17 +233,31 @@ export function removeOwned(path: string, agents: string): boolean {
   return true;
 }
 
-export type Adopted = { former: string; path: string; source: Buffer; written: Buffer };
+export type Adopted = {
+  former: string;
+  path: string;
+  source: Buffer;
+  written: Buffer;
+  link: boolean;
+};
 
 export function adoptFormer(
   former: string,
   path: string,
   rewrite: (content: string) => string | undefined = (content) => content,
-  followLinks = false,
+  keepLink = false,
 ): Adopted | undefined {
   if (lstatSync(path, { throwIfNoEntry: false })) return undefined;
 
-  const stats = (followLinks ? statSync : lstatSync)(former, { throwIfNoEntry: false });
+  const stats = lstatSync(former, { throwIfNoEntry: false });
+  if (keepLink && stats?.isSymbolicLink()) {
+    const target = readlinkSync(former);
+    mkdirSync(dirname(path), { recursive: true });
+    symlinkSync(target, path);
+
+    return { former, path, source: Buffer.from(target), written: Buffer.from(target), link: true };
+  }
+
   if (!stats?.isFile()) return undefined;
 
   const source = readFileSync(former);
@@ -262,17 +277,23 @@ export function adoptFormer(
     rmSync(temporary, { force: true });
   }
 
-  return { former, path, source, written };
+  return { former, path, source, written, link: false };
+}
+
+function held(path: string, link: boolean): Buffer | undefined {
+  const stats = lstatSync(path, { throwIfNoEntry: false });
+  if (link) return stats?.isSymbolicLink() ? Buffer.from(readlinkSync(path)) : undefined;
+  return stats?.isFile() ? readFileSync(path) : undefined;
 }
 
 function settle(entry: Adopted, succeeded: boolean): boolean {
+  const copy = held(entry.path, entry.link);
   if (!succeeded) {
-    if (readFileSync(entry.path).equals(entry.written)) rmSync(entry.path);
+    if (copy?.equals(entry.written)) rmSync(entry.path);
     return false;
   }
 
-  if (!lstatSync(entry.path, { throwIfNoEntry: false })?.isFile()) return false;
-  if (!readFileSync(entry.former).equals(entry.source)) return false;
+  if (!copy || !held(entry.former, entry.link)?.equals(entry.source)) return false;
 
   rmSync(entry.former);
   return true;

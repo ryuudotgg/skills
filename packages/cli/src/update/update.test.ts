@@ -239,7 +239,7 @@ async function fixture(spec: Spec = {}) {
     state,
     update,
     cli,
-    record: join(gitDir, "renga-update-record.json"),
+    record: join(gitDir, "skills-update-record.json"),
     installs: () => readFileSync(log, "utf8"),
     dashboard: join(root, "agents/dashboard"),
   };
@@ -443,7 +443,7 @@ test.each(["store", "checkout"])(
     const fx = await fixture();
     const before = await fx.state();
     const gitDir = (await fixtureGit(fx.clone, ["rev-parse", "--absolute-git-dir"])).trim();
-    const lock = which === "store" ? updateLock(fx.env) : join(gitDir, "renga-update.lock");
+    const lock = which === "store" ? updateLock(fx.env) : join(gitDir, "skills-update.lock");
     await Bun.write(lock, "");
 
     const holder = Bun.spawn(
@@ -540,7 +540,7 @@ test.each(moves)(
     expect(result).toMatchObject({ code: 1, out: `refused ${reason}\n` });
     await check(fx);
     expect(fx.installs()).toBe("");
-    expect(await fixtureGit(fx.clone, ["for-each-ref", "refs/renga-update"])).toBe("");
+    expect(await fixtureGit(fx.clone, ["for-each-ref", "refs/skills-update"])).toBe("");
   },
 );
 
@@ -735,7 +735,7 @@ test("a rollback saves tracked edits before resetting", async () => {
   const fx = await fixture();
 
   const first = await fx.update([], { UPDATE_INSTALL_DIRTY: "1.1.0" });
-  const saved = /edits saved in (refs\/renga-update\/edits\/[0-9a-f]{12})\n$/.exec(first.out)?.[1];
+  const saved = /edits saved in (refs\/skills-update\/edits\/[0-9a-f]{12})\n$/.exec(first.out)?.[1];
   expect(first.out).toStartWith("refused install failed, edits saved in ");
   expect(saved).toBeDefined();
 
@@ -755,7 +755,7 @@ test("rollback stops when edits cannot be saved", async () => {
 
   expect(await fx.head()).toBe(fx.shas["v1.1.0"]!);
   expect(readFileSync(join(fx.clone, "package.json"), "utf8")).toEndWith("edited\n");
-  expect(await fixtureGit(fx.clone, ["for-each-ref", "refs/renga-update/edits"])).toBe("");
+  expect(await fixtureGit(fx.clone, ["for-each-ref", "refs/skills-update/edits"])).toBe("");
   expect(fx.installs()).toBe("deps 1.1.0\n1.1.0 0 notty\n");
 });
 
@@ -847,7 +847,7 @@ test("an update killed during its rollback finishes the rollback on the next run
 
   expect(fx.installs()).toBe(`${before}deps 1.0.0\n1.0.0 0 notty shipped ${fx.shas["v1.1.0"]}\n`);
   expect(existsSync(fx.record)).toBe(false);
-  expect(await fixtureGit(fx.clone, ["for-each-ref", "refs/renga-update/head"])).toBe("");
+  expect(await fixtureGit(fx.clone, ["for-each-ref", "refs/skills-update/head"])).toBe("");
 
   expect(await fx.update()).toMatchObject({
     code: 0,
@@ -886,7 +886,7 @@ test("a stale update record is dropped once HEAD is back on its branch", async (
 
   expect(resumed).toMatchObject({ code: 0, out: `updated v1.1.0 -> v1.2.0 ${url("v1.2.0")}\n` });
   expect(existsSync(fx.record)).toBe(false);
-  expect(await fixtureGit(fx.clone, ["for-each-ref", "refs/renga-update/head"])).toBe("");
+  expect(await fixtureGit(fx.clone, ["for-each-ref", "refs/skills-update/head"])).toBe("");
 });
 
 test("an unreadable update record refuses and stays", async () => {
@@ -935,7 +935,7 @@ test("an installer that outlives its killed update holds both update locks", asy
   expect(fx.installs()).toBe(before);
   expect(existsSync(fx.record)).toBe(true);
 
-  const locks = [updateLock(fx.env), join(dirname(fx.record), "renga-update.lock")];
+  const locks = [updateLock(fx.env), join(dirname(fx.record), "skills-update.lock")];
   for (const lock of locks) expect(await tryLock(lock, () => "free")).toEqual({ held: true });
 
   rmSync(hold);

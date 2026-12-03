@@ -1,3 +1,4 @@
+import { settled } from "../former.ts";
 import { existsSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { readDelivery } from "../delivery.ts";
@@ -44,7 +45,13 @@ const resume = "renga takeover --continue, or renga takeover --abort";
 const IDENTITY = /^(?:GIT_(?:AUTHOR_|COMMITTER_|CONFIG)|XDG_CONFIG_HOME$)/;
 const LISTED = 100;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-const RESETTABLE = new Set(["renga-takeover", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]);
+const RESETTABLE = new Set([
+  "renga-takeover",
+  "skills-takeover",
+  "MERGE_HEAD",
+  "CHERRY_PICK_HEAD",
+  "REVERT_HEAD",
+]);
 
 function commandFor(args: readonly string[]): Command | undefined {
   if (args.length === 1 && args[0] === "--continue") return { kind: "continue" };
@@ -218,7 +225,12 @@ async function checkout(io: Io): Promise<Checkout> {
     await read(s, ["rev-parse", "--git-path", "renga-takeover"], "cannot read the git directory")
   ).stdout.trimEnd();
 
-  return { s, branch: current.stdout.trimEnd(), path: resolve(s.cwd, path) };
+  const state = resolve(s.cwd, path);
+  return {
+    s,
+    branch: current.stdout.trimEnd(),
+    path: settled(state, join(dirname(state), "skills-takeover")),
+  };
 }
 
 function idle(c: Checkout, allowed: ReadonlySet<string> = new Set()): void {
@@ -545,7 +557,7 @@ async function start(c: Checkout, pr: number, named: readonly string[]): Promise
 
 async function proceed(c: Checkout): Promise<number> {
   const state = stopped(c);
-  idle(c, new Set(["renga-takeover"]));
+  idle(c, new Set(["renga-takeover", "skills-takeover"]));
 
   const unmerged = await unmergedPaths(c.s);
   if (unmerged.length)

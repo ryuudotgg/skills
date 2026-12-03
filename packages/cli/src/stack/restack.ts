@@ -1,3 +1,4 @@
+import { formerKey } from "../former.ts";
 import {
   copyFileSync,
   existsSync,
@@ -616,17 +617,20 @@ export async function plan(
 
 export async function recordedMoves(s: Session): Promise<Map<string, Recorded | null>> {
   const suffix = moveKey("").slice("branch.".length);
+  const former = formerKey(moveKey("")).slice("branch.".length);
   const listed = await read(
     s,
-    ["config", "-z", "--get-regexp", `^branch\\..*\\${suffix}$`],
+    ["config", "-z", "--get-regexp", `^branch\\..*(\\${suffix}|\\${former})$`],
     "cannot read the recorded restack moves",
     [0, 1],
   );
 
+  const entries = listed.stdout.split("\0").filter(Boolean);
+  const current = (entry: string) => entry.slice(0, entry.indexOf("\n")).endsWith(suffix);
   const moves = new Map<string, Recorded | null>();
-  for (const entry of listed.stdout.split("\0").filter(Boolean)) {
+  for (const entry of [...entries.filter((entry) => !current(entry)), ...entries.filter(current)]) {
     const split = entry.indexOf("\n");
-    const branch = entry.slice("branch.".length, split - suffix.length);
+    const branch = entry.slice("branch.".length, split - (current(entry) ? suffix : former).length);
     const [lease = "", parentOld = "", old = "", next = "", extra] = entry
       .slice(split + 1)
       .trim()
@@ -643,7 +647,7 @@ export async function recordedMoves(s: Session): Promise<Map<string, Recorded | 
 }
 
 export async function dropTopLayerFirst(s: Session, moves: readonly Move[]): Promise<string[]> {
-  const recorded = moves.map(({ branch }) => moveKey(branch));
+  const recorded = moves.flatMap(({ branch }) => [formerKey(moveKey(branch)), moveKey(branch)]);
   while (recorded.length) {
     const unset = await git(s, ["config", "--unset", recorded.at(-1)!], { write: true });
     // git config exits 5 when the key is already gone.

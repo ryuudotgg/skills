@@ -121,5 +121,5 @@ export function updateLine(outcome: Outcome): string {
 }
 
 export function updateLock(env: NodeJS.ProcessEnv): string {
-  return join(dirname(env.AGENTS_DIR || `${env.HOME ?? ""}/.agents/skills`), ".renga-update.lock");
+  return join(dirname(env.AGENTS_DIR || `${env.HOME ?? ""}/.agents/skills`), ".skills-update.lock");
 }

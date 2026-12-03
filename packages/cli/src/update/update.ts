@@ -44,7 +44,7 @@ type Journal = {
 
 class Refused extends Error {}
 
-const tracking = "refs/renga-update/head";
+const tracking = "refs/skills-update/head";
 const quiet = ["-c", "core.hooksPath=/dev/null", "-c", "gc.auto=0", "-c", "maintenance.auto=false"];
 
 function refuse(reason: string): never {
@@ -213,7 +213,7 @@ function parseRecord(text: string): UpdateRecord | undefined {
 }
 
 function journal(gitDir: string, locks: readonly number[], io: Io): Journal {
-  const path = join(gitDir, "renga-update-record.json");
+  const path = join(gitDir, "skills-update-record.json");
   const unreadable = () => {
     io.err(`update: cannot read the update record ${path}\n`);
     return refuse("cannot read the checkout");
@@ -511,7 +511,7 @@ async function restore(
     return { kind: "refused", reason: `${reason}, rollback stopped to keep edits` };
 
   const edits = snapshot.trim();
-  const saved = edits ? `refs/renga-update/edits/${edits.slice(0, 12)}` : undefined;
+  const saved = edits ? `refs/skills-update/edits/${edits.slice(0, 12)}` : undefined;
   if (saved && (await git(repo, ["update-ref", saved, edits, ""], io)) === undefined)
     return { kind: "refused", reason: `${reason}, rollback stopped to keep edits` };
 
@@ -551,7 +551,7 @@ export async function update(mode: Mode, repo: string, io: Io): Promise<Outcome>
     if (!gitDir) refuse("cannot read the checkout");
 
     const locked = await tryLock(lock, (store) =>
-      tryLock(join(gitDir, "renga-update.lock"), (checkout) =>
+      tryLock(join(gitDir, "skills-update.lock"), (checkout) =>
         verify(repo, mode, journal(gitDir, [store, checkout], io), io),
       ),
     );

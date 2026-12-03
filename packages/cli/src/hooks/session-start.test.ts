@@ -457,7 +457,7 @@ describe("update notice", () => {
   let calls: string;
 
   beforeEach(async () => {
-    state = join(home, ".agents/skills/renga-update.json");
+    state = join(home, ".agents/skills/skills-update.json");
     calls = join(temporary, "update-calls");
 
     await writeFixture(
@@ -607,7 +607,7 @@ describe("update notice", () => {
 
   test("a relative AGENTS_DIR records into the same state file", async () => {
     const env = stub(`available v9.9.9 ${out}`, { AGENTS_DIR: "store" });
-    state = join(repo, "store/renga-update.json");
+    state = join(repo, "store/skills-update.json");
 
     await session("AUTO_UPDATE=notify\n", env);
     await finished();

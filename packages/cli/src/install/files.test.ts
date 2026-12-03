@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commitFixture, createRepo, fixtureGit, writeFixture } from "../test/fixtures.ts";
@@ -178,6 +187,25 @@ test("bytes that are not text are copied as they are and compared as bytes", () 
 
     expect(settleAdopted([adopted], true)).toEqual([]);
     expect(existsSync(former)).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a linked former file is adopted as the same link, not as a copy", () => {
+  const { directory, former, path } = adoption();
+  const shared = join(directory, "shared.conf");
+  try {
+    writeFileSync(shared, "KEY=shared\n");
+    rmSync(former);
+    symlinkSync("shared.conf", former);
+
+    const adopted = adoptFormer(former, path, (content) => content, true)!;
+
+    expect(readlinkSync(path)).toBe("shared.conf");
+    expect(settleAdopted([adopted], true)).toEqual([adopted]);
+    expect(lstatSync(former, { throwIfNoEntry: false })).toBeUndefined();
+    expect(readFileSync(path, "utf8")).toBe("KEY=shared\n");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
