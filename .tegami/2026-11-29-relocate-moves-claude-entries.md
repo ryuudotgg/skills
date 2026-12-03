@@ -1,6 +1,6 @@
 ---
 packages:
-  renga-cli: patch
+  "@renga/cli": patch
 ---
 
 ### 🎨 `renga relocate` keeps Claude Code's trust and MCP servers

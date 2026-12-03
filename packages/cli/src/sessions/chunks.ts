@@ -10,7 +10,7 @@ import {
   type Host,
   type SessionPolicy,
   type TranscriptRecord,
-} from "renga-core";
+} from "@renga/core";
 import { newestFacts } from "../plans/machine.ts";
 import { relocationRecord, type RelocationRecord } from "../plans/relocations.ts";
 import { appendEvent, locatorOf, sha256, write, type Store } from "../plans/store.ts";

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { instantText, isoWeek, parseTime } from "renga-core";
+import { instantText, isoWeek, parseTime } from "@renga/core";
 
 test("parseTime reads instants and whole UTC days", () => {
   expect(parseTime("2026-10-31T15:25:31Z")).toBe(Date.parse("2026-10-31T15:25:31Z"));

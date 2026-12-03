@@ -1,6 +1,6 @@
 ---
 packages:
-  renga-cli: patch
+  "@renga/cli": patch
 ---
 
 ### 🎨 `renga relocate` keeps Codex's trust level

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { randomId } from "renga-core";
+import { randomId } from "@renga/core";
 import {
   count,
   enroll,

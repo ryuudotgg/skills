@@ -1,7 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { leasePlan, leaseTime } from "renga-core";
+import { leasePlan, leaseTime } from "@renga/core";
 import { plans } from "../areas/plans.ts";
 import { capture, envOf, holderOf, must, repo, scratch } from "../test/hub-checkout.ts";
 import { cleanup, hub, runCleanup, syncedPair, type Machine } from "../test/hub-machines.ts";

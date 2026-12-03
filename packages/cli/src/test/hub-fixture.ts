@@ -1,7 +1,7 @@
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Id } from "renga-core";
+import type { Id } from "@renga/core";
 import { startHub, type RunningHub } from "../../../../apps/hub/src/main.ts";
 
 export type HubFixture = {

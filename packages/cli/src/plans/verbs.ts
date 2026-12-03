@@ -20,7 +20,7 @@ import {
   renderFrontier,
   stacksOn,
   trailVerbs,
-} from "renga-core";
+} from "@renga/core";
 import { processIo, type Io } from "../io.ts";
 import { readDelivery } from "../delivery.ts";
 import { commandRunner, GhGitHubReader, WatcherQueryError } from "../pr/github.ts";

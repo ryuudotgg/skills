@@ -1,6 +1,6 @@
 ---
 packages:
-  renga-cli: patch
+  "@renga/cli": patch
 ---
 
 ### 🎨 Checkouts keep their project after a rename

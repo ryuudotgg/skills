@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS } from "renga-core";
+import { COLUMNS } from "@renga/core";
 import { storedRows } from "../test/fixtures.ts";
 import { removeTemporary } from "../test/process.ts";
 import { closeVerb } from "./verbs.ts";

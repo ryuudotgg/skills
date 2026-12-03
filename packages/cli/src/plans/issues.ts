@@ -25,7 +25,7 @@ import {
   type IssueFiled,
   type IssueLinked,
   type World,
-} from "renga-core";
+} from "@renga/core";
 import type { Io } from "../io.ts";
 import { commitPlans, type Tx } from "./commit.ts";
 import { Refusal } from "./import.ts";

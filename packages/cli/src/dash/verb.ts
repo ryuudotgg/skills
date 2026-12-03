@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import type { SyncState } from "renga-core";
+import type { SyncState } from "@renga/core";
 import cli from "../../package.json";
 import { dashFetchUsage, dashUsage } from "../areas/dash.ts";
 import type { Io } from "../io.ts";

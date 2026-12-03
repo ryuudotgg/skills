@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { compareEvents, parseTime, sceneAt } from "renga-core";
+import { compareEvents, parseTime, sceneAt } from "@renga/core";
 import { FrontierBoard } from "../src/views/frontier.tsx";
 import { cut, events, machines, now, row, stored } from "./fixture.ts";
 import { text } from "./render.ts";

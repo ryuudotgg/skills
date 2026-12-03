@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { renderIndex } from "renga-core";
+import { renderIndex } from "@renga/core";
 import { captureIo } from "../test/fixtures.ts";
 import { importStore } from "./import.ts";
 import { recallVerb } from "./recall-verb.ts";

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { parse } from "yaml";
-import { readFrontmatter } from "renga-cli/frontmatter";
+import { readFrontmatter } from "@renga/cli/frontmatter";
 
 export function repoRoot(path: string, label: string): string {
   if (!isAbsolute(path)) throw new Error(`${label}: expected absolute page path: ${path}`);

@@ -184,13 +184,13 @@ test("a block to paste is shown whole, with its paths left absolute", () => {
     "mode   prs",
     { section: "claude" },
     `skip   ${home}/.claude/settings.json (it is not valid JSON)`,
-    "Paste the Claude Code hooks block: https://skills.ryuu.gg/agents/claude-code",
+    "Paste the Claude Code hooks block: https://renga.ryuu.gg/agents/claude-code",
     `{\n  "command": "${home}/.agents/skills/playbook/bin/renga hook stop"\n}`,
   ];
 
   expect(play(steps)).toContain(
     [
-      "               Paste the Claude Code hooks block: https://skills.ryuu.gg/agents/claude-code",
+      "               Paste the Claude Code hooks block: https://renga.ryuu.gg/agents/claude-code",
       "               {",
       `                 "command": "${home}/.agents/skills/playbook/bin/renga hook stop"`,
       "               }",
@@ -233,7 +233,7 @@ test("color only when asked, and nothing at all before anything happened", () =>
 
 test("~ stands in for the home directory only where a path starts", () => {
   const line = `warn   ${home}/.claude (in /mnt${home}/old, "${home}/x")`;
-  const url = "note   see https://skills.ryuu.gg/agents";
+  const url = "note   see https://renga.ryuu.gg/agents";
 
   expect(play([{ section: "claude" }, line], { width: 200 })).toContain(
     `warn   ~/.claude (in /mnt${home}/old, "~/x")`,

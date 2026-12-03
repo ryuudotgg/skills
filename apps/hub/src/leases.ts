@@ -1,4 +1,4 @@
-import { randomId, type Id } from "renga-core";
+import { randomId, type Id } from "@renga/core";
 import { Refusal, refusalJson } from "./refusal.ts";
 import { MEMBER, member, type Context, type Effect, type Route } from "./route.ts";
 import type { Tx } from "./store.ts";

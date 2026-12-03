@@ -1,4 +1,4 @@
-import { CryptoRefusal, PROTOCOL, type RefusalReason } from "renga-core";
+import { CryptoRefusal, PROTOCOL, type RefusalReason } from "@renga/core";
 
 const HUB_REASONS = {
   malformed: [400, "the request does not parse"],

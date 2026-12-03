@@ -1,6 +1,6 @@
 ---
 packages:
-  renga-cli: patch
+  "@renga/cli": patch
 ---
 
 ### 🎨 A copied checkout stops answering to the project it was copied from

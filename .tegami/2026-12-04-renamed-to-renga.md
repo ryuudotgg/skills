@@ -1,8 +1,8 @@
 ---
 packages:
-  renga-cli: major
-  renga-hub: major
-  renga-dashboard: major
+  "@renga/cli": major
+  "@renga/hub": major
+  "@renga/dashboard": major
 ---
 
 ### 🚨 The CLI is now `renga`

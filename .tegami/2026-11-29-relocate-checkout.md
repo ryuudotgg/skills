@@ -1,6 +1,6 @@
 ---
 packages:
-  renga-cli: minor
+  "@renga/cli": minor
 ---
 
 ### ✨ Move a checkout with `renga relocate`

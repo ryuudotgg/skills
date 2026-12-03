@@ -10,7 +10,7 @@ import {
   type SessionSummary,
   type TimelineEntry,
   type TimelineFact,
-} from "renga-core";
+} from "@renga/core";
 import { MAX_EDITS, hunkHeader, unifiedDiff } from "../diff.ts";
 import { sessionPath } from "../links.ts";
 import { Markdown } from "../markdown.tsx";

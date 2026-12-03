@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { chromium, type Browser, type Request } from "playwright";
-import { parseFeed } from "renga-core";
+import { parseFeed } from "@renga/core";
 import { buildDashboard } from "../build.ts";
 import { startDash, stopDash, type Dash } from "./dash.ts";
 

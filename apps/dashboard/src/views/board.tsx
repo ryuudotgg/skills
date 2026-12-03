@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { boardRows, type BoardHeartbeat, type BoardPr, type BoardRow } from "renga-core";
+import { boardRows, type BoardHeartbeat, type BoardPr, type BoardRow } from "@renga/core";
 import { planPath } from "../links.ts";
 import type { View, ViewProps } from "../view.ts";
 

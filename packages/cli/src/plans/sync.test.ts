@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { COLUMNS, eventHash, hex, LOG_HEADER, parseId, type IndexRow } from "renga-core";
+import { COLUMNS, eventHash, hex, LOG_HEADER, parseId, type IndexRow } from "@renga/core";
 import type { Io } from "../io.ts";
 import { captureIo } from "../test/fixtures.ts";
 import { appendLog, recordWorkingCopies, updateIndex } from "./commit.ts";

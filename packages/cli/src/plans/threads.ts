@@ -1,6 +1,6 @@
 import { formerKey } from "../former.ts";
 import { join } from "node:path";
-import { AD_HOC_ID, bookkeepingEvents, trailVerbs, type TrailEntry } from "renga-core";
+import { AD_HOC_ID, bookkeepingEvents, trailVerbs, type TrailEntry } from "@renga/core";
 import { readDeliveryConfig } from "../delivery.ts";
 import { ghOutput } from "../gh.ts";
 import { processIo, type Io } from "../io.ts";

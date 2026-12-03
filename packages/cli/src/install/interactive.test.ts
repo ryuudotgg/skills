@@ -2182,10 +2182,10 @@ test("hub prompts join or init", async () => {
 
   expect({ code: made.code, timedOut: made.timedOut }).toEqual({ code: 0, timedOut: false });
   expect(shown).toContain(
-    "write TS_AUTHKEY=<a reusable tagged auth key> into ~/renga-hub.env, readable only by you",
+    "write TS_AUTHKEY=<a reusable tagged auth key> into ~/renga.env, readable only by you",
   );
 
-  expect(shown).toContain(`TS_HOSTNAME=renga-2 ${compose} --env-file ~/renga-hub.env up -d`);
+  expect(shown).toContain(`TS_HOSTNAME=renga-2 ${compose} --env-file ~/renga.env up -d`);
   expect(shown).not.toContain("TS_AUTHKEY=<auth key>");
   expect(shown).toContain(
     "the sidecar joins your tailnet as renga-2 and serves https://renga-2.tail0000.ts.net once you turn on HTTPS certificates in the Tailscale admin console; when another machine holds that name it takes one ending in -1, and https://renga-2.tail0000.ts.net has to change to match",
@@ -2281,6 +2281,6 @@ test("hub start lines quote a checkout path containing >", () => {
     target: { url: "https://renga.tail0000.ts.net", network: "tailscale" },
   }).join("\n");
 
-  expect(shown).toContain(`docker compose ${files} --env-file ~/renga-hub.env up -d`);
+  expect(shown).toContain(`docker compose ${files} --env-file ~/renga.env up -d`);
   expect(shown).toContain(`docker compose ${files} logs hub`);
 });

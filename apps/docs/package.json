@@ -1,5 +1,5 @@
 {
-  "name": "renga-docs",
+  "name": "@renga/docs",
   "private": true,
   "scripts": {
     "build": "bun --preload ./scripts/preload.ts scripts/validate.ts && next build",
@@ -14,7 +14,7 @@
     "next": "16.3.7",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "renga-cli": "workspace:*",
+    "@renga/cli": "workspace:*",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

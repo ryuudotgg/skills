@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { isoWeekSpan } from "renga-core";
+import { isoWeekSpan } from "@renga/core";
 import { init } from "../hub/enroll.ts";
 import { hub, machine, runCleanup } from "../test/hub-machines.ts";
 import { runCommand, suiteEnvironment } from "../test/process.ts";

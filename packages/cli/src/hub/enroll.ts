@@ -31,7 +31,7 @@ import {
   type JoinRequest,
   type Member,
   type Membership,
-} from "renga-core";
+} from "@renga/core";
 import { tryLock } from "../lock.ts";
 import type { BeforeRename } from "../plans/landing.ts";
 import { hold, markSeen, seen } from "../plans/outbox.ts";

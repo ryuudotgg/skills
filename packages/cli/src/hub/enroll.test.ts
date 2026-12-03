@@ -17,7 +17,7 @@ import {
   signingKeys,
   verifyChain,
   wrappingKeys,
-} from "renga-core";
+} from "@renga/core";
 import { tryLock, withLock } from "../lock.ts";
 import { held } from "../plans/outbox.ts";
 import { openStore } from "../plans/store.ts";

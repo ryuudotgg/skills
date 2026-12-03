@@ -94,7 +94,7 @@ export function claudeHooksFallback(
   const table = hookTable.filter(({ event }) => wanted.some((entry) => entry.event === event));
   return [
     ...skips,
-    "Paste the Claude Code hooks block: https://skills.ryuu.gg/agents/claude-code",
+    "Paste the Claude Code hooks block: https://renga.ryuu.gg/agents/claude-code",
     claudeBlock(agentsSpelling(input.agents, input.home), table),
   ];
 }

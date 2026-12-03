@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, renameSync, rmSync } from "node:fs";
 import { appendFileSync, readFileSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { SESSION_EVENT } from "renga-core";
+import { SESSION_EVENT } from "@renga/core";
 import { appendEvent, write } from "../plans/store.ts";
 import type { Io } from "../io.ts";
 import {

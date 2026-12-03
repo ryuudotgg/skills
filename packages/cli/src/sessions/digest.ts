@@ -1,4 +1,4 @@
-import { USAGE_FIELDS, type Host } from "renga-core";
+import { USAGE_FIELDS, type Host } from "@renga/core";
 import { object, type RecordObject } from "./jsonl.ts";
 import { redact } from "./redact.ts";
 import { freshState, readRecord, type FileState } from "./transcripts.ts";

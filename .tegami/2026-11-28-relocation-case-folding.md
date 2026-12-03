@@ -1,6 +1,6 @@
 ---
 packages:
-  renga-cli: patch
+  "@renga/cli": patch
 ---
 
 ### 🐛 Relocated sessions keep redacting after a folder changed case

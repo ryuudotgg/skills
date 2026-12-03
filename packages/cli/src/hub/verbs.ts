@@ -1,5 +1,5 @@
 import { join as joinPath } from "node:path";
-import { INVITE } from "renga-core";
+import { INVITE } from "@renga/core";
 import type { Io } from "../io.ts";
 import { tryLock } from "../lock.ts";
 import { openPlansStore } from "../plans/commit.ts";

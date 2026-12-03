@@ -9,7 +9,7 @@ import {
   proseRefs,
   renderFrontier,
   type World,
-} from "renga-core";
+} from "@renga/core";
 
 function row(id: string, status: string, blockedBy = "-", branch = "-"): IndexRow {
   return {

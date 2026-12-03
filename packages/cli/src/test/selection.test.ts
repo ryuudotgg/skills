@@ -42,8 +42,8 @@ function docsImportClosure(): string[] {
     visited.add(file);
 
     for (const { path: specifier } of transpiler.scanImports(readFileSync(file, "utf8"))) {
-      if (specifier === "renga-cli" || specifier.startsWith("renga-cli/")) {
-        const subpath = `.${specifier.slice("renga-cli".length)}`;
+      if (specifier === "@renga/cli" || specifier.startsWith("@renga/cli/")) {
+        const subpath = `.${specifier.slice("@renga/cli".length)}`;
         expect(exported[subpath]).toBeDefined();
         subpaths.add(subpath);
         pending.push(join(cli, exported[subpath]!));
@@ -501,7 +501,7 @@ describe("affected tests", () => {
     expect(files).not.toContain(`${source}/stack/lease-rebase.test.ts`);
   });
 
-  test("a core change reaches the CLI tests that import renga-core", async () => {
+  test("a core change reaches the CLI tests that import @renga/core", async () => {
     const files = await affectedTests(root, bunSuite(), [
       { path: "packages/core/src/leases.ts", deleted: false },
     ]);

@@ -48,7 +48,7 @@ scripts/verify-update-move.sh <old ref> <new ref>
 bun scripts/audit-memory.ts
 ```
 
-The [OpenCode page](https://skills.ryuu.gg/agents/opencode) of the docs site covers `scripts/verify-opencode.ts`.
+The [OpenCode page](https://renga.ryuu.gg/agents/opencode) of the docs site covers `scripts/verify-opencode.ts`.
 
 ## Releases
 
@@ -76,7 +76,7 @@ At a terminal the report is laid out for reading: durations such as `1h 36m`, ba
 
 ## Docs Site
 
-`apps/docs` is the `renga-docs` workspace, a Fumadocs app on Next.js that shares the root `bun.lock`. It reads CLI code only through the subpaths that `renga-cli` exports in `packages/cli/package.json`, so a module the docs need gets an entry there. Pages live under `apps/docs/content/docs`. Vercel deploys it to [skills.ryuu.gg](https://skills.ryuu.gg) from the `apps/docs` root directory, with a preview for each pull request. A user's install never fetches its dependencies.
+`apps/docs` is the `@renga/docs` workspace, a Fumadocs app on Next.js that shares the root `bun.lock`. It reads CLI code only through the subpaths that `@renga/cli` exports in `packages/cli/package.json`, so a module the docs need gets an entry there. Pages live under `apps/docs/content/docs`. Vercel deploys it to [renga.ryuu.gg](https://renga.ryuu.gg) from the `apps/docs` root directory, with a preview for each pull request. A user's install never fetches its dependencies.
 
 Building it needs Node 22.18 or newer (23.6 or newer on Node 23), since Node loads the CLI's TypeScript sources directly. After the development install at the repository root, start the dev server on port 3000:
 

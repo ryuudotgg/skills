@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { HEARTBEAT_EVERY_MS } from "renga-core/pulse";
+import { HEARTBEAT_EVERY_MS } from "@renga/core/pulse";
 import { writeJsonAtomic } from "../io.ts";
 import { plansDir } from "../plans/paths.ts";
 import { answersFor, checkoutAt, pinRead } from "../project.ts";

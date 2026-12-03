@@ -8,7 +8,7 @@ import {
   sceneFrom,
   screened,
   type FeedEvent,
-} from "renga-core";
+} from "@renga/core";
 
 function event(id: string, wall: number, machine = "studio"): FeedEvent {
   return {

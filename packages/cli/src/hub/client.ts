@@ -8,7 +8,7 @@ import {
   type Clock,
   type Network,
 } from "./network.ts";
-import { PROTOCOL, canonicalRequest, parseId, sign, type Id, type SigningKeys } from "renga-core";
+import { PROTOCOL, canonicalRequest, parseId, sign, type Id, type SigningKeys } from "@renga/core";
 
 export type HubSigner = { readonly device: Id | "recovery"; readonly keys: SigningKeys };
 

@@ -13,7 +13,7 @@ import {
   type StatsFilter,
   type Tally,
   type WeekCount,
-} from "renga-core";
+} from "@renga/core";
 import { labelled } from "../clip.ts";
 import { LeftOut } from "../left-out.tsx";
 import type { View, ViewProps } from "../view.ts";

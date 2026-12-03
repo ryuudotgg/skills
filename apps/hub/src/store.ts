@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { parseId, randomId, type Id } from "renga-core";
+import { parseId, randomId, type Id } from "@renga/core";
 
 export type Tx = Database;
 

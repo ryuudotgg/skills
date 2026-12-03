@@ -14,7 +14,7 @@ import {
   syncText,
   type FeedEvent,
   type SyncState,
-} from "renga-core";
+} from "@renga/core";
 import type { FeedStatus } from "./client.ts";
 import { hrefAt, momentOf, type Moment } from "./url.ts";
 import type { ViewProps } from "./view.ts";

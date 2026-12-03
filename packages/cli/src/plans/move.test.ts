@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import * as fs from "node:fs";
 import { dirname, join } from "node:path";
-import { envelopeEpoch, leasePlan, movedFrom, open, subkey, type Moved } from "renga-core";
+import { envelopeEpoch, leasePlan, movedFrom, open, subkey, type Moved } from "@renga/core";
 import { record as recordBeat } from "../hooks/heartbeat-store.ts";
 import { enrolled } from "../hub/enroll.ts";
 import { leaseSession, pinPlans } from "../hub/plan-leases.ts";

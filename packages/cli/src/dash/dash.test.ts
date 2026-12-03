@@ -10,7 +10,7 @@ import {
   type SessionPolicy,
   type SessionRecord,
   type SyncState,
-} from "renga-core";
+} from "@renga/core";
 import { appendEvent, openStore, recordRevision, sha256, write } from "../plans/store.ts";
 import { applyRemoteEvents, authoredHash, type Verifier } from "../plans/sync.ts";
 import { ensureLinks, saveLink, SCAN_DB } from "../sessions/policy.ts";

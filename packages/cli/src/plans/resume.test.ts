@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bu
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, type TrailEntry } from "renga-core";
+import { COLUMNS, type TrailEntry } from "@renga/core";
 import type { DeliveryConfig } from "../delivery.ts";
 import { fixtureGit, writeFixture } from "../test/fixtures.ts";
 import { removeTemporary, suiteEnvironment } from "../test/process.ts";

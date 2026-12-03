@@ -8,7 +8,7 @@ import {
   type Issue,
   type IndexRow,
   type ProjectFrontier,
-} from "renga-core";
+} from "@renga/core";
 import { clipped, labelled } from "../clip.ts";
 import { planPath } from "../links.ts";
 import type { View, ViewProps } from "../view.ts";

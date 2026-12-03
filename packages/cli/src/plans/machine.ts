@@ -11,7 +11,7 @@ import {
   type Facts,
   type Tool,
   type ToolName,
-} from "renga-core";
+} from "@renga/core";
 import { processIo, type Io } from "../io.ts";
 import { withLock } from "../lock.ts";
 import { asciiLower, detectProject, gitOutput } from "../project.ts";

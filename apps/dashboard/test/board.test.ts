@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { parseTime, sceneAt } from "renga-core";
+import { parseTime, sceneAt } from "@renga/core";
 import { BoardTable } from "../src/views/board.tsx";
 import { cut, events, now, stored } from "./fixture.ts";
 import { text } from "./render.ts";

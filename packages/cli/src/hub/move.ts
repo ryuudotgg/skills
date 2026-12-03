@@ -1,5 +1,5 @@
 import { dirname, join } from "node:path";
-import { CHUNK_SIZE, factsFrom, MACHINE_EVENT, type Id } from "renga-core";
+import { CHUNK_SIZE, factsFrom, MACHINE_EVENT, type Id } from "@renga/core";
 import type { Io } from "../io.ts";
 import { sha256, type Store } from "../plans/store.ts";
 import { HubRefusal, type Fetch } from "./client.ts";

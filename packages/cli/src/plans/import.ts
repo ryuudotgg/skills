@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { formatRow, type IndexRow, renderTrail, rowKey, type TrailEntry } from "renga-core";
+import { formatRow, type IndexRow, renderTrail, rowKey, type TrailEntry } from "@renga/core";
 import { isDirectory, isFile, type Io } from "../io.ts";
 import { withLock } from "../lock.ts";
 import {

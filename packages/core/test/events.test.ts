@@ -13,7 +13,7 @@ import {
   trailOf,
   type EventRecord,
   type IndexRow,
-} from "renga-core";
+} from "@renga/core";
 
 const stamp = { wall: 1, counter: 0, machine: "m" };
 function record(

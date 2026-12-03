@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { COLUMNS, LOG_HEADER } from "renga-core";
+import { COLUMNS, LOG_HEADER } from "@renga/core";
 import { createPlugin } from "../../../../skills/playbook/opencode/plugin.ts";
 import { importStore } from "../plans/import.ts";
 import { recordWorkingCopies } from "../plans/commit.ts";

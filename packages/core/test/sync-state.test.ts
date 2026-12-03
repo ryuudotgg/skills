@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseSync, syncText, type SyncState } from "renga-core";
+import { parseSync, syncText, type SyncState } from "@renga/core";
 
 const now = Date.parse("2026-11-06T12:00:00Z");
 

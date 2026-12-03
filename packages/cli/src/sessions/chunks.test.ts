@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { BLOB_MAX, CHUNK_SIZE, POLICY_EVENT, SESSION_EVENT, type SessionPolicy } from "renga-core";
+import { BLOB_MAX, CHUNK_SIZE, POLICY_EVENT, SESSION_EVENT, type SessionPolicy } from "@renga/core";
 import type { Io } from "../io.ts";
 import { tryLock } from "../lock.ts";
 import { relocateVerb } from "../plans/relocate.ts";

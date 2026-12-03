@@ -8,8 +8,8 @@ import {
   readRuleGroups,
   type Cell,
   type RuleGroup,
-} from "renga-cli/deny-set";
-import { readDeclarations, type Declaration } from "renga-cli/reviewers/declaration";
+} from "@renga/cli/deny-set";
+import { readDeclarations, type Declaration } from "@renga/cli/reviewers/declaration";
 import { code, row, table, text } from "./mdast";
 import { repoRoot } from "./repo";
 

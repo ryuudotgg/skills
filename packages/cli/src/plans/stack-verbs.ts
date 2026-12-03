@@ -6,7 +6,7 @@ import {
   type LeaseHeld,
   localIds,
   type World,
-} from "renga-core";
+} from "@renga/core";
 import { readDelivery } from "../delivery.ts";
 import { ghOutput } from "../gh.ts";
 import type { LeaseSession } from "../hub/plan-leases.ts";

@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
-import { COLUMNS } from "renga-core";
+import { COLUMNS } from "@renga/core";
 import { runCommand, suiteEnvironment } from "./process.ts";
 
 const repo = resolve(import.meta.dir, "../../../..");

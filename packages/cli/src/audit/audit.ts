@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
-import { AD_HOC_ID, type TrailEntry } from "renga-core";
+import { AD_HOC_ID, type TrailEntry } from "@renga/core";
 import { auditUsage } from "../areas/tools.ts";
 import { ghOutput } from "../gh.ts";
 import { processIo } from "../io.ts";

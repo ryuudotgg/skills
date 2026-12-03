@@ -1,6 +1,6 @@
 ---
 packages:
-  renga-cli: minor
+  "@renga/cli": minor
 ---
 
 ### ✨ A relocated checkout keeps its Claude transcripts and memory

@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { leasePlan } from "renga-core";
+import { leasePlan } from "@renga/core";
 import { leaseSession } from "../hub/plan-leases.ts";
 import {
   capture,

@@ -64,7 +64,7 @@ async function commitVersion(
   workspace: boolean,
 ): Promise<string> {
   const dependencies = broken ? { dependencies: { "renga-update-missing": "1.0.0" } } : {};
-  const cli = { name: "renga-cli", version, ...dependencies };
+  const cli = { name: "@renga/cli", version, ...dependencies };
   const root = workspace
     ? { name: "skills", version, private: true, workspaces: ["packages/*"] }
     : cli;
@@ -80,7 +80,7 @@ async function commitVersion(
   await writeFixture(
     seed,
     "install.sh",
-    installer(version, workspace ? " --filter renga-cli" : ""),
+    installer(version, workspace ? " --filter @renga/cli" : ""),
   );
 
   chmodSync(join(seed, "install.sh"), 0o755);
@@ -279,13 +279,13 @@ test("a tracked file rewritten with the same content still fast forwards", async
   expect((await fx.state()).status).toBe("");
 });
 
-test("crosses the move from a root src to the renga-cli workspace", async () => {
+test("crosses the move from a root src to the @renga/cli workspace", async () => {
   const fx = await fixture({ workspaceFrom: "v1.1.0" });
   expect(existsSync(join(fx.clone, "src/cli.ts"))).toBe(true);
 
   const applied = await fx.update();
   expect(applied).toMatchObject({ code: 0, out: `updated v1.0.0 -> v1.1.0 ${url("v1.1.0")}\n` });
-  expect(fx.installs()).toBe("deps 1.1.0 --filter renga-cli\n1.1.0 0 notty\n");
+  expect(fx.installs()).toBe("deps 1.1.0 --filter @renga/cli\n1.1.0 0 notty\n");
 
   expect(existsSync(join(fx.clone, "src"))).toBe(false);
   expect(readFileSync(join(fx.clone, "packages/cli/src/cli.ts"), "utf8")).toContain("1.1.0");

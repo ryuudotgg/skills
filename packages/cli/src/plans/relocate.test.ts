@@ -16,7 +16,7 @@ import {
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { COLUMNS, type Facts, TOOLS } from "renga-core";
+import { COLUMNS, type Facts, TOOLS } from "@renga/core";
 import { foldsCase } from "../io.ts";
 import { tryLock } from "../lock.ts";
 import { detectProject } from "../project.ts";

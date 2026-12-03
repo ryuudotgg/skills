@@ -9,7 +9,7 @@ import {
   secondStamp,
   trailEntry,
   type World,
-} from "renga-core";
+} from "@renga/core";
 import { createView, importRoot, Refusal } from "./import.ts";
 import {
   decodeUtf8,

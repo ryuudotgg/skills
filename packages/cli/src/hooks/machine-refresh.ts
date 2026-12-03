@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { factsStale, type Facts } from "renga-core";
+import { factsStale, type Facts } from "@renga/core";
 import { writeJsonAtomic } from "../io.ts";
 import { tryLock } from "../lock.ts";
 import { learnInto, machineLock, type Learned } from "../plans/machine.ts";

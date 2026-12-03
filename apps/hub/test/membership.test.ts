@@ -11,7 +11,7 @@ import {
   type Bytes,
   type Id,
   type Membership,
-} from "renga-core";
+} from "@renga/core";
 import { startHub } from "../src/main.ts";
 import { toBase64 } from "../src/wire.ts";
 import {

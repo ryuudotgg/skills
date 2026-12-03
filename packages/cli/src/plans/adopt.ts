@@ -24,7 +24,7 @@ import {
   writeSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { ADOPTED, moveRefusal, type IndexRow, type LeaseHeld } from "renga-core";
+import { ADOPTED, moveRefusal, type IndexRow, type LeaseHeld } from "@renga/core";
 import type { MoveHub, MoveIo } from "../hub/move.ts";
 import type { LeaseSession } from "../hub/plan-leases.ts";
 import type { Io } from "../io.ts";

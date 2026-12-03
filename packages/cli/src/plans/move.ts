@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, linkSync, lstatSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { HEARTBEAT, leasePlan, MOVED, projectPolicy, type IndexRow, type Moved } from "renga-core";
+import { HEARTBEAT, leasePlan, MOVED, projectPolicy, type IndexRow, type Moved } from "@renga/core";
 import type { MoveHub, MoveIo, Party } from "../hub/move.ts";
 import type { Io } from "../io.ts";
 import { withLock } from "../lock.ts";

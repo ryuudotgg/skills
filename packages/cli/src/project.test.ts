@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MACHINE_EVENT, TOOLS, type Facts } from "renga-core";
+import { MACHINE_EVENT, TOOLS, type Facts } from "@renga/core";
 import { importStore } from "./plans/import.ts";
 import { appendEvent, openStore, write } from "./plans/store.ts";
 import { checkoutIs, detectProject, learnProject, pinOf, repoKey } from "./project.ts";

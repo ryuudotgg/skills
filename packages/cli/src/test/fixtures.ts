@@ -1,7 +1,7 @@
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { type IndexRow } from "renga-core";
+import { type IndexRow } from "@renga/core";
 import type { Io } from "../io.ts";
 import { readProject } from "../plans/projection.ts";
 import type { Suite } from "../registry.ts";

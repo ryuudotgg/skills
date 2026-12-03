@@ -14,7 +14,7 @@ import {
   statSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { type Facts, withCheckout } from "renga-core";
+import { type Facts, withCheckout } from "@renga/core";
 import { environment } from "../install/environment.ts";
 import { writeTarget } from "../install/settings-file.ts";
 import { foldsCase, type Io, isDirectory, sameEntry } from "../io.ts";

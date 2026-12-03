@@ -14,7 +14,7 @@ import {
   type Stats,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { COLUMNS, flatten, type IndexRow } from "renga-core";
+import { COLUMNS, flatten, type IndexRow } from "@renga/core";
 import { LOCK_WAIT, withLock } from "../lock.ts";
 import { plansDir } from "./paths.ts";
 import { stagingName } from "./staging.ts";

@@ -11,7 +11,7 @@ import {
   type Id,
   type RefusalReason,
   type Subkey,
-} from "renga-core";
+} from "@renga/core";
 import type { Skipped } from "../plans/files.ts";
 import type { Conflicted, Landed, Refused } from "../plans/landing.ts";
 import type { RelocationRecord } from "../plans/relocations.ts";

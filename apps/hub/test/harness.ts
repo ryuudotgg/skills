@@ -25,7 +25,7 @@ import {
   type Membership,
   type SigningKeys,
   type WrappingKeys,
-} from "renga-core";
+} from "@renga/core";
 import { Database } from "bun:sqlite";
 import { afterEach, setSystemTime } from "bun:test";
 import { readFileSync } from "node:fs";

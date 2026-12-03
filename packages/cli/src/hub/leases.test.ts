@@ -2,7 +2,7 @@ import { afterEach, expect, setDefaultTimeout, setSystemTime, spyOn, test } from
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LEASE_CONFLICT, leasePlan, randomId } from "renga-core";
+import { LEASE_CONFLICT, leasePlan, randomId } from "@renga/core";
 import { updateIndex } from "../plans/commit.ts";
 import {
   leasesIn,

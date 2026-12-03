@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync }
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { COLUMNS, LOG_HEADER } from "renga-core";
+import { COLUMNS, LOG_HEADER } from "@renga/core";
 import { defaultRoster } from "../arms.ts";
 import { writeFixture } from "../test/fixtures.ts";
 import { settleViews } from "../test/plans-views.ts";

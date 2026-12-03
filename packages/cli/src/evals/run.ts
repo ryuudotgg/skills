@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { userInfo } from "node:os";
-import { AD_HOC_ID, type EvalRecord } from "renga-core";
+import { AD_HOC_ID, type EvalRecord } from "@renga/core";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   defaultRoster,

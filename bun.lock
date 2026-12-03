@@ -14,12 +14,12 @@
       },
     },
     "apps/dashboard": {
-      "name": "renga-dashboard",
+      "name": "@renga/dashboard",
       "version": "1.5.2",
       "dependencies": {
+        "@renga/core": "workspace:*",
         "react": "19.3.0",
         "react-dom": "19.3.0",
-        "renga-core": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "1.4.2",
@@ -31,15 +31,15 @@
       },
     },
     "apps/docs": {
-      "name": "renga-docs",
+      "name": "@renga/docs",
       "dependencies": {
+        "@renga/cli": "workspace:*",
         "fumadocs-core": "16.15.17",
         "fumadocs-mdx": "15.4.5",
         "fumadocs-ui": "npm:@fumadocs/base-ui@16.15.17",
         "next": "16.3.7",
         "react": "^19.3.0",
         "react-dom": "^19.3.0",
-        "renga-cli": "workspace:*",
         "yaml": "^2.9.1",
       },
       "devDependencies": {
@@ -59,26 +59,26 @@
       },
     },
     "apps/hub": {
-      "name": "renga-hub",
+      "name": "@renga/hub",
       "version": "1.5.2",
       "dependencies": {
-        "renga-core": "workspace:*",
+        "@renga/core": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "1.4.2",
       },
     },
     "packages/cli": {
-      "name": "renga-cli",
+      "name": "@renga/cli",
       "version": "1.5.2",
       "dependencies": {
         "@clack/core": "1.5.1",
         "@clack/prompts": "1.8.1",
-        "renga-core": "workspace:*",
+        "@renga/core": "workspace:*",
       },
     },
     "packages/core": {
-      "name": "renga-core",
+      "name": "@renga/core",
       "version": "0.0.0",
     },
   },
@@ -364,6 +364,16 @@
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.86.0", "", { "os": "win32", "cpu": "x64" }, "sha512-az4dzifCRzES1crwu6pDFXzJTIanrdxXFL9TbiJWrx9LKcuacbR83aPvxDA1LKLNswi/RoqitC7Afcflhu3zBQ=="],
 
     "@rainbowatcher/toml-edit-js": ["@rainbowatcher/toml-edit-js@0.6.5", "", {}, "sha512-EdALJyTDcp2yOxeVw1OJevOF7NZrlWAbVEnOnQBV7YqycVCI0OcpDy6oLUa8vqSvv2F1RmXW7kz1kgYv2A5h/w=="],
+
+    "@renga/cli": ["@renga/cli@workspace:packages/cli"],
+
+    "@renga/core": ["@renga/core@workspace:packages/core"],
+
+    "@renga/dashboard": ["@renga/dashboard@workspace:apps/dashboard"],
+
+    "@renga/docs": ["@renga/docs@workspace:apps/docs"],
+
+    "@renga/hub": ["@renga/hub@workspace:apps/hub"],
 
     "@ryuugg/stanza": ["@ryuugg/stanza@0.1.2", "", { "dependencies": { "oxc-parser": "^0.151.0" }, "bin": { "stanza": "src/launcher" } }, "sha512-LUu9l05ZbK6Ojd1kJ0YPpTQeKvXSEphtCNbNpWsa0aBDuqleCUcH1UOkhDCW8NtU3NY3HuEfRhq3UYEN/NkSKg=="],
 
@@ -874,16 +884,6 @@
     "remark-rehype": ["remark-rehype@11.1.2", "", { "dependencies": { "@types/hast": "^3.0.0", "@types/mdast": "^4.0.0", "mdast-util-to-hast": "^13.0.0", "unified": "^11.0.0", "vfile": "^6.0.0" } }, "sha512-Dh7l57ianaEoIpzbp0PC9UKAdCSVklD8E5Rpw7ETfbTl3FqcOOgq5q2LVDhgGCkaBv7p24JXikPdvhhmHvKMsw=="],
 
     "remark-stringify": ["remark-stringify@11.0.0", "", { "dependencies": { "@types/mdast": "^4.0.0", "mdast-util-to-markdown": "^2.0.0", "unified": "^11.0.0" } }, "sha512-1OSmLd3awB/t8qdoEOMazZkNsfVTeY4fTsgzcQFdXNq8ToTN4ZGwrMnlda4K6smTFKD+GRV6O48i6Z4iKgPPpw=="],
-
-    "renga-cli": ["renga-cli@workspace:packages/cli"],
-
-    "renga-core": ["renga-core@workspace:packages/core"],
-
-    "renga-dashboard": ["renga-dashboard@workspace:apps/dashboard"],
-
-    "renga-docs": ["renga-docs@workspace:apps/docs"],
-
-    "renga-hub": ["renga-hub@workspace:apps/hub"],
 
     "reselect": ["reselect@5.3.0", "", {}, "sha512-XGoLeRAVzUTcJ1qkxPQhDJyIZ5d6zzZD9nT7AEZOaaU9UbWclhycElmhO+VD5bFeLuzhPBaOV2oXC8uG35ZSpg=="],
 

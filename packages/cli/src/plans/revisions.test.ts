@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, LOG_HEADER } from "renga-core";
+import { COLUMNS, LOG_HEADER } from "@renga/core";
 import { captureIo } from "../test/fixtures.ts";
 import { recordWorkingCopies } from "./commit.ts";
 import { importStore } from "./import.ts";

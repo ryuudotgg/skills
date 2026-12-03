@@ -1,4 +1,4 @@
-import type { SyncState } from "renga-core";
+import type { SyncState } from "@renga/core";
 import { hubSetting } from "../hub/network.ts";
 import type { SyncOutcome } from "../hub/sync.ts";
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { statsOf, type IndexRow, type PlanEvent, type StatsFilter } from "renga-core";
+import { statsOf, type IndexRow, type PlanEvent, type StatsFilter } from "@renga/core";
 import { placed, sequence, type Place } from "./plan-events.ts";
 
 const HOUR = 3_600_000;

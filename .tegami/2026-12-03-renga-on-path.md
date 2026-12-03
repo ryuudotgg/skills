@@ -1,6 +1,6 @@
 ---
 packages:
-  renga-cli: minor
+  "@renga/cli": minor
 ---
 
 ### ✨ The installer puts `renga` on your PATH

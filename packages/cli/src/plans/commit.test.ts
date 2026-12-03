@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, LOG_HEADER, renderTrail } from "renga-core";
+import { COLUMNS, LOG_HEADER, renderTrail } from "@renga/core";
 import { chainOf, trailRecord, trusting } from "../test/authored.ts";
 import { appendLog, commitPlans, updateIndex } from "./commit.ts";
 import { importStore, Refusal } from "./import.ts";

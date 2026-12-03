@@ -6,7 +6,7 @@ import {
   projectPolicy,
   secondStamp,
   type Heartbeat,
-} from "renga-core";
+} from "@renga/core";
 import { newestFacts } from "../plans/machine.ts";
 import { appendEvent, isBusy, openStore, projectRows, write, type Store } from "../plans/store.ts";
 import { localLinks, projectPolicies, sessionKey, silencedSessions } from "../sessions/policy.ts";

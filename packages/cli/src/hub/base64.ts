@@ -1,4 +1,4 @@
-import type { Bytes } from "renga-core";
+import type { Bytes } from "@renga/core";
 import { Offline } from "./network.ts";
 
 export function base64(bytes: Uint8Array): string {

@@ -92,7 +92,7 @@ test("Claude refuses numeric hook blocks without changing the document", () => {
   expect(result.changes).toEqual([]);
   expect(result.output).toContain(`skip   ${value.path} (hooks is not an object)`);
   expect(result.output).toContain(
-    "Paste the Claude Code hooks block: https://skills.ryuu.gg/agents/claude-code",
+    "Paste the Claude Code hooks block: https://renga.ryuu.gg/agents/claude-code",
   );
 });
 

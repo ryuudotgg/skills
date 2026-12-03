@@ -517,7 +517,7 @@ async function staleHooks(
       (await versions.shipped(`hooks/${name}`, join(claude, "hooks", name)))
     )
       output(
-        `stale  ${name} still runs from ${settings}. Replace it with its renga hook command: ${command ? `${command} ` : ""}https://skills.ryuu.gg/agents/claude-code`,
+        `stale  ${name} still runs from ${settings}. Replace it with its renga hook command: ${command ? `${command} ` : ""}https://renga.ryuu.gg/agents/claude-code`,
       );
   }
 }

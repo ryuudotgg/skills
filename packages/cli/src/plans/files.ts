@@ -15,7 +15,7 @@ import {
   type Stats,
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { CHUNK_SIZE, compareEvents, MAX_FILE_SIZE, type FileRevisionRecord } from "renga-core";
+import { CHUNK_SIZE, compareEvents, MAX_FILE_SIZE, type FileRevisionRecord } from "@renga/core";
 import { workingCopyKey } from "./copies.ts";
 import { FILE_PLAN, isOwnFile, projectIgnore } from "./ignore.ts";
 import { createDurably, replaceDurably } from "./index-tsv.ts";

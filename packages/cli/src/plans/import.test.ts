@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, LOG_HEADER } from "renga-core";
+import { COLUMNS, LOG_HEADER } from "@renga/core";
 import { captureIo } from "../test/fixtures.ts";
 import { importStore, importVerb } from "./import.ts";
 import { openStore, storePath } from "./store.ts";

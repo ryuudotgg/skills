@@ -17,7 +17,7 @@ import {
   type Moved,
   type PlanLeases,
   type Pulses,
-} from "renga-core";
+} from "@renga/core";
 import { plansDir } from "./index-tsv.ts";
 import { readStore } from "./projection.ts";
 import {

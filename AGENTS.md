@@ -11,7 +11,7 @@ Name the file `.tegami/<date>-<topic>.md`, with the date the note was written an
 ```md
 ---
 packages:
-  renga-cli: minor
+  "@renga/cli": minor
 ---
 
 ### ✨ Versioned releases
@@ -37,7 +37,7 @@ The title says what changed for someone using Renga, in a few words.
 
 The body is one plain paragraph of one or two sentences in the present tense, saying what someone notices now. If it only applies somewhere, say where: Codex only, OpenCode only. Leave out "This PR" and issue numbers, and name source files only in internal notes. The changelog links the PR by itself.
 
-`renga-cli`, `renga-hub` and `renga-dashboard` release in lockstep: one version, one `v<version>` tag, one GitHub release and one version PR. A note names whichever of them its change touches, one or more, each with its own bump, and the whole set moves by the largest bump of any pending note. `renga-core` and `renga-docs` stay outside the set, so no note names them.
+`@renga/cli`, `@renga/hub` and `@renga/dashboard` release in lockstep: one version, one `v<version>` tag, one GitHub release and one version PR. A note names whichever of them its change touches, one or more, each with its own bump, and the whole set moves by the largest bump of any pending note. `@renga/core` and `@renga/docs` stay outside the set, so no note names them.
 
 A note holds no other headings, lists, tables or code blocks. The version run refuses them, a heading without a category, any heading other than `###`, and text above the first heading. It also refuses a note with no heading at all, and one whose frontmatter names a package outside the set or one without a `patch`, `minor` or `major` bump, all of which Tegami would otherwise drop without a warning. `renga check` scans notes like the rest of the markdown, so dashes and unknown `renga` verbs fail there too.
 
@@ -57,7 +57,7 @@ Pick the bump separately from the category:
 
 `bun run tegami version --dry-run` prints the version the pending notes would produce and checks every note the way the version run does.
 
-- Never edit `packages/cli/CHANGELOG.md`, `.tegami/publish-lock.yaml` or the `version` in the root `package.json` or in any package of the set by hand. The Release workflow writes them in the version PR, every one equal to `renga-cli`'s, since `renga update` and the Publish workflow read the root one. The version run refuses while the set's versions differ.
+- Never edit `packages/cli/CHANGELOG.md`, `.tegami/publish-lock.yaml` or the `version` in the root `package.json` or in any package of the set by hand. The Release workflow writes them in the version PR, every one equal to `@renga/cli`'s, since `renga update` and the Publish workflow read the root one. The version run refuses while the set's versions differ.
 - The Release workflow runs for every push to `main` that adds or removes a note, and by hand, and opens or updates the `tegami/version-packages` PR, titled `chore: release <version>`, with that version's changelog as its description, so the PR always holds every pending note. A push with no pending note, or one made before Publish tagged the current version, versions nothing. Every branch requires signed commits, so the workflow builds the version commit through the GitHub API, which signs it, and moves the branch to it. Checks on a PR the workflow's own token opens or updates wait for approval, so select Approve workflows to run on the version PR to start the ones main requires once it holds what you want to ship. It needs no note of its own: its Tegami Note instead fails when the merge result still holds a note, one merged to main after the version run, until the Release run for that merge updates the PR.
 - Merging the version PR runs the Publish workflow, which tags the merge commit `v<version>` and creates its GitHub release with that version's `packages/cli/CHANGELOG.md` section as the notes.
 - Before the tag, the Publish workflow warns about each note the merge commit still holds, one merged between the last Release run and the version PR's merge, and tags anyway: that release ships the change, and the next version's changelog lists it. The next note pushed to main versions it, or run Release by hand once the tag exists.

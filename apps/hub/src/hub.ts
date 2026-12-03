@@ -7,7 +7,7 @@ import {
   verify,
   type Bytes,
   type Id,
-} from "renga-core";
+} from "@renga/core";
 import { blobRoutes } from "./blobs.ts";
 import {
   ChainMemo,

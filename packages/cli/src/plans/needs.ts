@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { lacking, meets, planNeeds, type IndexRow } from "renga-core";
+import { lacking, meets, planNeeds, type IndexRow } from "@renga/core";
 import { recordWorkingCopies } from "./commit.ts";
 import { plansDir } from "./index-tsv.ts";
 import { newestFacts, otherMachineFacts } from "./machine.ts";

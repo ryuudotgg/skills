@@ -40,7 +40,7 @@ import {
   type Pulses,
   type Stamp,
   type TrailEntry,
-} from "renga-core";
+} from "@renga/core";
 import {
   counterparts,
   EVENT_COLUMNS,

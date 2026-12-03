@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type IndexRow, issuesByRef, type TrailEntry, type World } from "renga-core";
+import { type IndexRow, issuesByRef, type TrailEntry, type World } from "@renga/core";
 import { verifyRecordedViews } from "./commit.ts";
 import { importRoot, Refusal } from "./import.ts";
 import {

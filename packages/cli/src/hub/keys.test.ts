@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { exportPrivate, hex, randomId } from "renga-core";
+import { exportPrivate, hex, randomId } from "@renga/core";
 import { keyStore, KeyStoreError, type DeviceKeys, type Enrollment } from "./keys.ts";
 import { removeTemporary } from "../test/process.ts";
 

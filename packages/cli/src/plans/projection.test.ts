@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, type IndexRow } from "renga-core";
+import { COLUMNS, type IndexRow } from "@renga/core";
 import { removeTemporary } from "../test/process.ts";
 import { importRoot } from "./import.ts";
 import { fileIssue } from "./issues.ts";

@@ -19,7 +19,7 @@ import {
   POLICY_EVENT,
   secondStamp,
   SESSION_EVENT,
-} from "renga-core";
+} from "@renga/core";
 import { importStore } from "../plans/import.ts";
 import { readLeaseLine, recordHeld } from "../plans/leases.ts";
 import * as store from "../plans/store.ts";

@@ -1,6 +1,6 @@
 ---
 packages:
-  renga-cli: minor
+  "@renga/cli": minor
 ---
 
 ### ✨ Pin a checkout to its project with `renga plans bind`

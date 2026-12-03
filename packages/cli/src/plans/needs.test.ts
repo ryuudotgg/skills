@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { IndexRow } from "renga-core";
+import type { IndexRow } from "@renga/core";
 import { leftLine, selectBatch } from "./batch.ts";
 import { heldLine, refusalLine, type Unmet } from "./needs.ts";
 

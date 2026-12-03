@@ -1,6 +1,6 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { flatten } from "renga-core";
+import { flatten } from "@renga/core";
 import type { Io } from "../io.ts";
 import { asciiLower } from "../project.ts";
 import { openPlansStore } from "./commit.ts";

@@ -24,7 +24,7 @@ export class HubTargetError extends Error {
   override name = "HubTargetError";
 }
 
-const TAILSCALE_ENV = "~/renga-hub.env";
+const TAILSCALE_ENV = "~/renga.env";
 
 export function hubNetwork(value: string): Network {
   if (!(NETWORKS as readonly string[]).includes(value))

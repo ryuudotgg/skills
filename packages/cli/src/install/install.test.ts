@@ -695,7 +695,7 @@ test.each([
 
     if (reason === "invalid JSON") {
       expect(result.stdout).toContain(
-        "Paste the Claude Code hooks block: https://skills.ryuu.gg/agents/claude-code",
+        "Paste the Claude Code hooks block: https://renga.ryuu.gg/agents/claude-code",
       );
 
       expect(result.stdout).toContain(claudeBlock("~/.agents/skills"));

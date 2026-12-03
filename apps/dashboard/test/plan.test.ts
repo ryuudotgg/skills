@@ -10,7 +10,7 @@ import {
   sessionList,
   type FeedEvent,
   type RevisionEntry,
-} from "renga-core";
+} from "@renga/core";
 import { MAX_EDITS, hunkHeader, unifiedDiff } from "../src/diff.ts";
 import { Markdown, parseMarkdown } from "../src/markdown.tsx";
 import { PlanDetail, defaultPair, type Texts } from "../src/views/plan.tsx";

@@ -1,5 +1,5 @@
 import { formerKey } from "../former.ts";
-import { type IndexRow } from "renga-core";
+import { type IndexRow } from "@renga/core";
 import type { Io } from "../io.ts";
 import { indexPath, missingIndex, plansDir } from "../plans/index-tsv.ts";
 import type { PlansIndex } from "../plans/projection.ts";

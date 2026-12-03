@@ -10,7 +10,7 @@ import {
   TRANSCRIPT_EVENT,
   type Id,
   type TranscriptRecord,
-} from "renga-core";
+} from "@renga/core";
 import { tryLock } from "../lock.ts";
 import { MISSING, type Tailnet } from "./tailscale.ts";
 import { Refusal } from "../plans/import.ts";

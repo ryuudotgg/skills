@@ -9,7 +9,7 @@ import {
   policyAllows,
   SESSION_POLICIES,
   type SessionPolicy,
-} from "renga-core";
+} from "@renga/core";
 import type { Io } from "../io.ts";
 import { withLock } from "../lock.ts";
 import { openPlansStore } from "../plans/commit.ts";

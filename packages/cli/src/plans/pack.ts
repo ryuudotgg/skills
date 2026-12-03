@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { MAX_FILE_SIZE } from "renga-core";
+import { MAX_FILE_SIZE } from "@renga/core";
 import { describe, read, type Read } from "../read.ts";
 import { scratchRoot } from "./index-tsv.ts";
 import { sha256 } from "./store.ts";

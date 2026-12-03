@@ -10,7 +10,7 @@ import {
   type Entry,
   type Id,
   type Membership,
-} from "renga-core";
+} from "@renga/core";
 import { Refusal } from "./refusal.ts";
 import { MEMBER, MIB, ok, type Context, type Effect, type Route } from "./route.ts";
 import type { Tx } from "./store.ts";

@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { type Histories, historyKey, type IndexRow, isClosed } from "renga-core";
+import { type Histories, historyKey, type IndexRow, isClosed } from "@renga/core";
 import type { Io } from "../io.ts";
 import { gitOutput, gitRead } from "../project.ts";
 import { OPERATIONS } from "../stack/restack.ts";

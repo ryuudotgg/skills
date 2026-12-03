@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { FeedEvent, SyncState } from "renga-core";
+import type { FeedEvent, SyncState } from "@renga/core";
 import { views } from "../src/views.ts";
 import { cut, events, now } from "./fixture.ts";
 import { renderShell } from "./render.ts";

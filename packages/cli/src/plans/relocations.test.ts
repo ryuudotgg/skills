@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOG_HEADER } from "renga-core";
+import { LOG_HEADER } from "@renga/core";
 import { importStore } from "./import.ts";
 import {
   dropPending,

@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type IndexRow, inInbox, issuesByRef, type TrailEntry } from "renga-core";
+import { type IndexRow, inInbox, issuesByRef, type TrailEntry } from "@renga/core";
 import { readDelivery } from "../delivery.ts";
 import { readStaleMarks } from "../plans/leases.ts";
 import { learnCheckout } from "../plans/machine.ts";

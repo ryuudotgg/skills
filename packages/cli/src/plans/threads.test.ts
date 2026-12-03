@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { COLUMNS, historiesOf, historyKey } from "renga-core";
+import { COLUMNS, historiesOf, historyKey } from "@renga/core";
 import { breakStore, commitFixture, fixtureGit, writeFixture } from "../test/fixtures.ts";
 import { settleViews, type Views } from "../test/plans-views.ts";
 import { removeTemporary, suiteEnvironment } from "../test/process.ts";

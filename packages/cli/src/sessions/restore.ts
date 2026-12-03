@@ -11,7 +11,7 @@ import {
   type SessionPolicy,
   type SessionStats,
   type TranscriptRecord,
-} from "renga-core";
+} from "@renga/core";
 import { newestFacts } from "../plans/machine.ts";
 import type { Fetch } from "../plans/outbox.ts";
 import { blobBytes, isDeleted, type Store } from "../plans/store.ts";

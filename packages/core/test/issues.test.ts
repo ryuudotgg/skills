@@ -11,7 +11,7 @@ import {
   unreleasedReason,
   type EventDraft,
   type PlanEvent,
-} from "renga-core";
+} from "@renga/core";
 import { stamped } from "./plan-events.ts";
 
 let wall = 0;

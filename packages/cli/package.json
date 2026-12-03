@@ -1,5 +1,5 @@
 {
-  "name": "renga-cli",
+  "name": "@renga/cli",
   "version": "1.5.2",
   "private": true,
   "type": "module",
@@ -12,6 +12,6 @@
   "dependencies": {
     "@clack/core": "1.5.1",
     "@clack/prompts": "1.8.1",
-    "renga-core": "workspace:*"
+    "@renga/core": "workspace:*"
   }
 }

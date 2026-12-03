@@ -21,7 +21,7 @@ import {
   secondStamp,
   TOOLS,
   type Tool,
-} from "renga-core";
+} from "@renga/core";
 import { commitBaseline } from "../evals/baseline.ts";
 import { appendEvent, openStore, write } from "../plans/store.ts";
 import { runCommand, suiteEnvironment } from "./process.ts";

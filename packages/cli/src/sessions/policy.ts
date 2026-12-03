@@ -13,7 +13,7 @@ import {
   TRANSCRIPT_EVENT,
   type Host,
   type SessionPolicy,
-} from "renga-core";
+} from "@renga/core";
 import type { Store } from "../plans/store.ts";
 import { object } from "./jsonl.ts";
 

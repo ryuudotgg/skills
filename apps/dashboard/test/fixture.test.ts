@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { compareEvents, eventFrom, foldRows, parseTime, type FeedEvent } from "renga-core";
+import { compareEvents, eventFrom, foldRows, parseTime, type FeedEvent } from "@renga/core";
 import { blobs, cut, events, machines, now, type Payloads, type StoredType } from "./fixture.ts";
 
 function label(event: FeedEvent): string {

@@ -1,4 +1,4 @@
-import { CryptoRefusal, ENVELOPE, envelopeEpoch, open, seal } from "renga-core";
+import { CryptoRefusal, ENVELOPE, envelopeEpoch, open, seal } from "@renga/core";
 import {
   blobFor,
   deletionSent,

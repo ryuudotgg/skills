@@ -20,7 +20,7 @@ import {
   type Facts,
   type SessionPolicy,
   type TranscriptRecord,
-} from "renga-core";
+} from "@renga/core";
 import { importStore } from "../plans/import.ts";
 import { settleRelocation, writePending } from "../plans/relocations.ts";
 import { appendEvent, blobBytes, openStore, write, type Store } from "../plans/store.ts";

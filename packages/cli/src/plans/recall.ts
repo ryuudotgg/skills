@@ -12,7 +12,7 @@ import {
   STORE_EVENTS,
   type IndexRow,
   type Issue,
-} from "renga-core";
+} from "@renga/core";
 import {
   counterparts,
   CTX_FILE,
