@@ -17,6 +17,8 @@ import {
   readFileSync,
   readlinkSync,
   realpathSync,
+  renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   unlinkSync,
@@ -322,28 +324,46 @@ function link(target: string, path: string, agents: string, output: Output): boo
   return true;
 }
 
+function placeCli(path: string, target: string): "same" | "linked" | "foreign" {
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  const current = entry?.isSymbolicLink() ? readlinkSync(path) : undefined;
+  if (entry && !current?.endsWith("/playbook/bin/skills")) return "foreign";
+  if (current === target) return "same";
+
+  mkdirSync(dirname(path), { recursive: true });
+
+  const staged = `${path}.${process.pid}`;
+  rmSync(staged, { force: true });
+  symlinkSync(target, staged);
+
+  try {
+    renameSync(staged, path);
+  } catch (error) {
+    rmSync(staged, { force: true });
+    throw error;
+  }
+
+  return "linked";
+}
+
 function linkCli(home: string, agents: string, output: Output): void {
   const directory = join(home, ".local/bin");
   const path = join(directory, "skills");
-  const target = join(agents, "playbook/bin/skills");
-  const entry = lstatSync(path, { throwIfNoEntry: false });
-  const current = entry?.isSymbolicLink() ? readlinkSync(path) : undefined;
-  if (entry && !current?.endsWith("/playbook/bin/skills")) {
+
+  let placed: ReturnType<typeof placeCli>;
+  try {
+    placed = placeCli(path, join(resolve(agents), "playbook/bin/skills"));
+  } catch (error) {
+    output(`skip   cli (${path} could not be linked: ${(error as Error).message})`);
+    return;
+  }
+
+  if (placed === "foreign") {
     output(`skip   cli (${path} is not a link to a skills CLI, left in place)`);
     return;
   }
 
-  if (current !== target)
-    try {
-      mkdirSync(directory, { recursive: true });
-      if (current !== undefined) unlinkSync(path);
-      symlinkSync(target, path);
-    } catch (error) {
-      output(`skip   cli (${path} could not be linked: ${(error as Error).message})`);
-      return;
-    }
-
-  output(`cli    ${path}`, current === target);
+  output(`cli    ${path}`, placed === "same");
 
   const onPath = (process.env.PATH ?? "")
     .split(":")

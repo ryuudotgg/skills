@@ -10,13 +10,14 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import {
   canonical,
   expandEntry,
@@ -2457,4 +2458,35 @@ test("install replaces a stale CLI link and leaves anything else at the path", a
   expect(kept.stdout).toContain(
     `skip   cli (${path} is not a link to a skills CLI, left in place)\n`,
   );
+});
+
+test("install links the CLI to an absolute store under a relative AGENTS_DIR", async () => {
+  const value = await fixture();
+  value.env.AGENTS_DIR = relative(dirname(value.root), value.agents);
+
+  const result = await install(value, [], value.root);
+  const path = join(value.home, ".local/bin/skills");
+
+  expect(result.code).toBe(0);
+  expect(readlinkSync(path).startsWith("/")).toBe(true);
+  expect(realpathSync(path)).toBe(realpathSync(join(value.agents, "playbook/bin/skills")));
+});
+
+test("an unreadable ~/.local/bin skips the CLI link and finishes the install", async () => {
+  const value = await fixture();
+  const directory = join(value.home, ".local/bin");
+  mkdirSync(directory, { recursive: true });
+  chmodSync(directory, 0o000);
+
+  try {
+    const result = await install(value, [], value.root);
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      `skip   cli (${join(directory, "skills")} could not be linked:`,
+    );
+    expect(result.stdout).toContain("linked into");
+  } finally {
+    chmodSync(directory, 0o755);
+  }
 });
