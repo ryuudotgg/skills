@@ -32,6 +32,14 @@ else
   done
 fi
 
+for name in CONF AUTO_UPDATE MACHINE_REFRESH READ_FLOOR_MS; do
+  eval "current=\${RENGA_$name-} former=\${SKILLS_$name-}"
+  if [ -z "$current" ] && [ -n "$former" ]; then
+    eval "RENGA_$name=\$former"
+    export "RENGA_$name"
+  fi
+done
+
 first=${1-}
 second=${2-}
 if [ "$first" = --root ]; then

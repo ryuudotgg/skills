@@ -314,3 +314,28 @@ test("the former launcher forwards hooks and refuses every other verb", async ()
   expect(hook.code).toBe(2);
   expect(hook.stderr).toContain("usage: renga");
 });
+
+test("the launcher reads a former SKILLS_ variable while its RENGA_ twin is unset", async () => {
+  const home = await mkdtemp(join(tmpdir(), "renga-former-env-"));
+  repositories.push(home);
+
+  await writeFile(join(home, "prs.conf"), "DELIVERY=prs\n");
+  await writeFile(join(home, "empty.conf"), "");
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: home,
+    SKILLS_CONF: join(home, "prs.conf"),
+  };
+
+  delete env.RENGA_CONF;
+
+  const former = await runCommand([bin, "delivery"], { cwd: checkout, env });
+  const both = await runCommand([bin, "delivery"], {
+    cwd: checkout,
+    env: { ...env, RENGA_CONF: join(home, "empty.conf") },
+  });
+
+  expect(former.stdout.split("\n")[0]).toBe("prs");
+  expect(both.stdout.split("\n")[0]).toBe("hands-off");
+});

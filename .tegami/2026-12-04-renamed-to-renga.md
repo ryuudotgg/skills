@@ -9,9 +9,9 @@ packages:
 
 Every `skills <verb>` is now `renga <verb>`, and the next update or `./install.sh` moves your config to `~/.agents/renga.conf` along with your Claude hooks, permission rules, Codex rules, OpenCode plugin and the `~/.local/bin` link. Restart running sessions afterwards.
 
-### 🚨 `SKILLS_*` variables are now `RENGA_*`
+### 🎨 `SKILLS_*` variables are now `RENGA_*`
 
-Rename any you set yourself, such as `SKILLS_CONF` or `SKILLS_AUTO_UPDATE`, since the old names are no longer read. In OpenCode, a config that turns the guard plugin off now names it `renga-guard`.
+`SKILLS_CONF`, `SKILLS_AUTO_UPDATE`, `SKILLS_MACHINE_REFRESH` and `SKILLS_READ_FLOOR_MS` are still read while their `RENGA_` twin is unset, so rename them when it suits you. In OpenCode, a config that turns the guard plugin off now names it `renga-guard`.
 
 ### 🚨 The hub image is `ghcr.io/ryuudotgg/renga`
 
