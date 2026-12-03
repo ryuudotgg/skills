@@ -10,7 +10,7 @@ import {
   type RuleGroup,
 } from "../deny-set.ts";
 import { confIn, lines, type DeliveryConfig, type DeliveryMode } from "../delivery.ts";
-import { formerLauncher } from "../former.ts";
+import { formerLauncher, renamedConfKeys } from "../former.ts";
 import { shellQuote } from "../shell.ts";
 import { reachesClaudeNames, type HookTarget } from "./hook-table.ts";
 import {
@@ -60,7 +60,7 @@ export function parseLevels(
 ): { levels?: Levels; notes: string[] } {
   const notes: string[] = [];
   const values = new Map<string, string>();
-  for (const line of lines(content)) {
+  for (const line of lines(renamedConfKeys(content))) {
     const match = line.match(/^(AGENT_RULES(?:_[A-Z0-9]+)*)=(.*)$/);
     if (!match) continue;
 

@@ -1052,3 +1052,18 @@ describe("declining drift", () => {
     );
   });
 });
+
+test("an override under a former group key applies until the current key is set", () => {
+  const former = parseLevels("AGENT_RULES=deny\nAGENT_RULES_SKILLS_CLI=off\n", groups);
+
+  expect(former.levels?.groups["renga-cli"]).toBe("off");
+  expect(former.notes).toEqual([]);
+
+  const both = parseLevels(
+    "AGENT_RULES=deny\nAGENT_RULES_SKILLS_CLI=off\nAGENT_RULES_RENGA_CLI=allow\n",
+    groups,
+  );
+
+  expect(both.levels?.groups["renga-cli"]).toBe("allow");
+  expect(both.notes).toEqual(["AGENT_RULES_SKILLS_CLI names an unknown group, skipped"]);
+});

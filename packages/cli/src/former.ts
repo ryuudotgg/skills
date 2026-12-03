@@ -20,7 +20,11 @@ export function settled(current: string, former: string): string {
 }
 
 export function renamedConfKeys(content: string): string {
-  return content.replace(/^AGENT_RULES_SKILLS_(CONF|GIT_CONFIG|CLI)=/gm, "AGENT_RULES_RENGA_$1=");
+  return content.replace(/^AGENT_RULES_SKILLS_(CONF|GIT_CONFIG|CLI)=/gm, (line, group) =>
+    new RegExp(`^AGENT_RULES_RENGA_${group}=`, "m").test(content)
+      ? line
+      : `AGENT_RULES_RENGA_${group}=`,
+  );
 }
 
 export function respelledCodexRules(content: string, header: string): string | undefined {
