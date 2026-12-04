@@ -1,3 +1,60 @@
+## 2.0.0
+
+*December 4, 2026*
+
+### 🚨 Heads up
+
+- **The CLI is now `renga`** ([#631](https://github.com/ryuudotgg/skills/pull/631))\
+  Every `skills <verb>` is now `renga <verb>`, and the next update or `./install.sh` moves your config to `~/.agents/renga.conf` along with your Claude hooks, permission rules, Codex rules, OpenCode plugin and the `~/.local/bin` link. Restart running sessions afterwards.
+- **The hub image is `ghcr.io/ryuudotgg/renga`** ([#631](https://github.com/ryuudotgg/skills/pull/631))\
+  Pull the new image name when you redeploy a hub. Keep `TS_HOSTNAME=skills-hub` in its environment if your machines should keep the URL they joined with, since the default hostname is now `renga`.
+
+### ✨ New
+
+- **A relocated checkout keeps its Claude transcripts and memory** ([#627](https://github.com/ryuudotgg/skills/pull/627))\
+  `renga relocate` renames the checkout's Claude project folders to the names its new path gives, so `claude -c` and memory work from the new path, and prints a `left` line for each folder it shares with another directory.
+- **Move a checkout with `renga relocate`** ([#626](https://github.com/ryuudotgg/skills/pull/626))\
+  `renga relocate <from> <to>` renames a main checkout and keeps it working: its linked worktrees are repaired, it stays pinned to its project under the new folder name, and machine facts and its `<plans>/audit/` folder follow it. A run that fails after the rename is finished by running the same command again.
+- **Pin a checkout to its project with `renga plans bind`** ([#623](https://github.com/ryuudotgg/skills/pull/623))\
+  `renga plans bind <Project>` saves the project in the checkout's git config, and detection uses it when the checkout's folder names no project, as in a fresh clone or each repository of a project that spans several. `renga plans bind --clear` removes it.
+- **The installer puts `renga` on your PATH** ([#631](https://github.com/ryuudotgg/skills/pull/631))\
+  `./install.sh` links `~/.local/bin/renga` to the installed CLI, so `renga dash` and every other verb run by name, and it says so when `~/.local/bin` is not on your PATH.
+
+### 🎨 Improved
+
+- **Checkouts keep their project after a rename** ([#615](https://github.com/ryuudotgg/skills/pull/615))\
+  When the session start hook or `renga plans start` resolves a checkout by its main folder name, it records the project in the checkout's local git config, so the checkout keeps resolving to that project after its folder is renamed or moved, and so does every linked worktree whose own folder names no project.
+- **`renga relocate` keeps Codex's trust level** ([#629](https://github.com/ryuudotgg/skills/pull/629))\
+  `renga relocate` moves the checkout's `[projects."<directory>"]` tables in `~/.codex/config.toml` along with it, so Codex keeps the checkout's trust level at its new path, and every other byte of the file stays. A Codex entry it cannot reach, such as one written as a dotted key, is refused before the move.
+- **A copied checkout stops answering to the project it was copied from** ([#620](https://github.com/ryuudotgg/skills/pull/620))\
+  A checkout's project pin now remembers the repository it was written for, so a copy pointed at another remote resolves by its other names instead of the original's project, and answers again once its remotes point back. Pins written before keep working, and the next session start or `renga plans start` records their repository.
+- **`SKILLS_*` variables are now `RENGA_*`** ([#631](https://github.com/ryuudotgg/skills/pull/631))\
+  `SKILLS_CONF`, `SKILLS_AUTO_UPDATE`, `SKILLS_MACHINE_REFRESH` and `SKILLS_READ_FLOOR_MS` are still read while their `RENGA_` twin is unset, so rename them when it suits you. In OpenCode, a config that turns the guard plugin off now names it `renga-guard`.
+- **Git settings move to `renga` names at your pace** ([#631](https://github.com/ryuudotgg/skills/pull/631))\
+  New stack records are written as `renga-base` and `renga-owned`, and reviewer settings are read from `renga.<reviewer>.<setting>`. The `skills` spellings already in a repository keep working.
+- **`renga relocate` keeps Claude Code's trust and MCP servers** ([#628](https://github.com/ryuudotgg/skills/pull/628))\
+  `renga relocate` moves the checkout's entries in `~/.claude.json` to the new path, so Claude Code keeps its trust, its MCP servers and its repository paths there, and every other byte of the file stays. A file it cannot edit safely is refused before the move, and one that breaks after the move fails the run until the same command is run again.
+- **Docs explain how a checkout finds its project** ([#625](https://github.com/ryuudotgg/skills/pull/625))\
+  The Plans page lists the four steps project detection takes, where the pin lives and how `renga plans bind` sets or clears it, and the Machines page links there from the learn points.
+- **Fresh clones resolve to their project by remote** ([#619](https://github.com/ryuudotgg/skills/pull/619))\
+  A checkout whose folder name matches no project now resolves to the project some machine recorded for the same repository, comparing remote URLs by host and path, so a clone under any folder name finds its backlog and the session start hook or `renga plans start` then pins it.
+- **Agents bind a checkout after asking for its project** ([#624](https://github.com/ryuudotgg/skills/pull/624))\
+  The plans skill now states the four steps project detection takes, and once you name the project for a checkout no step resolved, the agent runs `renga plans bind` there so later sessions resolve it.
+
+### 🐛 Fixed
+
+- **Audit keeps counting a relocated checkout's earlier sessions** ([#621](https://github.com/ryuudotgg/skills/pull/621))\
+  `renga audit` in a relocated checkout counts the sessions recorded at its former paths whose transcripts moved with it, and the T3 Code worktrees made under a former folder name.
+- **Audit counts sessions of a checkout renamed to another letter case** ([#617](https://github.com/ryuudotgg/skills/pull/617))\
+  `renga audit` counts the sessions a checkout or its T3 Code worktree recorded under another letter case of its folder name, on a disk that ignores case. On a disk that keeps case the two spellings stay separate checkouts.
+- **Relocated sessions keep redacting after a folder changed case** ([#622](https://github.com/ryuudotgg/skills/pull/622))\
+  On a disk that ignores letter case, a session recorded under a checkout folder's old capitalisation still reads its `.env` values at the checkout's new place, so a `.env` in a subdirectory keeps redacting.
+
+### 🧰 Internal
+
+- **Sessions read env values through the relocation record** ([#618](https://github.com/ryuudotgg/skills/pull/618))\
+  `plans/relocations.ts` reads and writes `<plans>/relocations.tsv`, and the chunker, the push gate and `sessions show` also read `.env` files at a relocated session directory's new place, so a checkout moved through that record keeps its redaction.
+
 ## 1.5.2
 
 *November 26, 2026*
