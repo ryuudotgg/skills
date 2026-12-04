@@ -1,5 +1,6 @@
 import { canonical, expandEntry, type Placeholder, type RuleGroup } from "../deny-set.ts";
 import type { DeliveryMode } from "../delivery.ts";
+import { formerEntries } from "../former.ts";
 import { object, type Json, type JsonObject } from "./json.ts";
 import type { HookTarget } from "./hook-table.ts";
 
@@ -51,6 +52,7 @@ type Unit = {
   cell: Placement;
   target: Placement;
   occurrences: Occurrence[];
+  former: Set<string>;
 };
 
 const lists: List[] = ["deny", "ask", "allow"];
@@ -72,7 +74,11 @@ function changeClass(unit: Unit, from: List[], text: string): ChangeClass {
   const difference = strength[unit.target] - strength[from[0] ?? "absent"];
   const respelled =
     unit.target !== "absent" &&
-    unit.occurrences.some((occurrence) => canonical(occurrence.text) !== canonical(text));
+    unit.occurrences.some(
+      (occurrence) =>
+        canonical(occurrence.text) !== canonical(text) &&
+        !unit.former.has(canonical(occurrence.text)),
+    );
 
   if (difference < 0 || respelled) return "weakening";
 
@@ -133,6 +139,7 @@ export function placement(
 function collectUnits(input: RulesInput): Map<string, Unit> | { refused: string } {
   const claims = new Map<string, Unit>();
   const defaults: [Unit, string][] = [];
+  const former: [Unit, string, boolean][] = [];
   for (const group of input.groups) {
     const { level, cell, target } = placement(group, input);
 
@@ -145,6 +152,7 @@ function collectUnits(input: RulesInput): Map<string, Unit> | { refused: string 
         cell,
         target,
         occurrences: [],
+        former: new Set(),
       }));
 
       for (const [index, unit] of rendered.entries()) {
@@ -156,6 +164,16 @@ function collectUnits(input: RulesInput): Map<string, Unit> | { refused: string 
 
       for (const [index, text] of expandEntry(entry, input.defaults, input.home).entries())
         defaults.push([rendered[Math.min(index, rendered.length - 1)]!, canonical(text)]);
+
+      for (const values of [input.current, input.defaults])
+        for (const [index, text] of formerEntries(entry, values)
+          .flatMap(([spelled, held]) => expandEntry(spelled, held, input.home))
+          .entries())
+          former.push([
+            rendered[Math.min(index, rendered.length - 1)]!,
+            canonical(text),
+            values === input.current,
+          ]);
     }
   }
 
@@ -163,6 +181,14 @@ function collectUnits(input: RulesInput): Map<string, Unit> | { refused: string 
     if (claims.has(text)) continue;
     claims.set(text, unit);
     unit.spellings.push(text);
+  }
+
+  for (const [unit, text, sameDirectory] of former) {
+    if (claims.has(text)) continue;
+
+    claims.set(text, unit);
+    unit.spellings.push(text);
+    if (sameDirectory) unit.former.add(text);
   }
 
   return claims;

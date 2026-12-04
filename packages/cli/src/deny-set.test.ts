@@ -44,12 +44,12 @@ describe("rule groups", () => {
       "pr-review",
       "issue-comment",
       "pr-comment",
-      "skills-conf",
+      "renga-conf",
       "installer",
       "claude-settings",
-      "skills-git-config",
+      "renga-git-config",
       "publishing",
-      "skills-cli",
+      "renga-cli",
       "skills-conf-write",
     ]);
 
@@ -228,19 +228,19 @@ describe("expandEntry", () => {
   const values: Record<Placeholder, string> = {
     claude: "/h/a/.claude",
     agents: "/h/a/.agents/skills",
-    conf: "/h/a/.agents/skills.conf",
+    conf: "/h/a/.agents/renga.conf",
     checkout: "/repository",
     codex: "/h/a/.codex",
   };
 
   test("leaves a literal entry unchanged", () => {
-    expect(expandEntry("Edit(~/.agents/skills.conf)", values, "/h/a")).toEqual([
-      "Edit(~/.agents/skills.conf)",
+    expect(expandEntry("Edit(~/.agents/renga.conf)", values, "/h/a")).toEqual([
+      "Edit(~/.agents/renga.conf)",
     ]);
   });
 
   test("renders non Bash paths under HOME", () => {
-    expect(expandEntry("Edit({conf})", values, "/h/a")).toEqual(["Edit(~/.agents/skills.conf)"]);
+    expect(expandEntry("Edit({conf})", values, "/h/a")).toEqual(["Edit(~/.agents/renga.conf)"]);
     expect(expandEntry("Read({claude})", { ...values, claude: "/h/a" }, "/h/a")).toEqual([
       "Read(~)",
     ]);
@@ -251,7 +251,7 @@ describe("expandEntry", () => {
   });
 
   test("an empty HOME keeps every path absolute", () => {
-    expect(expandEntry("Edit({conf})", values, "")).toEqual(["Edit(//h/a/.agents/skills.conf)"]);
+    expect(expandEntry("Edit({conf})", values, "")).toEqual(["Edit(//h/a/.agents/renga.conf)"]);
   });
 
   test("does not mistake a HOME prefix for a child", () => {

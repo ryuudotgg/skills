@@ -12,7 +12,7 @@ import {
   issueRef,
   LOG_HEADER,
   secondStamp,
-} from "skills-core";
+} from "@renga/core";
 import { walkFiles } from "./files.ts";
 import { importStore } from "./import.ts";
 import { publishQuarantine } from "./outbox.ts";

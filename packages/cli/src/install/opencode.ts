@@ -25,7 +25,7 @@ function hash(bytes: string | Buffer): string {
 }
 
 export function readManifest(configDir: string): Manifest {
-  const path = join(configDir, ".skills-install.json");
+  const path = join(configDir, ".renga-install.json");
   try {
     const entry = lstatSync(path, { throwIfNoEntry: false });
     if (!entry) return { kind: "valid", files: {} };
@@ -68,7 +68,7 @@ export function ownedFile(
 }
 
 function recordFile(configDir: string, files: Record<string, string>): void {
-  const path = join(configDir, ".skills-install.json");
+  const path = join(configDir, ".renga-install.json");
   const sorted = Object.fromEntries(
     Object.entries(files).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
   );
@@ -193,7 +193,7 @@ export function writeOwned(configDir: string, relativePath: string, content: str
 
   if (manifest.kind === "invalid")
     return [
-      `skip   ${basename(path)} (${join(configDir, ".skills-install.json")} is unreadable or invalid, left in place)`,
+      `skip   ${basename(path)} (${join(configDir, ".renga-install.json")} is unreadable or invalid, left in place)`,
     ];
 
   const recorded = manifest.files[relativePath] === hash(content);
@@ -307,7 +307,7 @@ export function installOpenCodeCommands(
 }
 
 function pluginStub(path: string): string {
-  const reason = `Blocked: the skills plugin could not load ${path}, so every shell command stays blocked. Fix the checkout or rerun ./install.sh.`;
+  const reason = `Blocked: the Renga plugin could not load ${path}, so every shell command stays blocked. Fix the checkout or rerun ./install.sh.`;
   return [
     "let plugin;",
     'let failure = "its default export is not a plugin";',
@@ -319,7 +319,7 @@ function pluginStub(path: string): string {
     "",
     'if (typeof plugin?.setup !== "function")',
     "  plugin = {",
-    '    id: "skills-guard",',
+    '    id: "renga-guard",',
     "    async setup(ctx: { tool: { hook(name: string, callback: (event: { tool: string; input: unknown }) => Promise<void>): Promise<unknown> } }) {",
     '      await ctx.tool.hook("execute.before", async (event) => {',
     '        const input = event.input !== null && typeof event.input === "object" ? event.input as Record<string, unknown> : {};',
@@ -337,14 +337,30 @@ function pluginStub(path: string): string {
 export function installOpenCodePlugin(configDir: string, agents: string): string[] {
   const path = join(agents, "playbook/opencode/plugin.ts");
   if (!statSync(path, { throwIfNoEntry: false })?.isFile())
-    return [`skip   skills.ts (${path} is missing, no OpenCode plugin written)`];
+    return [`skip   renga.ts (${path} is missing, no OpenCode plugin written)`];
 
+  let lines: string[];
   try {
-    return writeOwned(configDir, "plugins/skills.ts", pluginStub(path));
+    lines = writeOwned(configDir, "plugins/renga.ts", pluginStub(path));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return [
-      `skip   skills.ts (${join(configDir, "plugins/skills.ts")} could not be written: ${reason})`,
+      `skip   renga.ts (${join(configDir, "plugins/renga.ts")} could not be written: ${reason})`,
     ];
   }
+
+  if (!ownedFile(configDir, "plugins/renga.ts")) return lines;
+
+  const former = join(configDir, "plugins/skills.ts");
+  try {
+    const outcome = removeRecorded(configDir, "plugins/skills.ts");
+    if (outcome === "removed") lines.push(`prune  ${former}`);
+    if (outcome === "kept")
+      lines.push(`skip   skills.ts (${former} was edited after install, left in place)`);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    lines.push(`skip   skills.ts (${former} could not be pruned: ${reason})`);
+  }
+
+  return lines;
 }

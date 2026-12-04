@@ -3,12 +3,12 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { chromium, type Browser, type Request } from "playwright";
-import { parseFeed } from "skills-core";
+import { parseFeed } from "@renga/core";
 import { buildDashboard } from "../build.ts";
 import { startDash, stopDash, type Dash } from "./dash.ts";
 
 const repo = resolve(import.meta.dir, "../../..");
-const skills = join(repo, "skills/playbook/bin/skills");
+const skills = join(repo, "skills/playbook/bin/renga");
 const header = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote\n";
 
 type Env = Record<string, string>;
@@ -33,7 +33,7 @@ function plansIn(root: string, projects: readonly string[]): Env {
     PATH: process.env.PATH ?? "",
     HOME: join(root, "home"),
     PLANS_DIR: plans,
-    SKILLS_CONF: join(root, "skills.conf"),
+    RENGA_CONF: join(root, "renga.conf"),
     TMPDIR: root,
   };
 }
@@ -82,7 +82,7 @@ afterAll(async () => {
   rmSync(temporary, { recursive: true, force: true });
 });
 
-test("skills dash prints one URL on 127.0.0.1 with a token of 32 or more URL safe characters", () => {
+test("renga dash prints one URL on 127.0.0.1 with a token of 32 or more URL safe characters", () => {
   expect(dash.url).toMatch(/^http:\/\/127\.0\.0\.1:[0-9]+\/#token=[A-Za-z0-9_-]{32,}$/);
 });
 
@@ -203,7 +203,7 @@ function readyIds(frontier: string): string[] {
   return lines.slice(1, end === -1 ? undefined : end).map((line) => line.split(" ")[0] ?? "");
 }
 
-test("the frontier view's ready ids match skills plans frontier for each project", async () => {
+test("the frontier view's ready ids match renga plans frontier for each project", async () => {
   const page = await browser.newPage();
   const root = mkdtempSync(join(tmpdir(), "plans-262-"));
   const local = plansIn(root, ["Alpha", "Beta"]);

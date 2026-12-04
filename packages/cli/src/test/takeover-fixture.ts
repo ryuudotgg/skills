@@ -8,7 +8,7 @@ import { runCommand } from "./process.ts";
 import { stackCase, type StackVerb } from "./stack-fixture.ts";
 
 export const root = resolve(import.meta.dir, "../../../../skills");
-const usage = "skills takeover <pr> [<sha>...] | --continue | --abort";
+const usage = "renga takeover <pr> [<sha>...] | --continue | --abort";
 const takeover: StackVerb = (args, io) => takeoverVerb(args, usage, root, io);
 
 export const someone = {
@@ -41,7 +41,7 @@ type Pull = {
 };
 
 async function takeoverCase(name: string, mine: Readonly<Record<string, string>> = { c: "c\n" }) {
-  const fixture = await stackCase(`skills-takeover-${name}-`);
+  const fixture = await stackCase(`renga-takeover-${name}-`);
   Object.assign(fixture.env, operator);
 
   const origin = join(fixture.temporary, "origin.git");
@@ -192,7 +192,7 @@ async function takeoverCase(name: string, mine: Readonly<Record<string, string>>
 
   const run = (args: readonly string[]) => fixture.run(takeover, args, repo);
   const statePath = async () =>
-    join(repo, await git(["rev-parse", "--git-path", "skills-takeover"], repo));
+    join(repo, await git(["rev-parse", "--git-path", "renga-takeover"], repo));
 
   const state = async () => existsSync(await statePath());
   const stop = async (fields: object) =>

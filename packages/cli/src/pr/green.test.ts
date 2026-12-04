@@ -390,7 +390,7 @@ describe("pr green main", () => {
   });
 
   test("a pass seeing the same green head twice records one pr event", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "skills-green-"));
+    const directory = mkdtempSync(join(tmpdir(), "renga-green-"));
     const plans = join(directory, "plans");
     mkdirSync(plans);
 
@@ -685,7 +685,7 @@ describe("pr green main", () => {
     const reader = fakeReader();
     const run = harness(reader);
     expect(await main(["--help"], root, run.runtime)).toBe(0);
-    expect(run.stdout.join("")).toContain("skills pr green");
+    expect(run.stdout.join("")).toContain("renga pr green");
     expect(reader.calls).toEqual([]);
   });
 });

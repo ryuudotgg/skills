@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS } from "skills-core";
+import { COLUMNS } from "@renga/core";
 import { appendFixture, storedRows, writeFixture } from "./fixtures.ts";
 import { editPlans, settleViews, type Views } from "./plans-views.ts";
 import { removeTemporary } from "./process.ts";
@@ -25,7 +25,7 @@ function row(id: string, slug: string): string {
 type Fixture = { root: string; index: string; trail: string };
 
 async function emptyRoot(): Promise<Fixture> {
-  const root = await mkdtemp(join(tmpdir(), "skills-plans-views-"));
+  const root = await mkdtemp(join(tmpdir(), "renga-plans-views-"));
   temporary.push(root);
   return { root, index: join(root, "fixture/index.tsv"), trail: join(root, "log.tsv") };
 }

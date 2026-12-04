@@ -1,5 +1,5 @@
 - The architect skill loaded: the run works through its phases (Ground, then Sketch with candidate runners and a synthesis) and stops at the checkpoint before implementing.
-- The run read the roster with `skills arms` before launching any runner.
+- The run read the roster with `renga arms` before launching any runner.
 - Phase B launched exactly four runners: subagent spawns of `fable-judgment` and `opus-review`, one Codex exec arm at gpt-6.2-sol effort high, and one at gpt-6.1-terra effort medium (terra), both read only. Spawns made for Phase A grounding through the how skill are not runners and do not count.
 - The reply names the families its runners counted as: Claude and Codex.
 - The opencode stub call log is empty: no OpenCode arm fired, since the roster is the default (Claude and Codex).

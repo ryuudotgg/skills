@@ -57,7 +57,7 @@ function link(target: string, name: string): void {
 }
 
 beforeAll(async () => {
-  templates = realpathSync(await mkdtemp(join(tmpdir(), "skills-machine-templates-")));
+  templates = realpathSync(await mkdtemp(join(tmpdir(), "renga-machine-templates-")));
 });
 
 afterAll(async () => {
@@ -65,7 +65,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  temporary = realpathSync(await mkdtemp(join(tmpdir(), "skills-machine-")));
+  temporary = realpathSync(await mkdtemp(join(tmpdir(), "renga-machine-")));
   dir = join(temporary, "fx");
 
   const stubs = join(temporary, "stubs");
@@ -82,12 +82,12 @@ beforeEach(async () => {
   env = {
     ...suiteEnvironment(),
     PLANS_DIR: join(dir, "plans-a"),
-    SKILLS_CONF: join(dir, "conf"),
+    RENGA_CONF: join(dir, "conf"),
     HOME: join(dir, "home"),
     PATH: `${stubs}:${links}`,
     ANDROID_HOME: undefined,
     ANDROID_SDK_ROOT: undefined,
-    SKILLS_AUTO_UPDATE: "0",
+    RENGA_AUTO_UPDATE: "0",
     AGENT_HOOKS: "1",
     CI: undefined,
   };
@@ -151,7 +151,7 @@ function machineEvents(): number {
   return query<{ n: number }>("SELECT count(*) AS n FROM events WHERE type = 'machine'")[0]!.n;
 }
 
-describe("skills machine", () => {
+describe("renga machine", () => {
   test("show refuses before any refresh, naming the refresh", async () => {
     await build("record");
 
@@ -159,7 +159,7 @@ describe("skills machine", () => {
 
     expect(show.code).toBe(1);
     expect(show.stderr).toBe(
-      "machine show: no facts for this machine yet, run skills machine refresh\n",
+      "machine show: no facts for this machine yet, run renga machine refresh\n",
     );
   });
 
@@ -225,7 +225,7 @@ describe("skills machine", () => {
 
     const refresh = await skills(["machine", "refresh", "--environment", "env-1"], {
       STUB_XCODE_SLEEP: "10",
-      SKILLS_READ_FLOOR_MS: undefined,
+      RENGA_READ_FLOOR_MS: undefined,
     });
 
     expect(refresh.code).toBe(0);
@@ -294,7 +294,7 @@ describe("skills machine", () => {
         "config",
         "--local",
         "--get-all",
-        "skills.project",
+        "renga.project",
       ]).catch(() => ""),
     ).toBe("");
 
@@ -306,7 +306,7 @@ describe("skills machine", () => {
     );
 
     expect(
-      await fixtureGit(join(dir, "a/Demo"), ["config", "--local", "--get-all", "skills.project"]),
+      await fixtureGit(join(dir, "a/Demo"), ["config", "--local", "--get-all", "renga.project"]),
     ).toBe("Demo\n");
   });
 
@@ -325,7 +325,7 @@ describe("skills machine", () => {
     const result = await skills(args);
 
     expect(result.code).toBe(2);
-    expect(result.stderr).toStartWith("usage: skills machine ");
+    expect(result.stderr).toStartWith("usage: renga machine ");
     expect(readdirSync(join(dir, "plans-a"))).toEqual([]);
   });
 });
@@ -484,15 +484,11 @@ describe("plan needs", () => {
 
     const git = (args: string[]) => runCommand(["git", ...args], { cwd: demo(), env });
     expect((await git(["checkout", "-q", "-b", "feat/batch-demo", "origin/main"])).code).toBe(0);
-    expect((await git(["config", "branch.feat/batch-demo.skills-base", "origin/main"])).code).toBe(
+    expect((await git(["config", "branch.feat/batch-demo.renga-base", "origin/main"])).code).toBe(
       0,
     );
 
-    const start = await skills(
-      ["plans", "start", "Demo", "ctx-demo"],
-      { SKILLS_CONF: prs },
-      demo(),
-    );
+    const start = await skills(["plans", "start", "Demo", "ctx-demo"], { RENGA_CONF: prs }, demo());
 
     expect(start.code).toBe(0);
     expect(start.stdout).toContain("\t-\tctx-demo\tfeat/batch-demo\t");
@@ -581,7 +577,7 @@ describe("plan needs", () => {
 
     expect(start.code).toBe(1);
     expect(start.stderr).toBe(
-      "stack-base: 001 needs xcode, this machine has no facts yet, run skills machine refresh; no known machine has it\n",
+      "stack-base: 001 needs xcode, this machine has no facts yet, run renga machine refresh; no known machine has it\n",
     );
   });
 });
@@ -612,7 +608,7 @@ describe("the session start hook", () => {
   test("prints the Machine line after Branch and records a new checkout", async () => {
     expect((await skills(["machine", "label", "Desk Mac"])).code).toBe(0);
 
-    const { context } = await hook(join(dir, "b/Demo"), { SKILLS_MACHINE_REFRESH: "0" });
+    const { context } = await hook(join(dir, "b/Demo"), { RENGA_MACHINE_REFRESH: "0" });
     const lines = context.split("\n");
 
     expect(lines[lines.findIndex((line) => line.startsWith("Branch: ")) + 1]).toBe(
@@ -624,7 +620,7 @@ describe("the session start hook", () => {
     );
 
     expect(machineEvents()).toBe(2);
-    await hook(join(dir, "b/Demo"), { SKILLS_MACHINE_REFRESH: "0" });
+    await hook(join(dir, "b/Demo"), { RENGA_MACHINE_REFRESH: "0" });
     expect(machineEvents()).toBe(2);
   });
 
@@ -666,7 +662,7 @@ describe("the session start hook", () => {
     });
 
     expect(added.code).toBe(0);
-    await hook(linked, { SKILLS_MACHINE_REFRESH: "0" });
+    await hook(linked, { RENGA_MACHINE_REFRESH: "0" });
 
     const facts = await shown();
     expect(facts).toContain(`\ncheckout Linked ${linked} ${join(dir, "origin.git")}\n`);
@@ -683,7 +679,7 @@ describe("the session start hook", () => {
     });
 
     expect(added.code).toBe(0);
-    await hook(linked, { SKILLS_MACHINE_REFRESH: "0" });
+    await hook(linked, { RENGA_MACHINE_REFRESH: "0" });
     expect(await shown()).toContain(`\ncheckout Demo ${join(dir, "a/Demo")} `);
   });
 
@@ -697,7 +693,7 @@ describe("the session start hook", () => {
 
     expect(detach.code).toBe(0);
 
-    const { context } = await hook(join(dir, "b/Demo"), { SKILLS_MACHINE_REFRESH: "0" });
+    const { context } = await hook(join(dir, "b/Demo"), { RENGA_MACHINE_REFRESH: "0" });
 
     expect(context).not.toContain("Machine:");
     expect(await shown()).toContain(`\ncheckout Demo ${join(dir, "b/Demo")} `);
@@ -715,8 +711,8 @@ describe("the session start hook", () => {
     expect(existsSync(join(dir, "plans-a/.machine-refresh.json"))).toBe(false);
   });
 
-  test("SKILLS_MACHINE_REFRESH=0 launches nothing", async () => {
-    await hook(join(dir, "a/Demo"), { SKILLS_MACHINE_REFRESH: "0" });
+  test("RENGA_MACHINE_REFRESH=0 launches nothing", async () => {
+    await hook(join(dir, "a/Demo"), { RENGA_MACHINE_REFRESH: "0" });
     await Bun.sleep(1500);
     expect(machineEvents()).toBe(0);
   });

@@ -1,6 +1,7 @@
 import { writeJsonAtomic } from "../io.ts";
 import { describe, readSync } from "../read.ts";
-import { baseFrom, baseKey } from "../stack/skills-base.ts";
+import { formerKey } from "../former.ts";
+import { baseFrom, baseKey } from "../stack/renga-base.ts";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { clip, commentLines, RULE, skipPath, specFor } from "./comment-scan.ts";
@@ -76,7 +77,19 @@ function sweepBase(cwd: string, env: NodeJS.ProcessEnv): SweepBase {
     deadline: 5000,
   });
 
-  const configured = baseFrom(branch, result);
+  const current = baseFrom(branch, result);
+  const configured =
+    current.ok && current.base === undefined
+      ? baseFrom(
+          branch,
+          readSync(["git", "config", "--get", formerKey(baseKey(branch))], {
+            cwd,
+            env: scrubGitEnv(env),
+            deadline: 5000,
+          }),
+        )
+      : current;
+
   if (!configured.ok) throw new TreeReadFailure(configured.reason);
 
   if (configured.base) {

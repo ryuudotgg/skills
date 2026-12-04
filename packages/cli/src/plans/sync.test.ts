@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { COLUMNS, eventHash, hex, LOG_HEADER, parseId, type IndexRow } from "skills-core";
+import { COLUMNS, eventHash, hex, LOG_HEADER, parseId, type IndexRow } from "@renga/core";
 import type { Io } from "../io.ts";
 import { captureIo } from "../test/fixtures.ts";
 import { appendLog, recordWorkingCopies, updateIndex } from "./commit.ts";
@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 function scratch(): string {
-  const root = mkdtempSync(join(tmpdir(), "skills-sync-"));
+  const root = mkdtempSync(join(tmpdir(), "renga-sync-"));
   temporary.push(root);
   return root;
 }
@@ -969,10 +969,10 @@ function future(): number {
 
 function cli(root: string, args: readonly string[]) {
   const home = scratch();
-  const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
-  const env = { ...suiteEnvironment(), PLANS_DIR: root, SKILLS_CONF: join(home, "skills.conf") };
+  const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
+  const env = { ...suiteEnvironment(), PLANS_DIR: root, RENGA_CONF: join(home, "renga.conf") };
 
-  writeFileSync(join(home, "skills.conf"), "DELIVERY=hands-off\n");
+  writeFileSync(join(home, "renga.conf"), "DELIVERY=hands-off\n");
   return runCommand([bin, ...args], { cwd: home, env, timeout: 60_000 });
 }
 
@@ -1009,7 +1009,7 @@ test("each link and close follows its filing through sync and a renumber", async
 
   const second = ["second", "from -", `filed ${stamp(wall + 60_000)}`, "open", "blocks Skills/002"];
   const expected = [
-    "Skills#6 conflict: first | second, run skills issues renumber Skills#6",
+    "Skills#6 conflict: first | second, run renga issues renumber Skills#6",
     "",
     "first",
     "from -",
@@ -1269,7 +1269,7 @@ test("a ref filed twice refuses close, link, --resolves and blocked_by until ren
   await applyRemoteEvents(a, authored(b), trusting);
   setSystemTime();
 
-  const refusal = "Skills#6 is filed more than once, run skills issues renumber Skills#6 first";
+  const refusal = "Skills#6 is filed more than once, run renga issues renumber Skills#6 first";
   expect((await issues(a, closeVerb, ["Skills#6", "done"])).stderr).toBe(
     `issues close: ${refusal}\n`,
   );
@@ -1277,14 +1277,14 @@ test("a ref filed twice refuses close, link, --resolves and blocked_by until ren
   expect((await issues(a, linkVerb, ["Skills#6", "001"])).stderr).toBe(`issues link: ${refusal}\n`);
 
   const home = scratch();
-  const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+  const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
   const env = {
     ...suiteEnvironment(),
     PLANS_DIR: a,
-    SKILLS_CONF: join(home, "skills.conf"),
+    RENGA_CONF: join(home, "renga.conf"),
   };
 
-  writeFileSync(join(home, "skills.conf"), "DELIVERY=hands-off\n");
+  writeFileSync(join(home, "renga.conf"), "DELIVERY=hands-off\n");
   const add = (args: readonly string[]) =>
     runCommand([bin, "plans", "add", "Skills", ...args], { cwd: home, env, timeout: 60_000 });
 

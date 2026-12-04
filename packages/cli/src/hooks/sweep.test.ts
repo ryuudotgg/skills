@@ -11,7 +11,7 @@ const guardOutput = async (...args: Parameters<typeof guard>) => (await guard(..
 const afterEdit = (payload: unknown, env: NodeJS.ProcessEnv) => postVerdict(payload, env)?.reason;
 const atStop = (payload: unknown, env: NodeJS.ProcessEnv) => stopVerdict(payload, env)?.reason;
 
-const PUBLISH = '~/.agents/skills/playbook/bin/skills publish -m "fix: x" a.ts';
+const PUBLISH = '~/.agents/skills/playbook/bin/renga publish -m "fix: x" a.ts';
 
 let scratch: string;
 let repo: string;
@@ -50,11 +50,11 @@ function stop(): string | undefined {
 }
 
 beforeEach(async () => {
-  scratch = mkdtempSync(join(tmpdir(), "skills-sweep-"));
+  scratch = mkdtempSync(join(tmpdir(), "renga-sweep-"));
   repo = join(scratch, "repo");
   mkdirSync(repo);
-  writeFileSync(join(scratch, "skills.conf"), "DELIVERY=prs\n");
-  env = { AGENT_HOOKS: "1", HOME: scratch, SKILLS_CONF: join(scratch, "skills.conf") };
+  writeFileSync(join(scratch, "renga.conf"), "DELIVERY=prs\n");
+  env = { AGENT_HOOKS: "1", HOME: scratch, RENGA_CONF: join(scratch, "renga.conf") };
 
   await fixtureGit(repo, ["init", "-q"]);
   await fixtureGit(repo, [
@@ -87,7 +87,7 @@ describe("CommentSweep", () => {
 
   test("a fix round, an allowed commit and a commit in another directory are swept", async () => {
     put("a.ts", "// before the fix round\nexport {};\n");
-    expect(await before('skills fix-round -m "fix: y" a.ts')).toContain("before the fix round");
+    expect(await before('renga fix-round -m "fix: y" a.ts')).toContain("before the fix round");
 
     put("b.ts", "// before the commit\nexport {};\n");
     expect(await before('git commit -m "fix: y"')).toContain("before the commit");
@@ -114,7 +114,7 @@ describe("CommentSweep", () => {
 
   test("the delivery mode's denial comes before the sweep", async () => {
     put("a.ts", "// unseen in hands-off\nexport {};\n");
-    writeFileSync(join(scratch, "skills.conf"), "DELIVERY=hands-off\n");
+    writeFileSync(join(scratch, "renga.conf"), "DELIVERY=hands-off\n");
 
     const reason = await before('git commit -m "fix: x"');
     expect(reason).toContain("hands-off mode");
@@ -161,43 +161,43 @@ describe("CommentSweep", () => {
 
   test("a shipping command sweeps the directory it runs in", async () => {
     put("a.ts", "// reached through cd\nexport {};\n");
-    expect(await before('cd repo && skills publish -m "fix: x" a.ts', { cwd: scratch })).toContain(
+    expect(await before('cd repo && renga publish -m "fix: x" a.ts', { cwd: scratch })).toContain(
       "reached through cd",
     );
 
     put("b.ts", "// reached through home\nexport {};\n");
     expect(
-      await before('cd ~/repo && skills publish -m "fix: x" b.ts', { cwd: join(scratch, "..") }),
+      await before('cd ~/repo && renga publish -m "fix: x" b.ts', { cwd: join(scratch, "..") }),
     ).toContain("reached through home");
 
     put("c.ts", "// reached through workdir\nexport {};\n");
     expect(
       await before("", {
         cwd: scratch,
-        tool_input: { command: 'skills publish -m "fix: x" c.ts', workdir: "repo" },
+        tool_input: { command: 'renga publish -m "fix: x" c.ts', workdir: "repo" },
       }),
     ).toContain("reached through workdir");
   });
 
   test("only a skills command word triggers the sweep", async () => {
     put("a.ts", "// not swept for an echo\nexport {};\n");
-    expect(await before("echo skills publish")).toBe("");
-    expect(await before('SKILLS_OWN_ROWS="a b" skills fix-round -m "fix: x" a.ts')).toContain(
+    expect(await before("echo renga publish")).toBe("");
+    expect(await before('RENGA_OWN_ROWS="a b" renga fix-round -m "fix: x" a.ts')).toContain(
       "not swept for an echo",
     );
   });
 
   test("a shipping command is found after a newline, --root or a subshell", async () => {
     put("a.ts", "// after a newline\nexport {};\n");
-    expect(await before('pwd\nskills publish -m "fix: x" a.ts')).toContain("after a newline");
+    expect(await before('pwd\nrenga publish -m "fix: x" a.ts')).toContain("after a newline");
 
     put("b.ts", "// after the root option\nexport {};\n");
-    expect(await before('skills --root /x/skills publish -m "fix: x" b.ts')).toContain(
+    expect(await before('renga --root /x/skills publish -m "fix: x" b.ts')).toContain(
       "after the root option",
     );
 
     put("c.ts", "// after a subshell\nexport {};\n");
-    expect(await before('(cd /tmp && pwd); skills publish -m "fix: x" c.ts')).toContain(
+    expect(await before('(cd /tmp && pwd); renga publish -m "fix: x" c.ts')).toContain(
       "after a subshell",
     );
   });
@@ -205,16 +205,16 @@ describe("CommentSweep", () => {
   test("cd options are skipped and a cd in the background or a pipe stays behind", async () => {
     put("a.ts", "// past a cd option\nexport {};\n");
     expect(
-      await before('cd -P repo && skills publish -m "fix: x" a.ts', { cwd: scratch }),
+      await before('cd -P repo && renga publish -m "fix: x" a.ts', { cwd: scratch }),
     ).toContain("past a cd option");
 
     put("b.ts", "// past a background cd\nexport {};\n");
-    expect(await before('cd /tmp & skills publish -m "fix: x" b.ts')).toContain(
+    expect(await before('cd /tmp & renga publish -m "fix: x" b.ts')).toContain(
       "past a background cd",
     );
 
     put("c.ts", "// past a piped cd\nexport {};\n");
-    expect(await before('cd /tmp | cat; skills publish -m "fix: x" c.ts')).toContain(
+    expect(await before('cd /tmp | cat; renga publish -m "fix: x" c.ts')).toContain(
       "past a piped cd",
     );
   });
@@ -227,7 +227,7 @@ describe("CommentSweep", () => {
     put("a.ts", "// in the first checkout\nexport {};\n");
 
     const reason = await before(
-      'cd repo && skills publish -m "fix: x" a.ts; cd ../other && skills publish -m "fix: y" b.ts',
+      'cd repo && renga publish -m "fix: x" a.ts; cd ../other && renga publish -m "fix: y" b.ts',
       { cwd: scratch },
     );
 

@@ -58,7 +58,7 @@ export async function artifactTree(options: TreeOptions): Promise<ArtifactTree> 
       HOME: directory,
       STUB: join(directory, "stub"),
       PLANS_DIR: join(directory, "plans"),
-      SKILLS_CONF: join(directory, "skills.conf"),
+      RENGA_CONF: join(directory, "renga.conf"),
       ANDROID_AVD_HOME: join(directory, "avd"),
       GIT_CONFIG_NOSYSTEM: "1",
       GIT_CONFIG_GLOBAL: "/dev/null",

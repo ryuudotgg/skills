@@ -7,7 +7,7 @@ import { captureIo, fixtureGit, fixtureGitEnv } from "../test/fixtures.ts";
 import { removeTemporary, runCommand } from "../test/process.ts";
 import { bindVerb } from "./bind.ts";
 
-const usage = "skills plans bind <Project> | --clear";
+const usage = "renga plans bind <Project> | --clear";
 
 let temporary: string;
 let plans: string;
@@ -16,7 +16,7 @@ let repo: string;
 const io = (cwd = repo) => captureIo({ ...fixtureGitEnv(), PLANS_DIR: plans }, cwd);
 
 async function pinLines(cwd = repo): Promise<string> {
-  const read = await runCommand(["git", "config", "--local", "--get-regexp", "^skills\\."], {
+  const read = await runCommand(["git", "config", "--local", "--get-regexp", "^renga\\."], {
     cwd,
     env: fixtureGitEnv(),
     timeout: 30_000,
@@ -31,7 +31,7 @@ async function pinLines(cwd = repo): Promise<string> {
 }
 
 beforeEach(async () => {
-  temporary = await realpath(await mkdtemp(join(tmpdir(), "skills-bind-")));
+  temporary = await realpath(await mkdtemp(join(tmpdir(), "renga-bind-")));
   plans = join(temporary, "plans");
   repo = join(temporary, "web");
 
@@ -53,11 +53,11 @@ test("binds the checkout to the project in its directory's casing, keyed on orig
 
   expect(await bindVerb(["demo"], usage, run)).toBe(0);
   expect(run.stdout).toBe(`bound ${repo} to Demo\n`);
-  expect(await pinLines()).toBe("skills.project Demo\nskills.repo example.com/acme/web\n");
+  expect(await pinLines()).toBe("renga.project Demo\nrenga.repo example.com/acme/web\n");
   expect(await detectProject(repo, plans, true, io())).toBe("Demo");
 
   expect(await bindVerb(["Other"], usage, io())).toBe(0);
-  expect(await pinLines()).toBe("skills.project Other\nskills.repo example.com/acme/web\n");
+  expect(await pinLines()).toBe("renga.project Other\nrenga.repo example.com/acme/web\n");
 });
 
 test("an unkeyed origin falls back to the first keyed remote, printed as $PWD spells it", async () => {
@@ -71,29 +71,29 @@ test("an unkeyed origin falls back to the first keyed remote, printed as $PWD sp
   const run = captureIo({ ...fixtureGitEnv(), PLANS_DIR: plans, PWD: join(spelled, "web") }, repo);
   expect(await bindVerb(["Demo"], usage, run)).toBe(0);
   expect(run.stdout).toBe(`bound ${join(spelled, "web")} to Demo\n`);
-  expect(await pinLines()).toBe("skills.project Demo\nskills.repo example.com/acme/fork\n");
+  expect(await pinLines()).toBe("renga.project Demo\nrenga.repo example.com/acme/fork\n");
 });
 
 test("a rebind replaces every value either key holds", async () => {
   for (const [key, value] of [
-    ["skills.project", "Old"],
-    ["skills.project", "Older"],
-    ["skills.repo", "example.com/acme/old"],
-    ["skills.repo", "example.com/acme/older"],
+    ["renga.project", "Old"],
+    ["renga.project", "Older"],
+    ["renga.repo", "example.com/acme/old"],
+    ["renga.repo", "example.com/acme/older"],
   ] as const)
     await fixtureGit(repo, ["config", "--local", "--add", key, value]);
 
   expect(await bindVerb(["Demo"], usage, io())).toBe(0);
-  expect(await pinLines()).toBe("skills.project Demo\nskills.repo example.com/acme/web\n");
+  expect(await pinLines()).toBe("renga.project Demo\nrenga.repo example.com/acme/web\n");
 });
 
 test("a checkout with no keyed remote gets a pin and no pin key", async () => {
-  await fixtureGit(repo, ["config", "--local", "skills.repo", "example.com/acme/old"]);
+  await fixtureGit(repo, ["config", "--local", "renga.repo", "example.com/acme/old"]);
   await fixtureGit(repo, ["remote", "remove", "fork"]);
   await fixtureGit(repo, ["remote", "set-url", "origin", "/srv/web.git"]);
 
   expect(await bindVerb(["Demo"], usage, io())).toBe(0);
-  expect(await pinLines()).toBe("skills.project Demo\n");
+  expect(await pinLines()).toBe("renga.project Demo\n");
 });
 
 test("an unknown project and a folder outside git refuse and change nothing", async () => {

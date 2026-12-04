@@ -13,7 +13,7 @@ import { parseTestOptions } from "./test/command.ts";
 
 const repositories: string[] = [];
 const checkout = resolve(import.meta.dir, "../../..");
-const bin = join(checkout, "skills/playbook/bin/skills");
+const bin = join(checkout, "skills/playbook/bin/renga");
 
 async function fixture(): Promise<string> {
   const repo = await createRepo();
@@ -35,7 +35,7 @@ const fallbackBun = ["/opt/homebrew/bin/bun", "/usr/local/bin/bun"].some((path) 
 
 describe("cli", () => {
   test.skipIf(fallbackBun)("missing Bun denies pre-tool-use on stdout and exits zero", async () => {
-    const home = await mkdtemp(join(tmpdir(), "skills-wrapper-"));
+    const home = await mkdtemp(join(tmpdir(), "renga-wrapper-"));
     repositories.push(home);
 
     for (const args of [
@@ -57,16 +57,16 @@ describe("cli", () => {
   });
 
   test("a crashing guard denies while other verbs keep their exit code", async () => {
-    const checkout = await mkdtemp(join(tmpdir(), "skills-crash-"));
+    const checkout = await mkdtemp(join(tmpdir(), "renga-crash-"));
     repositories.push(checkout);
 
     await mkdir(join(checkout, "skills/playbook/bin"), { recursive: true });
     await mkdir(join(checkout, "packages/cli/src"), { recursive: true });
-    await cp(bin, join(checkout, "skills/playbook/bin/skills"));
+    await cp(bin, join(checkout, "skills/playbook/bin/renga"));
     await Bun.write(join(checkout, "bunfig.toml"), "");
     await Bun.write(join(checkout, "packages/cli/src/cli.ts"), "process.exit(3);\n");
 
-    const wrapper = join(checkout, "skills/playbook/bin/skills");
+    const wrapper = join(checkout, "skills/playbook/bin/renga");
     for (const args of [
       ["hook", "pre-tool-use"],
       ["--root", checkout, "hook", "pre-tool-use"],
@@ -98,7 +98,7 @@ describe("cli", () => {
   });
 
   test.skipIf(fallbackBun)("missing Bun keeps other verbs on stderr with exit 127", async () => {
-    const home = await mkdtemp(join(tmpdir(), "skills-wrapper-"));
+    const home = await mkdtemp(join(tmpdir(), "renga-wrapper-"));
     repositories.push(home);
 
     for (const args of [[], ["hook"], ["hook", "post-tool-use"], ["test", "--all"]]) {
@@ -110,7 +110,7 @@ describe("cli", () => {
       expect(result.code).toBe(127);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe(
-        "skills: install Bun 1.4.0 or newer and put bun on PATH or in ~/.bun/bin.\n",
+        "renga: install Bun 1.4.0 or newer and put bun on PATH or in ~/.bun/bin.\n",
       );
     }
   });
@@ -120,12 +120,12 @@ describe("cli", () => {
     const result = await cli(repo, ["--help"]);
 
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain("skills test [--all | --list | <name>...] [--jobs <n>]");
+    expect(result.stdout).toContain("renga test [--all | --list | <name>...] [--jobs <n>]");
     expect(result.stderr).toBe("");
   });
 
   test("verb help prints the registry usage without running the verb or its sync", async () => {
-    const home = await mkdtemp(join(tmpdir(), "skills-help-"));
+    const home = await mkdtemp(join(tmpdir(), "renga-help-"));
     repositories.push(home);
 
     const absent = join(home, "Absent");
@@ -157,7 +157,7 @@ describe("cli", () => {
     }
 
     expect(verbs.find((entry) => entry.name.join(" ") === "delivery")?.usage).toBe(
-      "skills delivery",
+      "renga delivery",
     );
 
     const control = await run(["eval"], sentinel);
@@ -167,7 +167,7 @@ describe("cli", () => {
   });
 
   test("verb help leaves fuller help, mixed help and namespaces to their old answers", async () => {
-    const home = await mkdtemp(join(tmpdir(), "skills-help-"));
+    const home = await mkdtemp(join(tmpdir(), "renga-help-"));
     repositories.push(home);
 
     const run = (args: readonly string[]) =>
@@ -176,7 +176,7 @@ describe("cli", () => {
     const audited = await audit(["--help"], { env: process.env, now: new Date(), cwd: home });
     for (const [args, code, stdout] of [
       [["audit", "--help"], 0, audited.stdout],
-      [["check", "--help"], 0, "skills check [<root>]\n"],
+      [["check", "--help"], 0, "renga check [<root>]\n"],
       [["test", "--help"], 0, `${testUsage}\n`],
       [["pr", "green", "--help"], 0, `${greenUsage}\n`],
       [["pr", "green", "--help", "-h"], 0, `Usage: ${greenUsage}\n`],
@@ -194,7 +194,7 @@ describe("cli", () => {
 
     const namespace = await run(["plans", "--help"]);
 
-    expect(namespace.stderr).toStartWith("usage: skills [--root <skills dir>] <verb>");
+    expect(namespace.stderr).toStartWith("usage: renga [--root <skills dir>] <verb>");
   });
 
   test("unknown verbs and invalid flags exit two with usage on stderr", async () => {
@@ -208,14 +208,14 @@ describe("cli", () => {
       const result = await cli(repo, args);
 
       expect(result.code).toBe(2);
-      expect(result.stderr).toContain("skills");
+      expect(result.stderr).toContain("renga");
       expect(result.stdout).toBe("");
     }
   });
 
   test("list follows a temporary repo's markdown diff", async () => {
     const repo = await fixture();
-    await fixtureGit(repo, ["config", "branch.main.skills-base", "main"]);
+    await fixtureGit(repo, ["config", "branch.main.renga-base", "main"]);
     await writeFixture(repo, "skills/plans/SKILL.md");
     await writeFixture(repo, "apps/docs/content/docs/index.mdx");
     const result = await cli(repo, ["test", "--list"]);
@@ -252,7 +252,7 @@ describe("cli", () => {
         await writeFixture(repo, pattern.replaceAll("**/", "").replaceAll("*", "sample"));
 
     await commitFixture(repo);
-    await fixtureGit(repo, ["config", "branch.main.skills-base", "main"]);
+    await fixtureGit(repo, ["config", "branch.main.renga-base", "main"]);
     const result = await cli(repo, ["test"]);
 
     expect(result.code).toBe(0);
@@ -273,13 +273,13 @@ describe("cli", () => {
 
     await mkdir(join(repo, "links"));
     await symlink(join(repo, "skills/playbook"), join(repo, "links/playbook"));
-    await symlink("playbook/bin/skills", join(repo, "links/skills"));
+    await symlink("playbook/bin/renga", join(repo, "links/skills"));
 
-    for (const entry of ["links/playbook/bin/skills", "links/skills"]) {
+    for (const entry of ["links/playbook/bin/renga", "links/skills"]) {
       const result = await runCommand([join(repo, entry), "--help"], { cwd: repo });
 
       expect(result.code).toBe(0);
-      expect(result.stdout).toContain("skills test");
+      expect(result.stdout).toContain("renga test");
       expect(result.stderr).toBe("");
     }
   });
@@ -299,4 +299,43 @@ describe("cli", () => {
     for (const args of [["--jobs"], ["--jobs", "1.5"], ["--all", "name"]])
       expect(() => parseTestOptions(args)).toThrow();
   });
+});
+
+test("the former launcher forwards hooks and refuses every other verb", async () => {
+  const former = join(checkout, "skills/playbook/bin/skills");
+  const refused = await runCommand([former, "plans", "frontier"], { cwd: checkout });
+
+  expect(refused.code).toBe(127);
+  expect(refused.stdout).toBe("");
+  expect(refused.stderr).toBe(`skills is now renga: run ${bin} with the same arguments.\n`);
+
+  const hook = await runCommand([former, "hook", "nosuch"], { cwd: checkout });
+
+  expect(hook.code).toBe(2);
+  expect(hook.stderr).toContain("usage: renga");
+});
+
+test("the launcher reads a former SKILLS_ variable while its RENGA_ twin is unset", async () => {
+  const home = await mkdtemp(join(tmpdir(), "renga-former-env-"));
+  repositories.push(home);
+
+  await writeFile(join(home, "prs.conf"), "DELIVERY=prs\n");
+  await writeFile(join(home, "empty.conf"), "");
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: home,
+    SKILLS_CONF: join(home, "prs.conf"),
+  };
+
+  delete env.RENGA_CONF;
+
+  const former = await runCommand([bin, "delivery"], { cwd: checkout, env });
+  const both = await runCommand([bin, "delivery"], {
+    cwd: checkout,
+    env: { ...env, RENGA_CONF: join(home, "empty.conf") },
+  });
+
+  expect(former.stdout.split("\n")[0]).toBe("prs");
+  expect(both.stdout.split("\n")[0]).toBe("hands-off");
 });

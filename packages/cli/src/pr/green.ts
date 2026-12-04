@@ -1,4 +1,4 @@
-import type { PrRecord, PrState } from "skills-core";
+import type { PrRecord, PrState } from "@renga/core";
 import { greenUsage } from "../areas/pr.ts";
 import { recordEvent } from "../plans/record.ts";
 import { GhGitHubReader, resolveContext, WatcherQueryError, type GhCommand } from "./github.ts";

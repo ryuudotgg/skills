@@ -35,7 +35,7 @@ import { claudeBlock } from "./hook-table.ts";
 
 const root = resolve(import.meta.dir, "../../../../skills");
 const groups = readRuleGroups(root);
-const cli = join(root, "playbook/bin/skills");
+const cli = join(root, "playbook/bin/renga");
 const directories: string[] = [];
 const allow: RuleGroup = {
   kind: "allow",
@@ -52,7 +52,7 @@ function fixture(content = "DELIVERY=prs\nAGENT_RULES=deny\n"): ClaudeRulesInput
   const current = {
     claude: join(home, ".claude"),
     agents: join(home, ".agents/skills"),
-    conf: join(home, ".agents/skills.conf"),
+    conf: join(home, ".agents/renga.conf"),
     codex: join(home, ".codex"),
     checkout: dirname(root),
   };
@@ -65,7 +65,7 @@ function fixture(content = "DELIVERY=prs\nAGENT_RULES=deny\n"): ClaudeRulesInput
     root,
     home,
     current,
-    config: readDeliveryConfig({ SKILLS_CONF: current.conf }),
+    config: readDeliveryConfig({ RENGA_CONF: current.conf }),
     mode: "prs",
     path: join(current.claude, "settings.json"),
     env: {},
@@ -229,7 +229,7 @@ describe("commit guard wiring", () => {
     mkdirSync(dirname(elsewhere), { recursive: true });
     writeFileSync(elsewhere, "");
 
-    const store = join(input.home, ".agents/skills/playbook/bin/skills");
+    const store = join(input.home, ".agents/skills/playbook/bin/renga");
     mkdirSync(dirname(store), { recursive: true });
     symlinkSync(elsewhere, store);
 
@@ -263,7 +263,7 @@ describe("commit guard wiring", () => {
     const input = fixture();
     symlinkSync(cli, join(input.home, "skills"));
 
-    for (const command of ["'~/skills' hook pre-tool-use", "skills hook pre-tool-use"])
+    for (const command of ["'~/skills' hook pre-tool-use", "renga hook pre-tool-use"])
       expect(commitGuardWired(guard(command), input.home, cli, [])).toBe(false);
   });
 
@@ -408,7 +408,7 @@ describe("fallback set", () => {
 
     expect(fallbackSet(rules(input, { groups: custom }), input.path, "reason")).toEqual([
       `Rule set for prs mode, not written (reason). Add it to permissions in ${input.path} yourself:`,
-      '"deny": [\n  "Edit(~/.agents/skills.conf)"\n],\n"ask": [\n  "Bash(ask *)"\n],\n"allow": [\n  "Bash(skills *)"\n]',
+      '"deny": [\n  "Edit(~/.agents/renga.conf)"\n],\n"ask": [\n  "Bash(ask *)"\n],\n"allow": [\n  "Bash(skills *)"\n]',
     ]);
   });
 
@@ -478,7 +478,7 @@ describe("applying rules", () => {
 
     expect(
       result.changes.every(
-        (change) => change.to === (change.group === "skills-cli" ? "allow" : "ask"),
+        (change) => change.to === (change.group === "renga-cli" ? "allow" : "ask"),
       ),
     ).toBe(true);
   });
@@ -566,33 +566,33 @@ describe("applying rules", () => {
     ]);
   });
 
-  test.each(["outside", "home"])("skills-conf follows a configured path %s HOME", (location) => {
+  test.each(["outside", "home"])("renga-conf follows a configured path %s HOME", (location) => {
     const input = fixture();
     const directory = location === "home" ? input.home : mkdtempSync(join(tmpdir(), "conf-"));
     if (location === "outside") directories.push(directory);
 
     input.current.conf = join(directory, "custom.conf");
     writeFileSync(input.current.conf, "AGENT_RULES=deny\n");
-    input.config = readDeliveryConfig({ SKILLS_CONF: input.current.conf });
+    input.config = readDeliveryConfig({ RENGA_CONF: input.current.conf });
 
     applyClaudeRules(input);
 
     const expected = location === "home" ? "Edit(~/custom.conf)" : `Edit(/${input.current.conf})`;
     const permissions = JSON.parse(readFileSync(input.path, "utf8")).permissions;
     expect(permissions.deny).toContain(expected);
-    expect(permissions.deny).not.toContain("Edit(~/.agents/skills.conf)");
+    expect(permissions.deny).not.toContain("Edit(~/.agents/renga.conf)");
   });
 
-  test("adopts the default skills-conf spelling without duplicates", () => {
+  test("adopts the default renga-conf spelling without duplicates", () => {
     const input = fixture();
-    writeFileSync(input.path, '{"permissions":{"deny":["Edit(~/.agents/skills.conf)"]}}');
+    writeFileSync(input.path, '{"permissions":{"deny":["Edit(~/.agents/renga.conf)"]}}');
 
     applyClaudeRules(input);
 
     const permissions = JSON.parse(readFileSync(input.path, "utf8")).permissions;
     expect(
-      permissions.deny.filter((entry: string) => entry === "Edit(~/.agents/skills.conf)"),
-    ).toEqual(["Edit(~/.agents/skills.conf)"]);
+      permissions.deny.filter((entry: string) => entry === "Edit(~/.agents/renga.conf)"),
+    ).toEqual(["Edit(~/.agents/renga.conf)"]);
 
     expect(applyClaudeRules(input).some((line) => line.startsWith("rules  "))).toBe(false);
   });
@@ -635,7 +635,7 @@ describe("applying rules", () => {
       const settings = JSON.parse(readFileSync(input.path, "utf8"));
 
       expect(settings.hooks.PreToolUse[0].hooks[0].command).toBe(
-        "~/.agents/skills/playbook/bin/skills hook pre-tool-use",
+        "~/.agents/skills/playbook/bin/renga hook pre-tool-use",
       );
 
       expect(settings.permissions.deny).toContain("Bash(gh pr comment:*)");
@@ -677,7 +677,7 @@ describe("applying rules", () => {
       JSON.stringify({
         hooks: {
           SessionStart: [
-            { hooks: [{ command: "~/.agents/skills/playbook/bin/skills hook session-start" }] },
+            { hooks: [{ command: "~/.agents/skills/playbook/bin/renga hook session-start" }] },
           ],
           PreToolUse: [
             { matcher: "Bash", hooks: [{ command: "~/.claude/hooks/commit-guard.sh" }] },
@@ -1051,4 +1051,19 @@ describe("declining drift", () => {
       `note   publishing is off (AGENT_RULES=off) and ${publishing.length} entries in ${input.path} block prs mode; run ./install.sh with no flags and pick Deny or Ask to lift it`,
     );
   });
+});
+
+test("an override under a former group key applies until the current key is set", () => {
+  const former = parseLevels("AGENT_RULES=deny\nAGENT_RULES_SKILLS_CLI=off\n", groups);
+
+  expect(former.levels?.groups["renga-cli"]).toBe("off");
+  expect(former.notes).toEqual([]);
+
+  const both = parseLevels(
+    "AGENT_RULES=deny\nAGENT_RULES_SKILLS_CLI=off\nAGENT_RULES_RENGA_CLI=allow\n",
+    groups,
+  );
+
+  expect(both.levels?.groups["renga-cli"]).toBe("allow");
+  expect(both.notes).toEqual(["AGENT_RULES_SKILLS_CLI names an unknown group, skipped"]);
 });

@@ -2,6 +2,7 @@ import { basename, join } from "node:path";
 import {
   commandFor,
   failsClosedWithoutBun,
+  formerCommandFor,
   hookTable,
   reachesCodexNames,
   retired,
@@ -19,6 +20,7 @@ export type HookHost = {
   command(target: HookTarget): string;
   isCommand(text: string, target: HookTarget): boolean;
   retiredCommands(name: string): readonly string[];
+  formerCommands(target: HookTarget): readonly string[];
 };
 
 export type MissingEntry = { event: HookEvent; matcher: string | undefined; command: string };
@@ -49,8 +51,10 @@ export function codexHost(hooksDir: string, agentsDir: string): HookHost {
     reaches: reachesCodexNames,
     matcher: (row) => row.matcher?.codex,
     command: (target) => commandFor(target, agentsDir),
-    isCommand: (text, target) => text === commandFor(target, agentsDir),
+    isCommand: (text, target) =>
+      text === commandFor(target, agentsDir) || text === formerCommandFor(target, agentsDir),
     retiredCommands: (name) => [join(hooksDir, name)],
+    formerCommands: () => [],
   };
 }
 
@@ -66,11 +70,12 @@ export function ownedEntries(
 ): OwnedEntry[] {
   const result: OwnedEntry[] = [];
   for (const { event, target } of hookTable) {
-    const commands = new Set(
-      retired
+    const commands = new Set([
+      ...retired
         .filter(([name, current]) => current === target && !personal.includes(name))
         .flatMap(([name]) => host.retiredCommands(name)),
-    );
+      ...host.formerCommands(target),
+    ]);
 
     for (const row of groups(data, event)) {
       const group = object(row);

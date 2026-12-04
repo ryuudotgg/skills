@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { SESSION_EVENT, SESSION_STATS_EVENT, type SessionStats } from "skills-core";
+import { SESSION_EVENT, SESSION_STATS_EVENT, type SessionStats } from "@renga/core";
 import * as record from "../plans/record.ts";
 import { appendEvent, write } from "../plans/store.ts";
 import { age, sessionsMachine, setPolicy, type SessionsMachine } from "../test/sessions-fixture.ts";

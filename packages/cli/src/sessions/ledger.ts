@@ -11,7 +11,7 @@ import {
   type SessionPolicy,
   type SessionRecord,
   type SessionStats,
-} from "skills-core";
+} from "@renga/core";
 import { plansDir } from "../plans/index-tsv.ts";
 import { detectProject, gitOutput } from "../project.ts";
 import { recordEvent } from "../plans/record.ts";

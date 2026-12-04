@@ -30,7 +30,7 @@ export function environment(env: NodeJS.ProcessEnv): Environment {
       : join(home, ".claude.json"),
     agents: normalizePath(env.AGENTS_DIR || `${home}/.agents/skills`),
     codex: normalizePath(env.CODEX_HOME || `${home}/.codex`),
-    conf: env.SKILLS_CONF || confIn(home),
+    conf: env.RENGA_CONF || confIn(home),
     seeds: env.SEED_DIRS ? split(env.SEED_DIRS) : [`${claude}/skills`, `${home}/.codex/skills`],
     extras: env.EXTRA_DIRS
       ? split(env.EXTRA_DIRS)

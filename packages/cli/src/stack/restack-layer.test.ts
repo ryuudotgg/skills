@@ -18,13 +18,13 @@ import { leaseRebaseVerb } from "./lease-rebase.ts";
 setDefaultTimeout(60_000);
 
 const leaseRebase: StackVerb = (args, io) =>
-  leaseRebaseVerb(args, "skills lease-rebase <parent> <parent-old-tip> <branch>...", root, io);
+  leaseRebaseVerb(args, "renga lease-rebase <parent> <parent-old-tip> <branch>...", root, io);
 
 const fixRound: StackVerb = (args, io) =>
-  fixRoundVerb(args, 'skills fix-round [-P <Project>] -m "<message>" <file>...', root, io);
+  fixRoundVerb(args, 'renga fix-round [-P <Project>] -m "<message>" <file>...', root, io);
 
 test.concurrent("restack-layer permits owned DOING layers and refuses unowned ones", async () => {
-  const fixture = await stackCase("skills-restack-layer-owned-", {
+  const fixture = await stackCase("renga-restack-layer-owned-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -36,9 +36,9 @@ test.concurrent("restack-layer permits owned DOING layers and refuses unowned on
 
     await refusal("row 3 is DOING on feat/c");
 
-    env.SKILLS_OWN_ROWS = " feat/b  feat/c ";
+    env.RENGA_OWN_ROWS = " feat/b  feat/c ";
     await layerSuccess(
-      "rebased feat/b onto feat/a, run the standing checks, then skills restack-layer --push",
+      "rebased feat/b onto feat/a, run the standing checks, then renga restack-layer --push",
     );
 
     await layerSuccess("pushed feat/b\nrebased feat/c and pushed", "--push");
@@ -50,7 +50,7 @@ test.concurrent("restack-layer permits owned DOING layers and refuses unowned on
 
 describe("restack-layer checkout guards", () => {
   test.concurrent("wrong checkout", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -87,7 +87,7 @@ describe("restack-layer checkout guards", () => {
   });
 
   test.concurrent("matching worktree without index", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -109,11 +109,11 @@ describe("restack-layer checkout guards", () => {
 });
 
 const movedOrigin =
-  "origin/feat/b moved since the rebase began, nothing pushed; sync feat/b with origin, or drop the restack with git config --unset branch.feat/b.skills-restack-lease";
+  "origin/feat/b moved since the rebase began, nothing pushed; sync feat/b with origin, or drop the restack with git config --unset branch.feat/b.renga-restack-lease";
 
 describe("restack-layer legacy cases", () => {
   test.concurrent("layer-no-update-refs", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -129,7 +129,7 @@ describe("restack-layer legacy cases", () => {
       await git(["branch", "bystander", "feat/b"]);
 
       await layerSuccess(
-        "rebased feat/b onto feat/a, run the standing checks, then skills restack-layer --push",
+        "rebased feat/b onto feat/a, run the standing checks, then renga restack-layer --push",
       );
 
       expect(await git(["rev-parse", "bystander"])).toBe(state.oldB);
@@ -141,7 +141,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-ignored-collision", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -166,7 +166,7 @@ describe("restack-layer legacy cases", () => {
       await unchanged();
       expect(await readFile(join(state.repo, "collision"), "utf8")).toBe("private file\n");
 
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe("");
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe("");
       expect(existsSync(join(state.repo, ".git/rebase-merge"))).toBe(false);
       expect(existsSync(join(state.repo, ".git/rebase-apply"))).toBe(false);
     } finally {
@@ -175,7 +175,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("ignored collision at the root, run from a subdirectory", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -214,7 +214,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-binary-marker", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -237,14 +237,14 @@ describe("restack-layer legacy cases", () => {
       expect(result.stderr).toBe("restack-layer: conflict marker left in round\n");
       await tip("feat/b", rebasedB, state.oldB);
       await tip("feat/c", state.oldC);
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("layer-readme-underline", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -257,7 +257,7 @@ describe("restack-layer legacy cases", () => {
 
       await staleB();
       await layerSuccess(
-        "rebased feat/b onto feat/a, run the standing checks, then skills restack-layer --push",
+        "rebased feat/b onto feat/a, run the standing checks, then renga restack-layer --push",
       );
 
       await writeFixture(state.repo, "README", "Heading\n=======\n");
@@ -272,7 +272,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-fork-point-missing", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -295,14 +295,14 @@ describe("restack-layer legacy cases", () => {
       const result = await refusal(reason);
       expect(result.stderr).toBe(`restack-layer: ${reason}\n`);
       await unchanged();
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe("");
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe("");
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("layer-rebase-hook-failure", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -324,18 +324,18 @@ describe("restack-layer legacy cases", () => {
       expect(existsSync(join(state.repo, ".git/rebase-merge"))).toBe(false);
 
       expect(existsSync(join(state.repo, ".git/rebase-apply"))).toBe(false);
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe("");
-      await git(["config", "branch.feat/b.skills-restack-lease", state.oldB]);
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe("");
+      await git(["config", "branch.feat/b.renga-restack-lease", state.oldB]);
 
       await refusal("cannot rebase feat/b onto feat/a:");
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("layer-abort-origin-synced", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -365,7 +365,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-stale-origin-moved", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -376,7 +376,7 @@ describe("restack-layer legacy cases", () => {
 
       await staleB();
       await layerSuccess(
-        "rebased feat/b onto feat/a, run the standing checks, then skills restack-layer --push",
+        "rebased feat/b onto feat/a, run the standing checks, then renga restack-layer --push",
       );
 
       const rebasedB = await git(["rev-parse", "feat/b"]);
@@ -391,14 +391,14 @@ describe("restack-layer legacy cases", () => {
       expect(result.stderr).toBe(`restack-layer: ${movedOrigin}\n`);
       await tip("feat/b", rebasedB, racedB);
       await tip("feat/c", state.oldC);
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("layer-origin-fork-fallback", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -417,7 +417,7 @@ describe("restack-layer legacy cases", () => {
       await git(["reflog", "expire", "--expire=all", "refs/remotes/origin/main"]);
 
       await git(["checkout", "--quiet", "feat/b"]);
-      await git(["config", "branch.feat/b.skills-base", "origin/main"]);
+      await git(["config", "branch.feat/b.renga-base", "origin/main"]);
       state.oldB = await git(["rev-parse", "feat/b"]);
 
       state.oldC = await git(["rev-parse", "feat/c"]);
@@ -426,20 +426,20 @@ describe("restack-layer legacy cases", () => {
       ).toBe("");
 
       await layerSuccess(
-        "rebased feat/b onto origin/main, run the standing checks, then skills restack-layer --push",
+        "rebased feat/b onto origin/main, run the standing checks, then renga restack-layer --push",
       );
 
       await git(["merge-base", "--is-ancestor", "origin/main", "feat/b"]);
       await tip("feat/b", await git(["rev-parse", "feat/b"]), state.oldB);
       await tip("feat/c", state.oldC);
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("layer-squash-recovery", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -478,7 +478,7 @@ describe("restack-layer legacy cases", () => {
 
       const before = await holderState(holder);
 
-      const reason = `lease-rebase: rebase conflict on feat/b onto origin/main, row 2 of Proj, held by ${holder}, then skills restack-layer --onto origin/main ${oldA}`;
+      const reason = `lease-rebase: rebase conflict on feat/b onto origin/main, row 2 of Proj, held by ${holder}, then renga restack-layer --onto origin/main ${oldA}`;
       const result = await run(leaseRebase, ["origin/main", oldA, "feat/b", "feat/c"]);
       expect(result.code, result.stderr).toBe(1);
 
@@ -496,8 +496,8 @@ describe("restack-layer legacy cases", () => {
         await git([`--git-dir=${state.origin}`, "rev-parse", "main"]),
       );
 
-      expect(await config("branch.feat/b.skills-restack-onto")).toBe(`origin/main ${oldA}`);
-      expect(await config("branch.feat/b.skills-base")).toBe("feat/a");
+      expect(await config("branch.feat/b.renga-restack-onto")).toBe(`origin/main ${oldA}`);
+      expect(await config("branch.feat/b.renga-base")).toBe("feat/a");
 
       await unchanged();
       await refusal("unmerged paths in feat/b: round");
@@ -510,7 +510,7 @@ describe("restack-layer legacy cases", () => {
       await tip("feat/c", state.oldC);
 
       await layerSuccess(
-        `changed ${await git(["rev-parse", "--short", state.oldB])} feat: b edits round\nfeat/b is rebased, run the standing checks, then skills restack-layer --push`,
+        `changed ${await git(["rev-parse", "--short", state.oldB])} feat: b edits round\nfeat/b is rebased, run the standing checks, then renga restack-layer --push`,
       );
 
       await layerSuccess("pushed feat/b\nrebased feat/c and pushed", "--push");
@@ -524,16 +524,16 @@ describe("restack-layer legacy cases", () => {
       await git(["merge-base", "--is-ancestor", "feat/b", "feat/c"]);
       expect(await git(["rev-list", "--count", "origin/main..feat/b"])).toBe("2");
 
-      expect(await config("branch.feat/b.skills-base")).toBe("origin/main");
-      expect(await config("branch.feat/b.skills-restack-onto")).toBe("");
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe("");
+      expect(await config("branch.feat/b.renga-base")).toBe("origin/main");
+      expect(await config("branch.feat/b.renga-restack-onto")).toBe("");
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe("");
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("layer-onto-validation", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -551,15 +551,15 @@ describe("restack-layer legacy cases", () => {
       await refusal(`${oldA} is not an ancestor of feat/b`, "--onto", "feat/a", oldA);
       await unchanged();
 
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe("");
-      expect(await config("branch.feat/b.skills-restack-onto")).toBe("");
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe("");
+      expect(await config("branch.feat/b.renga-restack-onto")).toBe("");
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("layer-operation-guards", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -590,7 +590,7 @@ describe("restack-layer legacy cases", () => {
 
         await refusal(reason);
         await unchanged();
-        expect(await config("branch.feat/b.skills-restack-lease")).toBe("");
+        expect(await config("branch.feat/b.renga-restack-lease")).toBe("");
         await rm(join(state.repo, ".git", operation), { recursive: true });
       }
     } finally {
@@ -599,7 +599,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-rebase-without-unmerged", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -622,7 +622,7 @@ describe("restack-layer legacy cases", () => {
       );
 
       await unchanged();
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
       await succeed(["git", "rebase", "--abort"]);
     } finally {
       await fixture.dispose();
@@ -630,7 +630,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-active-row", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -666,7 +666,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-merge-push", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -679,7 +679,7 @@ describe("restack-layer legacy cases", () => {
 
       await staleB();
       await layerSuccess(
-        "rebased feat/b onto feat/a, run the standing checks, then skills restack-layer --push",
+        "rebased feat/b onto feat/a, run the standing checks, then renga restack-layer --push",
       );
 
       await git(["checkout", "--quiet", "-b", "merge-side"]);
@@ -695,14 +695,14 @@ describe("restack-layer legacy cases", () => {
       await refusal("merge commit in feat/b, rebase it linear", "--push");
       await tip("feat/b", rebasedB, state.oldB);
       await tip("feat/c", state.oldC);
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("layer-tracked-stale", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -719,14 +719,14 @@ describe("restack-layer legacy cases", () => {
       await refusal("tracked changes");
       await unchanged();
       expect(await readFile(join(state.repo, "b"), "utf8")).toBe("b1\ndirty\n");
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe("");
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe("");
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("layer-conflict", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -764,7 +764,7 @@ describe("restack-layer legacy cases", () => {
 
       await tip("feat/b", rebasedB, state.oldB);
       await tip("feat/c", state.oldC);
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
 
       await writeFixture(state.repo, "round", "resolved\n");
       await git(["add", "--", "round"]);
@@ -785,7 +785,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-conflict under diff.noprefix and diff.relative", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -817,7 +817,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-origin-moved", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -836,14 +836,14 @@ describe("restack-layer legacy cases", () => {
       await refusal(movedOrigin, "--push");
       await tip("feat/b", rebasedB, racedB);
       await tip("feat/c", state.oldC);
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("layer-clean", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -854,15 +854,15 @@ describe("restack-layer legacy cases", () => {
 
       await staleB();
       await refusal(
-        "feat/b is still stale on feat/a, run skills restack-layer without --push",
+        "feat/b is still stale on feat/a, run renga restack-layer without --push",
         "--push",
       );
 
       await unchanged();
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe("");
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe("");
 
       await layerSuccess(
-        "rebased feat/b onto feat/a, run the standing checks, then skills restack-layer --push",
+        "rebased feat/b onto feat/a, run the standing checks, then renga restack-layer --push",
       );
 
       const rebasedB = await git(["rev-parse", "feat/b"]);
@@ -870,10 +870,10 @@ describe("restack-layer legacy cases", () => {
 
       await tip("feat/b", rebasedB, state.oldB);
       await tip("feat/c", state.oldC);
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
 
       await layerSuccess(
-        "feat/b is rebased, run the standing checks, then skills restack-layer --push",
+        "feat/b is rebased, run the standing checks, then renga restack-layer --push",
       );
 
       await tip("feat/b", rebasedB, state.oldB);
@@ -886,7 +886,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("a single layer restack needs no ref-action", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -901,7 +901,7 @@ describe("restack-layer legacy cases", () => {
       await git(["checkout", "--quiet", "feat/c"]);
 
       await layerSuccess(
-        "rebased feat/c onto feat/b, run the standing checks, then skills restack-layer --push",
+        "rebased feat/c onto feat/b, run the standing checks, then renga restack-layer --push",
       );
 
       await layerSuccess("pushed feat/c", "--push");
@@ -913,7 +913,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-abort", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -935,7 +935,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-base-moved", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -946,7 +946,7 @@ describe("restack-layer legacy cases", () => {
 
       await staleB();
       await layerSuccess(
-        "rebased feat/b onto feat/a, run the standing checks, then skills restack-layer --push",
+        "rebased feat/b onto feat/a, run the standing checks, then renga restack-layer --push",
       );
 
       const rebasedB = await git(["rev-parse", "feat/b"]);
@@ -960,7 +960,7 @@ describe("restack-layer legacy cases", () => {
       await git(["checkout", "--quiet", "feat/b"]);
 
       await refusal(
-        "feat/b is still stale on feat/a, run skills restack-layer without --push",
+        "feat/b is still stale on feat/a, run renga restack-layer without --push",
         "--push",
       );
 
@@ -968,7 +968,7 @@ describe("restack-layer legacy cases", () => {
       await tip("feat/c", state.oldC);
 
       await layerSuccess(
-        "rebased feat/b onto feat/a, run the standing checks, then skills restack-layer --push",
+        "rebased feat/b onto feat/a, run the standing checks, then renga restack-layer --push",
       );
 
       const secondB = await git(["rev-parse", "feat/b"]);
@@ -976,7 +976,7 @@ describe("restack-layer legacy cases", () => {
 
       await tip("feat/b", secondB, state.oldB);
       await tip("feat/c", state.oldC);
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
 
       await layerSuccess("pushed feat/b\nrebased feat/c and pushed", "--push");
       await pushed();
@@ -986,7 +986,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("layer-current", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1019,7 +1019,7 @@ describe("restack-layer legacy cases", () => {
   });
 
   test.concurrent("a layer that is the default branch", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1048,14 +1048,14 @@ describe("restack-layer legacy cases", () => {
         existsSync(join(admin, "rebase-merge")) || existsSync(join(admin, "rebase-apply")),
       ).toBe(false);
 
-      expect((await command(["git", "config", "branch.feat/b.skills-restack-lease"])).code).toBe(1);
+      expect((await command(["git", "config", "branch.feat/b.renga-restack-lease"])).code).toBe(1);
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("layer-upper-conflict", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1104,7 +1104,7 @@ describe("restack-layer legacy cases", () => {
 
       await git(["checkout", "--quiet", "feat/b"]);
       await layerSuccess(
-        "rebased feat/b onto feat/a, run the standing checks, then skills restack-layer --push",
+        "rebased feat/b onto feat/a, run the standing checks, then renga restack-layer --push",
       );
 
       const rebasedB = await git(["rev-parse", "feat/b"]);
@@ -1123,7 +1123,7 @@ describe("restack-layer legacy cases", () => {
       await tip("feat/b", rebasedB);
       await tip("feat/c", state.oldC);
 
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe("");
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe("");
       expect(await holderState(holder)).toEqual(before);
 
       state.repo = holder;
@@ -1140,7 +1140,7 @@ describe("restack-layer legacy cases", () => {
 
       await tip("feat/c", rebasedC);
       await git(["merge-base", "--is-ancestor", "feat/b", "feat/c"]);
-      expect(await config("branch.feat/c.skills-restack-lease")).toBe("");
+      expect(await config("branch.feat/c.renga-restack-lease")).toBe("");
     } finally {
       await fixture.dispose();
     }
@@ -1149,12 +1149,12 @@ describe("restack-layer legacy cases", () => {
 
 describe("restack-layer series lines", () => {
   const rebased =
-    "rebased feat/b onto feat/a, run the standing checks, then skills restack-layer --push";
+    "rebased feat/b onto feat/a, run the standing checks, then renga restack-layer --push";
 
-  const rerun = "feat/b is rebased, run the standing checks, then skills restack-layer --push";
+  const rerun = "feat/b is rebased, run the standing checks, then renga restack-layer --push";
 
   test.concurrent("dropped names the commit the base already carries", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1173,7 +1173,7 @@ describe("restack-layer series lines", () => {
   });
 
   test.concurrent("changed names the hand resolved commit alone", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1196,7 +1196,7 @@ describe("restack-layer series lines", () => {
   });
 
   test.concurrent("a clean restack prints no series line", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1211,7 +1211,7 @@ describe("restack-layer series lines", () => {
   });
 
   test.concurrent("an amended parent that moves again prints no parent commit", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1238,7 +1238,7 @@ describe("restack-layer series lines", () => {
   });
 
   test.concurrent("a squash merged parent prints no dropped line", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1274,7 +1274,7 @@ describe("restack-layer series lines", () => {
 });
 
 describe("restack-layer on an unpublished layer", () => {
-  const publish = "rebased feat/b onto origin/main, run the standing checks, then skills publish";
+  const publish = "rebased feat/b onto origin/main, run the standing checks, then renga publish";
 
   async function unpublishedCase(fixture: StackCase, name: string, conflict: boolean) {
     const layer = await layerCase(fixture, name);
@@ -1299,8 +1299,8 @@ describe("restack-layer on an unpublished layer", () => {
     await git(["checkout", "--quiet", "feat/b"]);
 
     async function finished(): Promise<void> {
-      expect(await layer.config("branch.feat/b.skills-base")).toBe("origin/main");
-      const keys = await layer.command(["git", "config", "--get-regexp", "skills-restack-"]);
+      expect(await layer.config("branch.feat/b.renga-base")).toBe("origin/main");
+      const keys = await layer.command(["git", "config", "--get-regexp", "renga-restack-"]);
       expect([keys.code, keys.stdout]).toEqual([1, ""]);
 
       const origin = await layer.command([
@@ -1321,7 +1321,7 @@ describe("restack-layer on an unpublished layer", () => {
   }
 
   test.concurrent("an unpublished layer follows its squash merged parent", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1352,7 +1352,7 @@ describe("restack-layer on an unpublished layer", () => {
   });
 
   test.concurrent("an unpublished layer finishes a hand resolved conflict", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1362,7 +1362,7 @@ describe("restack-layer on an unpublished layer", () => {
         await unpublishedCase(fixture, "unpublished-conflict", true);
 
       const refused = await refusal(
-        "conflict rebasing feat/b onto origin/main, resolve it here, git add, GIT_EDITOR=true git rebase --continue, then rerun skills restack-layer",
+        "conflict rebasing feat/b onto origin/main, resolve it here, git add, GIT_EDITOR=true git rebase --continue, then rerun renga restack-layer",
         "--onto",
         "origin/main",
         oldA,
@@ -1370,9 +1370,9 @@ describe("restack-layer on an unpublished layer", () => {
 
       expect(refused.stderr).not.toContain("--push");
 
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
-      expect(await config("branch.feat/b.skills-restack-onto")).toBe(`origin/main ${oldA}`);
-      expect(await config("branch.feat/b.skills-base")).toBe("feat/a");
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-onto")).toBe(`origin/main ${oldA}`);
+      expect(await config("branch.feat/b.renga-base")).toBe("feat/a");
 
       await resolveRound();
       const oldB = await git(["rev-parse", "--short", state.oldB]);
@@ -1384,7 +1384,7 @@ describe("restack-layer on an unpublished layer", () => {
   });
 
   test.concurrent("an unpublished layer keeps its old tip when the base moves after a conflict", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1394,7 +1394,7 @@ describe("restack-layer on an unpublished layer", () => {
         await unpublishedCase(fixture, "unpublished-base-moved", true);
 
       const refused = await refusal(
-        "conflict rebasing feat/b onto origin/main, resolve it here, git add, GIT_EDITOR=true git rebase --continue, then rerun skills restack-layer",
+        "conflict rebasing feat/b onto origin/main, resolve it here, git add, GIT_EDITOR=true git rebase --continue, then rerun renga restack-layer",
         "--onto",
         "origin/main",
         oldA,
@@ -1402,9 +1402,9 @@ describe("restack-layer on an unpublished layer", () => {
 
       expect(refused.stderr).not.toContain("--push");
 
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe(state.oldB);
-      expect(await config("branch.feat/b.skills-restack-onto")).toBe(`origin/main ${oldA}`);
-      expect(await config("branch.feat/b.skills-base")).toBe("feat/a");
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe(state.oldB);
+      expect(await config("branch.feat/b.renga-restack-onto")).toBe(`origin/main ${oldA}`);
+      expect(await config("branch.feat/b.renga-base")).toBe("feat/a");
 
       await resolveRound();
       await git(["checkout", "--quiet", "main"]);
@@ -1422,7 +1422,7 @@ describe("restack-layer on an unpublished layer", () => {
   });
 
   test.concurrent("a published layer on its base still refuses a foreign cutoff", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1439,14 +1439,14 @@ describe("restack-layer on an unpublished layer", () => {
 
       await refusal(`${state.oldC} is not an ancestor of feat/b`, "--onto", "feat/a", state.oldC);
       await unchanged();
-      expect(await config("branch.feat/b.skills-base")).toBe("feat/a");
+      expect(await config("branch.feat/b.renga-base")).toBe("feat/a");
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("an unpublished layer rebased by hand records its new parent", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1460,7 +1460,7 @@ describe("restack-layer on an unpublished layer", () => {
 
       await git(["rebase", "--quiet", "--onto", "origin/main", oldA, "feat/b"]);
       await layerSuccess("feat/b already sits on feat/b", "--onto", "feat/b", "origin/main");
-      expect(await config("branch.feat/b.skills-base")).toBe("feat/a");
+      expect(await config("branch.feat/b.renga-base")).toBe("feat/a");
 
       await layerSuccess("feat/b already sits on origin/main", "--onto", "origin/main", oldA);
       await finished();
@@ -1471,21 +1471,21 @@ describe("restack-layer on an unpublished layer", () => {
 });
 
 test.concurrent("an index branch with no recorded base still refuses", async () => {
-  const fixture = await stackCase("skills-restack-layer-unrecorded-", {
+  const fixture = await stackCase("renga-restack-layer-unrecorded-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
 
   try {
     const state = await layerCase(fixture, "unrecorded");
-    await state.git(["config", "--unset", "branch.feat/a.skills-base"]);
+    await state.git(["config", "--unset", "branch.feat/a.renga-base"]);
     const before = await state.branches();
 
     const result = await state.run(restackLayer, ["-P", "Proj"]);
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
       "",
-      "restack-layer: no skills-base for feat/a\n",
+      "restack-layer: no renga-base for feat/a\n",
     ]);
 
     expect(await state.branches()).toEqual(before);
@@ -1504,14 +1504,14 @@ describe("restack-layer without -P", () => {
     );
 
     for (const branch of marked)
-      await state.git(["config", `branch.${branch}.skills-owned`, "true"]);
+      await state.git(["config", `branch.${branch}.renga-owned`, "true"]);
 
     const layer = (...args: string[]) => state.run(restackLayer, args);
     return { ...state, layer };
   }
 
   test.concurrent("a marked branch rebases, then lease pushes with its marked layers", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1527,7 +1527,7 @@ describe("restack-layer without -P", () => {
       const rebased = await layer();
       expect([rebased.code, rebased.stdout], rebased.stderr).toEqual([
         0,
-        "rebased feat/b onto feat/a, run the standing checks, then skills restack-layer --push\n",
+        "rebased feat/b onto feat/a, run the standing checks, then renga restack-layer --push\n",
       ]);
 
       await tip("feat/b", await git(["rev-parse", "feat/b"]), state.oldB);
@@ -1548,7 +1548,7 @@ describe("restack-layer without -P", () => {
   });
 
   test.concurrent("a marked branch with no recorded base rebases onto the trunk", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1560,7 +1560,7 @@ describe("restack-layer without -P", () => {
         "feat/c",
       ]);
 
-      await git(["config", "--unset", "branch.feat/a.skills-base"]);
+      await git(["config", "--unset", "branch.feat/a.renga-base"]);
 
       await git(["checkout", "--quiet", "main"]);
       await appendFile(join(state.repo, "shared"), "trunk\n");
@@ -1572,7 +1572,7 @@ describe("restack-layer without -P", () => {
       const rebased = await layer();
       expect([rebased.code, rebased.stdout], rebased.stderr).toEqual([
         0,
-        "rebased feat/a onto origin/main, run the standing checks, then skills restack-layer --push\n",
+        "rebased feat/a onto origin/main, run the standing checks, then renga restack-layer --push\n",
       ]);
 
       await tip("feat/a", await git(["rev-parse", "feat/a"]), oldA);
@@ -1593,7 +1593,7 @@ describe("restack-layer without -P", () => {
   });
 
   test.concurrent("an unmarked rowless branch refuses before any write", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1611,14 +1611,14 @@ describe("restack-layer without -P", () => {
       ]);
 
       expect(await branches()).toEqual(before);
-      expect(await config("branch.feat/b.skills-restack-lease")).toBe("");
+      expect(await config("branch.feat/b.renga-restack-lease")).toBe("");
     } finally {
       await fixture.dispose();
     }
   });
 
   test.concurrent("a conflict above names a rowless layer by its branch", async () => {
-    const fixture = await stackCase("skills-restack-layer-", {
+    const fixture = await stackCase("renga-restack-layer-", {
       assertNoGhCalls: true,
       views: "deleted",
     });

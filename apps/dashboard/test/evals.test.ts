@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { sceneAt, type EvalFilter, type FeedEvent } from "skills-core";
+import { sceneAt, type EvalFilter, type FeedEvent } from "@renga/core";
 import { EvalHistory } from "../src/views/evals.tsx";
 import { cut, events, now, stored } from "./fixture.ts";
 import { renderShell, text } from "./render.ts";

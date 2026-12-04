@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 function root(): string {
-  const path = mkdtempSync(join(tmpdir(), "skills-pack-scratch-"));
+  const path = mkdtempSync(join(tmpdir(), "renga-pack-scratch-"));
   temporary.push(path);
   return path;
 }

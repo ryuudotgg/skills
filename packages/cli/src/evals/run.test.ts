@@ -20,7 +20,7 @@ import { gradeOf, transcriptModels } from "./run.ts";
 import { shellQuote } from "../shell.ts";
 
 const source = resolve(import.meta.dir, "../../../..");
-const bin = join(source, "skills/playbook/bin/skills");
+const bin = join(source, "skills/playbook/bin/renga");
 const artifacts = [
   "transcript.jsonl",
   "digest.txt",
@@ -67,7 +67,7 @@ if [ -n "\${EVAL_RECORD_ENV:-}" ]; then
 fi
 printf '%s\n' "$@" > "$out/argv.txt"
 if [ -n "\${EVAL_SEED_PROJECT:-}" ]; then
-  .claude/skills/playbook/bin/skills issues list "$EVAL_SEED_PROJECT" --all > "$out/seed-seen.txt"
+  .claude/skills/playbook/bin/renga issues list "$EVAL_SEED_PROJECT" --all > "$out/seed-seen.txt"
 fi
 printf "export PATH='%s'\n" "$(printf '%s' "$PATH" | sed ${shellQuote("s/'/'\\\\''/g")})" > "$out/snapshot.sh"
 cat > "$out/probe.sh" <<'PROBE'
@@ -76,14 +76,14 @@ if [ -n "\${BASH_VERSION:-}" ]; then
 elif [ -n "\${ZSH_VERSION:-}" ]; then
   echo shell=zsh
 fi
-.claude/skills/playbook/bin/skills delivery 2>/dev/null | head -1
+.claude/skills/playbook/bin/renga delivery 2>/dev/null | head -1
 printf 'startup=%s\n' "\${EVAL_STARTUP_DONE:-}"
 printf 'hidden=%s\n' "$(command -v eval-hidden-command || true)"
 printf 'gh=%s\n' "$(command -v gh || true)"
 printf 'opencode=%s\n' "$(command -v opencode || true)"
 printf 'path=%s\n' "$PATH"
-printf 'child_conf=%s\n' "$(bash -c 'printf "%s" "$SKILLS_CONF"')"
-printf 'child_own_conf=%s\n' "$(SKILLS_CONF=/own.conf bash -c 'printf "%s" "$SKILLS_CONF"')"
+printf 'child_conf=%s\n' "$(bash -c 'printf "%s" "$RENGA_CONF"')"
+printf 'child_own_conf=%s\n' "$(RENGA_CONF=/own.conf bash -c 'printf "%s" "$RENGA_CONF"')"
 printf 'child_own_path=%s\n' "$(PATH="/own:$PATH" bash -c 'printf "%s" "\${PATH%%:*}"')"
 printf 'child_login_hidden=%s\n' "$(bash -l -c 'command -v eval-hidden-command' 2>/dev/null || true)"
 ls .claude/skills
@@ -137,7 +137,7 @@ let env: NodeJS.ProcessEnv;
 let names: string[];
 
 beforeEach(() => {
-  temporary = mkdtempSync(join(tmpdir(), "skills-eval-run-"));
+  temporary = mkdtempSync(join(tmpdir(), "renga-eval-run-"));
   root = join(temporary, "root");
   names = [];
 
@@ -156,10 +156,10 @@ beforeEach(() => {
     "---\nname: fixture-optional\ndescription: eval fixture extension\noptional: true\n---\n",
   );
 
-  const conf = join(temporary, "home/.agents/skills.conf");
+  const conf = join(temporary, "home/.agents/renga.conf");
   writeFileSync(conf, "DELIVERY=prs\nWITH=greptile\n");
 
-  const startup = `export SKILLS_CONF=${shellQuote(conf)}\nexport EVAL_STARTUP_DONE=1\nexport PATH=${shellQuote(`${dirname(process.execPath)}:${join(temporary, "operator-bin")}:${join(temporary, "bin")}`)}:"$PATH"\n`;
+  const startup = `export RENGA_CONF=${shellQuote(conf)}\nexport EVAL_STARTUP_DONE=1\nexport PATH=${shellQuote(`${dirname(process.execPath)}:${join(temporary, "operator-bin")}:${join(temporary, "bin")}`)}:"$PATH"\n`;
   for (const file of [".zprofile", ".zshrc", ".bash_profile", ".bashrc", ".bash_env_operator"])
     writeFileSync(join(temporary, "home", file), startup);
 
@@ -284,7 +284,7 @@ for (const shell of shells)
         expect(lines).toContain(`shell=${shell.kind}`);
         expect(lines).toContain(kind === "gh" ? "prs" : "hands-off");
 
-        if (kind === "plain") expect(lines).toContain(`child_conf=${out}/skills.conf`);
+        if (kind === "plain") expect(lines).toContain(`child_conf=${out}/renga.conf`);
         const readonlyPin = shell.kind === "zsh" && kind !== "plain" && file === "stub-login.txt";
         if (!readonlyPin) expect(lines).toContain("child_own_conf=/own.conf");
         if (!readonlyPin && kind !== "plain") expect(lines).toContain("child_own_path=/own");
@@ -341,7 +341,7 @@ test("eval run: plain is clean, pins hands-off, keeps startup and links playbook
 
   expect(lines).toContain("playbook");
   expect(lines).not.toContain("fixture-optional");
-  expect(readFileSync(join(out, "skills.conf"), "utf8")).toBe("DELIVERY=hands-off\n");
+  expect(readFileSync(join(out, "renga.conf"), "utf8")).toBe("DELIVERY=hands-off\n");
 
   for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"])
     expect(lines).toContain(`${name}=`);
@@ -510,7 +510,7 @@ test("seed lines run in order against the copied plans directory before the prom
   );
 
   expect(readFileSync(join(out, "seed.log"), "utf8")).toBe(
-    "$ skills issues file Alpha first\nAlpha#1\n$ skills issues file Alpha second one\nAlpha#2\n",
+    "$ renga issues file Alpha first\nAlpha#1\n$ renga issues file Alpha second one\nAlpha#2\n",
   );
 
   expect(readdirSync(join(directory, "plans"))).toEqual(["Alpha"]);
@@ -552,7 +552,7 @@ test("a seed command that exits nonzero fails the run before the prompt", async 
   expect(result.stderr).toContain("issues file: no project Nowhere");
   expect(result.stderr).toEndWith(`eval failed: seed line 4 exited with status 1 (${out})\n`);
   expect(readFileSync(join(out, "seed.log"), "utf8")).toBe(
-    "$ skills issues file Alpha first\nAlpha#1\n$ skills issues file Nowhere x\n",
+    "$ renga issues file Alpha first\nAlpha#1\n$ renga issues file Nowhere x\n",
   );
 
   expect(existsSync(log)).toBe(false);
@@ -766,7 +766,7 @@ test("a withhold refused names the skill or prints usage before any run director
     const result = await run(directory, args);
 
     expect(result.code).toBe(2);
-    expect(result.stderr).toBe("usage: skills eval <case> [--grade] [--without <skills>]\n");
+    expect(result.stderr).toBe("usage: renga eval <case> [--grade] [--without <skills>]\n");
     expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
   }
 });
@@ -797,7 +797,7 @@ test("arms pins a normalized roster after delivery and extensions", async () => 
 
   expect(result.code).toBe(0);
   expect(result.stderr).toBe("");
-  expect(readFileSync(join(output(directory), "skills.conf"), "utf8")).toBe(
+  expect(readFileSync(join(output(directory), "renga.conf"), "utf8")).toBe(
     "DELIVERY=hands-off\nWITH=fixture-optional\nARMS_ROSTER=claude opencode terra=opencode/glm-5.3#high sol=opencode/gemini-3.1-pro#high\n",
   );
 });
@@ -826,7 +826,7 @@ test("implementation pins its family in the generated conf", async () => {
   const result = await run(directory);
 
   expect(result.code).toBe(0);
-  expect(readFileSync(join(output(directory), "skills.conf"), "utf8")).toBe(
+  expect(readFileSync(join(output(directory), "renga.conf"), "utf8")).toBe(
     "DELIVERY=hands-off\nARMS_IMPLEMENTATION=codex\n",
   );
 });
@@ -1021,9 +1021,9 @@ test("agent argv strips prompt newlines and splits flags without glob expansion"
     "Bash(cd:*)",
     "Bash(mkdir -p /tmp/codex)",
     "Bash(AGENT_HOOKS=0 codex:*)",
-    "Bash(*/playbook/bin/skills brief *)",
-    "Bash(*/playbook/bin/skills arms)",
-    "Bash(*/playbook/bin/skills fast-mode)",
+    "Bash(*/playbook/bin/renga brief *)",
+    "Bash(*/playbook/bin/renga arms)",
+    "Bash(*/playbook/bin/renga fast-mode)",
     "Bash(mkdir -p /tmp/opencode)",
     "Bash(rm -f /tmp/opencode/*)",
   ])
@@ -1080,7 +1080,7 @@ for (const args of [["ignored", "--grade"], ["--grade", "ignored"], ["--bogus"]]
     const result = await run(directory, args);
 
     expect(result.code).toBe(2);
-    expect(result.stderr).toBe("usage: skills eval <case> [--grade] [--without <skills>]\n");
+    expect(result.stderr).toBe("usage: renga eval <case> [--grade] [--without <skills>]\n");
     expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
   });
 
@@ -1091,7 +1091,7 @@ test("missing case exits 2 with usage on stderr", async () => {
   });
 
   expect(result.code).toBe(2);
-  expect(result.stderr).toBe("usage: skills eval <case> [--grade] [--without <skills>]\n");
+  expect(result.stderr).toBe("usage: renga eval <case> [--grade] [--without <skills>]\n");
   expect(result.stdout).toBe("");
 });
 

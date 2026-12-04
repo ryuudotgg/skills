@@ -4,12 +4,12 @@ import type { Area } from "../registry.ts";
 // A fixed 4 starved the 3 core macOS runner: --parallel already runs a worker per core.
 const concurrentCases = Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2)));
 
-export const testUsage = "skills test [--all | --list | <name>...] [--jobs <n>]";
+export const testUsage = "renga test [--all | --list | <name>...] [--jobs <n>]";
 
-export const updateUsage = "skills update [--check]";
+export const updateUsage = "renga update [--check]";
 
 export const installUsage =
-  "skills install [--with <name>]... [--without <name>]... [--arms <value>] [--auto-update off|notify|on] [--hub-url <url> [--hub-network public|tailscale|local]] [--verbose]";
+  "renga install [--with <name>]... [--without <name>]... [--arms <value>] [--auto-update off|notify|on] [--hub-url <url> [--hub-network public|tailscale|local]] [--verbose]";
 
 export const install: Area = {
   verbs: [
@@ -70,7 +70,7 @@ export const install: Area = {
     {
       name: ["delivery"],
       allow: true,
-      usage: "skills delivery",
+      usage: "renga delivery",
       grammar: ["hands-off|prs", "<extension>"],
       async run(_args, ctx) {
         const { realpathSync } = await import("node:fs");
@@ -85,7 +85,7 @@ export const install: Area = {
     {
       name: ["fast-mode"],
       allow: true,
-      usage: "skills fast-mode",
+      usage: "renga fast-mode",
       grammar: ["codex=yes|no", "claude=yes|no"],
       async run(_args) {
         const { readFastModes } = await import("../fast-mode.ts");
@@ -104,7 +104,7 @@ export const install: Area = {
     {
       name: ["arms"],
       allow: true,
-      usage: "skills arms",
+      usage: "renga arms",
       grammar: [
         "<family> cli=yes|no [<tier>=<provider/model>[#variant]]...",
         "implementation=lead|codex|opencode",
@@ -147,7 +147,7 @@ export const install: Area = {
   suites: [
     {
       name: "check",
-      argv: ["sh", "skills/playbook/bin/skills", "check"],
+      argv: ["sh", "skills/playbook/bin/renga", "check"],
       files: [],
       watch: ["**"],
       seconds: 0.2,

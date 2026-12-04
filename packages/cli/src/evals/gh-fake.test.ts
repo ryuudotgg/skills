@@ -8,7 +8,7 @@ import { removeTemporary, runCommand, startCommand } from "../test/process.ts";
 let temporary: string;
 
 beforeEach(() => {
-  temporary = mkdtempSync(join(tmpdir(), "skills-gh-fake-"));
+  temporary = mkdtempSync(join(tmpdir(), "renga-gh-fake-"));
   writeFileSync(join(temporary, "pr_list.prefix"), "prefix\n");
   writeFileSync(join(temporary, "pr_list.prefix.exit"), "7\n");
   writeFileSync(join(temporary, "pr_list_--head_main"), "exact\n");

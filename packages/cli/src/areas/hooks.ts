@@ -6,7 +6,7 @@ export const hooks: Area = {
     {
       name: ["hook", "stop"],
       allow: false,
-      usage: "skills hook stop",
+      usage: "renga hook stop",
       grammar: ['{"decision": "block", "reason": <text>}'],
       async run() {
         const { stop } = await import("../hooks/stop.ts");
@@ -16,7 +16,7 @@ export const hooks: Area = {
     {
       name: ["hook", "pre-tool-use"],
       allow: false,
-      usage: "skills hook pre-tool-use",
+      usage: "renga hook pre-tool-use",
       grammar: [
         '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": <reason>}}',
       ],
@@ -29,7 +29,7 @@ export const hooks: Area = {
     {
       name: ["hook", "session-start"],
       allow: false,
-      usage: "skills hook session-start",
+      usage: "renga hook session-start",
       matcher: { claude: "startup|resume|clear|compact", codex: "startup|resume|clear|compact" },
       grammar: [
         '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":<text>}}',
@@ -43,7 +43,7 @@ export const hooks: Area = {
     {
       name: ["hook", "post-tool-use"],
       allow: false,
-      usage: "skills hook post-tool-use",
+      usage: "renga hook post-tool-use",
       grammar: ['{"decision": "block", "reason": <text>}'],
       matcher: MATCHERS,
       async run() {

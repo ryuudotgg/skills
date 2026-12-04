@@ -4,6 +4,7 @@ import {
   claudeBlock,
   agentsSpelling,
   commandFor,
+  formerCommandFor,
   hookOverrideKey,
   hookTable,
   reachesClaudeNames,
@@ -70,6 +71,10 @@ export function claudeHost(input: ClaudeHooksInput): HookHost {
       join(input.hooksDir, name),
       ...(underHome ? [`~/${join(hooksRelative, name)}`] : []),
     ],
+    formerCommands: (target) => [
+      formerCommandFor(target, input.agents),
+      formerCommandFor(target, agents),
+    ],
   };
 }
 
@@ -89,7 +94,7 @@ export function claudeHooksFallback(
   const table = hookTable.filter(({ event }) => wanted.some((entry) => entry.event === event));
   return [
     ...skips,
-    "Paste the Claude Code hooks block: https://skills.ryuu.gg/agents/claude-code",
+    "Paste the Claude Code hooks block: https://renga.ryuu.gg/agents/claude-code",
     claudeBlock(agentsSpelling(input.agents, input.home), table),
   ];
 }

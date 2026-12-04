@@ -44,10 +44,10 @@ afterEach(async () => {
 });
 
 function fixture(claude = true) {
-  const home = mkdtempSync(join(tmpdir(), "skills-install-tty-"));
+  const home = mkdtempSync(join(tmpdir(), "renga-install-tty-"));
   directories.push(home);
 
-  const conf = join(home, ".agents/skills.conf");
+  const conf = join(home, ".agents/renga.conf");
   const agents = join(home, ".agents/skills");
   const tools = join(home, "tools");
   mkdirSync(tools);
@@ -64,7 +64,7 @@ function fixture(claude = true) {
     PATH: `${tools}:/usr/bin:/bin:/usr/sbin:/sbin`,
     HOME: home,
     AGENTS_DIR: agents,
-    SKILLS_CONF: conf,
+    RENGA_CONF: conf,
     CLAUDE_HOME: join(home, ".claude"),
     CODEX_HOME: join(home, ".codex"),
     EXTRA_DIRS: join(home, "missing"),
@@ -293,7 +293,7 @@ test("PTY OpenCode tier picks save, rerun preselects them, and unticking removes
   expect((await arms(value)).stdout).not.toContain("opencode");
 }, 60_000);
 
-test("PTY skills.conf edit made during a prompt survives", async () => {
+test("PTY renga.conf edit made during a prompt survives", async () => {
   const value = fixture(false);
   mkdirSync(dirname(value.conf));
   writeFileSync(value.conf, "DELIVERY=hands-off\n");
@@ -506,10 +506,10 @@ test.each([false, true])(
 
     expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 0, timedOut: false });
     expect(output.indexOf("Delivery mode")).toBeGreaterThan(-1);
-    expect(output.indexOf("Delivery mode")).toBeLessThan(output.indexOf("skills · hands-off mode"));
+    expect(output.indexOf("Delivery mode")).toBeLessThan(output.indexOf("renga · hands-off mode"));
 
     expect(output).toMatch(
-      /skills · hands-off mode Config ~\/\.agents\/skills\.conf saved (config ~\/\.agents\/skills\.conf )?Skills \d+ linked /,
+      /renga · hands-off mode Config ~\/\.agents\/renga\.conf saved (config ~\/\.agents\/renga\.conf )?Skills \d+ linked /,
     );
 
     expect(output).toContain("Claude Code not found, agents and hooks skipped");
@@ -704,9 +704,9 @@ test("PTY prs permits an empty optional selection", async () => {
   );
 }, 30_000);
 
-test("PTY mode switches rewrite skills.rules after the confirm and reruns leave it identical", async () => {
+test("PTY mode switches rewrite renga.rules after the confirm and reruns leave it identical", async () => {
   const value = fixture();
-  const rules = join(value.home, ".codex/rules/skills.rules");
+  const rules = join(value.home, ".codex/rules/renga.rules");
 
   mkdirSync(join(value.home, ".codex"));
   mkdirSync(dirname(value.conf));
@@ -789,16 +789,16 @@ test("PTY prompts fit an 80 column terminal, show ~ paths and echo a count", asy
 
   const result = await running.result;
   const written = Bun.stripANSI(result.stdout.replaceAll(/\p{Cc}\[[\d;]*[A-HJK]/gu, "\n"));
-  const prompts = written.slice(0, written.indexOf("skills · "));
+  const prompts = written.slice(0, written.indexOf("renga · "));
   const rows = prompts.split(/\r?\n/).filter(Boolean);
 
   expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 0, timedOut: false });
   expect(rows.filter((row) => Bun.stringWidth(row) > 80)).toEqual([]);
   expect(rows.filter((row) => !/^[│◆◇└├▲]/.test(row))).toEqual([]);
   expect(prompts).not.toContain(value.home);
-  expect(screen(prompts)).toMatch(/◇ Changes ─+╮ ~\/\.codex\/rules\/skills\.rules /);
+  expect(screen(prompts)).toMatch(/◇ Changes ─+╮ ~\/\.codex\/rules\/renga\.rules /);
 
-  for (const path of ["~/opencode/opencode.jsonc", "~/.agents/skills.conf AGENT_RULES=deny"])
+  for (const path of ["~/opencode/opencode.jsonc", "~/.agents/renga.conf AGENT_RULES=deny"])
     expect(screen(prompts)).toContain(path);
 
   const echo =
@@ -822,12 +822,12 @@ test("PTY a Codex only machine gets the rules prompt and its rules file", async 
 
   expect(result.code).toBe(0);
   expect(result.timedOut).toBe(false);
-  expect(screen(result.stdout)).toContain("~/.codex/rules/skills.rules Merge a PR: add forbidden");
+  expect(screen(result.stdout)).toContain("~/.codex/rules/renga.rules Merge a PR: add forbidden");
   expect(readFileSync(value.conf, "utf8")).toBe(
     "DELIVERY=hands-off\nWITH=\nAGENT_RULES=deny\nAUTO_UPDATE=notify\n",
   );
 
-  expect(readFileSync(join(value.home, ".codex/rules/skills.rules"), "utf8")).toContain(
+  expect(readFileSync(join(value.home, ".codex/rules/renga.rules"), "utf8")).toContain(
     '["git", ["commit", "push"]], decision = "forbidden"',
   );
 }, 30_000);
@@ -990,7 +990,7 @@ test("PTY Ask writes only after confirmation and Customize saves one deny overri
     output.indexOf("Rules level"),
   );
 
-  const confirm = output.indexOf("skills.conf saved");
+  const confirm = output.indexOf("renga.conf saved");
 
   expect(output).toContain("Changes to ~/.claude/settings.json");
   expect(output).not.toContain(path);
@@ -1113,7 +1113,7 @@ test("PTY Customize keeps a saved pin and confirms dropping its duplicate line",
   expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 0, timedOut: false });
   expect(preview).toEqual(before);
   expect(screen(result.stdout)).toContain(
-    "~/.agents/skills.conf AGENT_RULES=ask AGENT_RULES_MERGE=ask",
+    "~/.agents/renga.conf AGENT_RULES=ask AGENT_RULES_MERGE=ask",
   );
 
   expect(readFileSync(value.conf, "utf8")).toBe(
@@ -1388,7 +1388,7 @@ test.each([false, true])(
     expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 0, timedOut: false });
     expect(output).toContain("Rules after hook declines");
     expect(output).toContain(`${group("pr-comment").label}: add 1 to deny`);
-    expect(output.indexOf("Rules after hook declines")).toBeLessThan(output.indexOf("skills · "));
+    expect(output.indexOf("Rules after hook declines")).toBeLessThan(output.indexOf("renga · "));
     expect(readFileSync(value.conf, "utf8")).toContain("CLAUDE_HOOK_PRE_TOOL_USE=off\n");
     expect(JSON.parse(readFileSync(path, "utf8")).permissions.deny).toContain(
       "Bash(gh pr comment:*)",
@@ -1397,11 +1397,11 @@ test.each([false, true])(
     if (declineRules) {
       const note = output.slice(
         output.indexOf("Rules after hook declines"),
-        output.indexOf("skills · "),
+        output.indexOf("renga · "),
       );
 
-      expect(note).not.toContain(group("skills-cli").label);
-      expect(readFileSync(value.conf, "utf8")).toContain("AGENT_RULES_SKILLS_CLI=off\n");
+      expect(note).not.toContain(group("renga-cli").label);
+      expect(readFileSync(value.conf, "utf8")).toContain("AGENT_RULES_RENGA_CLI=off\n");
       expect(JSON.parse(readFileSync(path, "utf8")).permissions.allow).toBeUndefined();
     }
   },
@@ -1724,7 +1724,7 @@ test.each([true, false])(
     mkdirSync(join(value.home, ".codex"));
 
     const settings = await seeded(value, "DELIVERY=hands-off\nWITH=\nAGENT_RULES=deny\n");
-    const rules = join(value.home, ".codex/rules/skills.rules");
+    const rules = join(value.home, ".codex/rules/renga.rules");
     const before = [settings, rules].map((file) => readFileSync(file, "utf8"));
 
     let preview: string[] | undefined;
@@ -1769,7 +1769,7 @@ test.each([true, false])(
     );
 
     expect(seed.code).toBe(0);
-    const path = join(value.home, ".codex/rules/skills.rules");
+    const path = join(value.home, ".codex/rules/renga.rules");
     const before = readFileSync(path, "utf8");
     expect(before).toContain('["git", ["commit", "push"]]');
 
@@ -1786,11 +1786,11 @@ test.each([true, false])(
 
     const output = screen(result.stdout);
     const note = output.slice(
-      output.indexOf("~/.codex/rules/skills.rules"),
+      output.indexOf("~/.codex/rules/renga.rules"),
       output.indexOf("Apply these Codex changes?"),
     );
 
-    expect(note).toStartWith("~/.codex/rules/skills.rules");
+    expect(note).toStartWith("~/.codex/rules/renga.rules");
     expect(note).toContain("Commit, push or open a PR: remove forbidden (weakening)");
 
     const after = readFileSync(path, "utf8");
@@ -1838,7 +1838,7 @@ test.each([true, false])(
     mkdirSync(join(value.home, ".codex"));
 
     const settings = await seeded(value, "DELIVERY=hands-off\nWITH=\nAGENT_RULES=deny\n");
-    const rules = join(value.home, ".codex/rules/skills.rules");
+    const rules = join(value.home, ".codex/rules/renga.rules");
     const publishing = group("publishing").entries;
     const block = /^(# publishing:.*\n(prefix_rule.*\n))(?:prefix_rule.*\n)+/m;
     let kept: string | undefined;
@@ -1884,7 +1884,7 @@ test("PTY owned removal names all three config surfaces as a comma list", async 
   value.env.OPENCODE_CONFIG_DIR = config;
 
   const settings = await seeded(value, "DELIVERY=hands-off\nWITH=\nAGENT_RULES=deny\n");
-  const rules = join(value.home, ".codex/rules/skills.rules");
+  const rules = join(value.home, ".codex/rules/renga.rules");
   const path = join(config, "opencode.jsonc");
   const before = [settings, rules, path].map((file) => readFileSync(file, "utf8"));
   const running = terminal(value);
@@ -1892,17 +1892,17 @@ test("PTY owned removal names all three config surfaces as a comma list", async 
   running.answer("Delivery mode", "\r");
   running.answer("Optional skills and reviewers", "\r");
   running.answer("Rules level", "\u001b[B\u001b[B\u001b[B\r");
-  running.answer("Owned rules in settings.json, skills.rules and OpenCode global config", "\r");
+  running.answer("Owned rules in settings.json, renga.rules and OpenCode global config", "\r");
   running.answer("Changes to", "\r");
 
   const result = await running.result;
 
   expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 0, timedOut: false });
   expect(screen(result.stdout)).toContain(
-    "Owned rules in settings.json, skills.rules and OpenCode global config",
+    "Owned rules in settings.json, renga.rules and OpenCode global config",
   );
 
-  expect(screen(result.stdout)).not.toContain("settings.json and skills.rules and");
+  expect(screen(result.stdout)).not.toContain("settings.json and renga.rules and");
   expect([settings, rules, path].map((file) => readFileSync(file, "utf8"))).toEqual(before);
 }, 60_000);
 
@@ -2106,7 +2106,7 @@ async function lineMatching(stream: ReadableStream<Uint8Array>, pattern: RegExp)
   throw new Error(`no line matched ${pattern} in ${text}`);
 }
 
-test("joining over tailscale offers the tailnet's skills-hub peers", async () => {
+test("joining over tailscale offers the tailnet's renga peers", async () => {
   const value = fixture(false);
   const running = terminal(value, ["--with", "hub"]);
 
@@ -2119,9 +2119,9 @@ test("joining over tailscale offers the tailnet's skills-hub peers", async () =>
   const shown = screen(result.stdout);
 
   expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 1, timedOut: false });
-  expect(shown).toContain("https://skills-hub.tail0000.ts.net");
-  expect(shown).toContain("https://skills-hub-1.tail0000.ts.net");
-  expect(shown).not.toContain("skills-hub-old");
+  expect(shown).toContain("https://renga.tail0000.ts.net");
+  expect(shown).toContain("https://renga-1.tail0000.ts.net");
+  expect(shown).not.toContain("renga-old");
   expect(shown).not.toContain("build-box");
 }, 30_000);
 
@@ -2150,7 +2150,7 @@ test("PTY delivery edit made during the hub prompt survives a flag run", async (
   expect(saved).toContain("WITH=hub\n");
 }, 30_000);
 
-test("PTY skills.conf broken during the hub prompt is left as it is", async () => {
+test("PTY renga.conf broken during the hub prompt is left as it is", async () => {
   const value = fixture(false);
   mkdirSync(dirname(value.conf));
   writeFileSync(value.conf, "DELIVERY=prs\nWITH=\n");
@@ -2182,25 +2182,25 @@ test("hub prompts join or init", async () => {
 
   expect({ code: made.code, timedOut: made.timedOut }).toEqual({ code: 0, timedOut: false });
   expect(shown).toContain(
-    "write TS_AUTHKEY=<a reusable tagged auth key> into ~/skills-hub.env, readable only by you",
+    "write TS_AUTHKEY=<a reusable tagged auth key> into ~/renga.env, readable only by you",
   );
 
-  expect(shown).toContain(`TS_HOSTNAME=skills-hub-2 ${compose} --env-file ~/skills-hub.env up -d`);
+  expect(shown).toContain(`TS_HOSTNAME=renga-2 ${compose} --env-file ~/renga.env up -d`);
   expect(shown).not.toContain("TS_AUTHKEY=<auth key>");
   expect(shown).toContain(
-    "the sidecar joins your tailnet as skills-hub-2 and serves https://skills-hub-2.tail0000.ts.net once you turn on HTTPS certificates in the Tailscale admin console; when another machine holds that name it takes one ending in -1, and https://skills-hub-2.tail0000.ts.net has to change to match",
+    "the sidecar joins your tailnet as renga-2 and serves https://renga-2.tail0000.ts.net once you turn on HTTPS certificates in the Tailscale admin console; when another machine holds that name it takes one ending in -1, and https://renga-2.tail0000.ts.net has to change to match",
   );
 
   expect(shown).toContain(
-    `skills hub init https://skills-hub-2.tail0000.ts.net --code <init code>, with the init code from ${compose} logs hub`,
+    `renga hub init https://renga-2.tail0000.ts.net --code <init code>, with the init code from ${compose} logs hub`,
   );
 
   expect(readFileSync(started.conf, "utf8")).toContain(
-    "HUB_URL=https://skills-hub-2.tail0000.ts.net\nHUB_NETWORK=tailscale\n",
+    "HUB_URL=https://renga-2.tail0000.ts.net\nHUB_NETWORK=tailscale\n",
   );
 
   const hub = await startHubFixture();
-  const inviter = mkdtempSync(join(tmpdir(), "skills-hub-inviter-"));
+  const inviter = mkdtempSync(join(tmpdir(), "renga-hub-inviter-"));
   directories.push(inviter);
   mkdirSync(join(inviter, "plans"));
 
@@ -2208,7 +2208,7 @@ test("hub prompts join or init", async () => {
   const inviterEnv: NodeJS.ProcessEnv = {
     ...suiteEnvironment(),
     HOME: inviter,
-    SKILLS_CONF: join(inviter, "skills.conf"),
+    RENGA_CONF: join(inviter, "renga.conf"),
     PLANS_DIR: join(inviter, "plans"),
     HUB_KEYS: "file",
     HUB_URL: hub.url,
@@ -2233,7 +2233,7 @@ test("hub prompts join or init", async () => {
 
     const line = await lineMatching(
       invite.stdout as ReadableStream<Uint8Array>,
-      /^skills hub join \S+ \S+$/,
+      /^renga hub join \S+ \S+$/,
     );
 
     const joiner = fixture(false);
@@ -2265,7 +2265,7 @@ test("hub prompts join or init", async () => {
 }, 60_000);
 
 test("hub start lines quote a checkout path containing >", () => {
-  const checkout = mkdtempSync(join(tmpdir(), "skills-hub->-"));
+  const checkout = mkdtempSync(join(tmpdir(), "renga-hub->-"));
   directories.push(checkout);
   mkdirSync(join(checkout, "apps/hub"), { recursive: true });
 
@@ -2278,9 +2278,9 @@ test("hub start lines quote a checkout path containing >", () => {
 
   const shown = hubReport(checkout, {
     kind: "new",
-    target: { url: "https://skills-hub.tail0000.ts.net", network: "tailscale" },
+    target: { url: "https://renga.tail0000.ts.net", network: "tailscale" },
   }).join("\n");
 
-  expect(shown).toContain(`docker compose ${files} --env-file ~/skills-hub.env up -d`);
+  expect(shown).toContain(`docker compose ${files} --env-file ~/renga.env up -d`);
   expect(shown).toContain(`docker compose ${files} logs hub`);
 });

@@ -14,7 +14,7 @@ import {
 } from "../test/fixtures.ts";
 import { removeTemporary, runCommand, suiteEnvironment } from "../test/process.ts";
 
-const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 const header = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote\n";
 
 let temporary: string;
@@ -26,13 +26,13 @@ let root: string;
 let conf: string;
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-session-"));
+  temporary = await mkdtemp(join(tmpdir(), "renga-session-"));
 
   home = join(temporary, "home");
   plans = join(temporary, "plans");
   repo = join(temporary, "repo");
   root = join(temporary, "fixture/skills");
-  conf = join(temporary, "skills.conf");
+  conf = join(temporary, "renga.conf");
 
   for (const directory of [home, plans, repo]) await mkdir(directory);
 
@@ -67,10 +67,10 @@ async function brief(content?: string, cwd = repo, overrides: NodeJS.ProcessEnv 
     CI: undefined,
     HOME: home,
     PLANS_DIR: plans,
-    SKILLS_CONF: conf,
+    RENGA_CONF: conf,
     AGENT_HOOKS: "1",
-    SKILLS_AUTO_UPDATE: "0",
-    SKILLS_MACHINE_REFRESH: "0",
+    RENGA_AUTO_UPDATE: "0",
+    RENGA_MACHINE_REFRESH: "0",
     ...overrides,
   };
 
@@ -100,7 +100,7 @@ async function index(rows: string, project = "repo") {
 }
 
 async function pinOf(cwd: string): Promise<string> {
-  const read = await runCommand(["git", "config", "--local", "--get-all", "skills.project"], {
+  const read = await runCommand(["git", "config", "--local", "--get-all", "renga.project"], {
     cwd,
     env: fixtureGitEnv(),
   });
@@ -376,7 +376,7 @@ describe("SessionBrief case ledger", () => {
     await fixtureGit(repo, ["worktree", "add", "-q", "-b", "linked", worktree]);
     await index("", "repo");
     await index("", "Pinned");
-    await fixtureGit(repo, ["config", "--local", "skills.project", "pinned"]);
+    await fixtureGit(repo, ["config", "--local", "renga.project", "pinned"]);
 
     expect(await detectProject(repo, plans)).toBe("Pinned");
     expect(await detectProject(worktree, plans)).toBe("Pinned");
@@ -390,7 +390,7 @@ describe("SessionBrief case ledger", () => {
       "this checkout is repo pinned to Pinned, not a checkout of repo",
     );
 
-    await fixtureGit(repo, ["config", "--local", "skills.project", "Gone"]);
+    await fixtureGit(repo, ["config", "--local", "renga.project", "Gone"]);
     expect(await detectProject(repo, plans)).toBe("repo");
     expect(await checkoutIs(repo, "repo", captureIo(env))).toBeUndefined();
   });
@@ -422,7 +422,7 @@ describe("SessionBrief case ledger", () => {
   });
 
   test.skipIf(process.getuid?.() === 0)(
-    "a first import that refuses names the refusal and skills plans import after the branch",
+    "a first import that refuses names the refusal and renga plans import after the branch",
     async () => {
       await index("001\tfirst\tDOING\tP1\tS\t-\t-\tmain\t2026-09-26\tnote\n");
 
@@ -432,7 +432,7 @@ describe("SessionBrief case ledger", () => {
       await writeFile(join(plans, "repo/index.tsv"), header);
       await chmod(join(plans, "repo/index.tsv"), 0);
       expect(await context()).toBe(
-        `Delivery: hands-off\nBranch: main  (0 changed, 0 untracked)\n${plans}: ${join(plans, "repo/index.tsv")}: EACCES, run it again; fix it, then run skills plans import`,
+        `Delivery: hands-off\nBranch: main  (0 changed, 0 untracked)\n${plans}: ${join(plans, "repo/index.tsv")}: EACCES, run it again; fix it, then run renga plans import`,
       );
     },
   );
@@ -445,7 +445,7 @@ describe("SessionBrief case ledger", () => {
     expect(
       await context(undefined, repo, {
         PATH: `${join(temporary, "bin")}:${process.env.PATH}`,
-        SKILLS_READ_FLOOR_MS: undefined,
+        RENGA_READ_FLOOR_MS: undefined,
       }),
     ).toBe("Delivery: hands-off");
   });
@@ -462,16 +462,16 @@ describe("update notice", () => {
 
     await writeFixture(
       root,
-      "playbook/bin/skills",
+      "playbook/bin/renga",
       '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$STUB_CALLS"\nif [ -n "${STUB_SLEEP-}" ]; then echo $$ > "$STUB_PID"; exec sleep "$STUB_SLEEP"; fi\nprintf \'%s\' "${STUB_ERR-}" >&2\nprintf \'progress\\n%s\\n\' "$STUB_LINE"\n',
     );
 
-    await chmod(join(root, "playbook/bin/skills"), 0o755);
+    await chmod(join(root, "playbook/bin/renga"), 0o755);
   });
 
   function stub(line: string, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
     return {
-      SKILLS_AUTO_UPDATE: undefined,
+      RENGA_AUTO_UPDATE: undefined,
       STUB_CALLS: calls,
       STUB_LINE: line,
       STUB_PID: join(temporary, "update-pid"),
@@ -508,7 +508,7 @@ describe("update notice", () => {
 
   test("notify starts one check a day and shows its line once after the delivery line", async () => {
     const env = stub(`available v9.9.9 ${out}`);
-    const notice = `Skills v9.9.9 is out: ${out}. Run skills update.`;
+    const notice = `Renga v9.9.9 is out: ${out}. Run renga update.`;
 
     expect(await session("AUTO_UPDATE=notify\n", env)).toEqual({
       text: "Delivery: hands-off\nBranch: main  (0 changed, 0 untracked)",
@@ -542,7 +542,7 @@ describe("update notice", () => {
 
   test("on runs the full update and shows the updated line once", async () => {
     const env = stub(`updated v1.0.0 -> v9.9.9 ${out}`);
-    const notice = `Skills updated v1.0.0 -> v9.9.9: ${out}.`;
+    const notice = `Renga updated v1.0.0 -> v9.9.9: ${out}.`;
 
     await session("AUTO_UPDATE=on\n", env);
     await finished();
@@ -554,14 +554,14 @@ describe("update notice", () => {
 
   const installerErr = [
     "rules  publishing add 9 to deny",
-    "left   skills-cli add 3 to allow (weakening, stdin is not a terminal; edit /x/settings.json by hand to apply it)",
+    "left   renga-cli add 3 to allow (weakening, stdin is not a terminal; edit /x/settings.json by hand to apply it)",
     "left   codex publishing remove forbidden (weakening, stdin is not a terminal; rerun ./install.sh in a terminal to apply it)",
     "",
   ].join("\n");
 
   test("on names held rule changes beside the updated line once", async () => {
     const env = stub(`updated v1.0.0 -> v9.9.9 ${out}`, { STUB_ERR: installerErr });
-    const notice = `Skills updated v1.0.0 -> v9.9.9: ${out}. Rule changes held: 2. Run ./install.sh at a terminal.`;
+    const notice = `Renga updated v1.0.0 -> v9.9.9: ${out}. Rule changes held: 2. Run ./install.sh at a terminal.`;
 
     await session("AUTO_UPDATE=on\n", env);
     expect(await finished()).toMatchObject({ line: `updated v1.0.0 -> v9.9.9 ${out}`, held: 2 });
@@ -585,7 +585,7 @@ describe("update notice", () => {
     await session("AUTO_UPDATE=on\n", env);
     expect((await finished()).held).toBeUndefined();
 
-    expect((await session(undefined, env)).system).toBe("Skills update refused: install failed.");
+    expect((await session(undefined, env)).system).toBe("Renga update refused: install failed.");
   });
 
   test("a state file with no held count shows the plain updated line", async () => {
@@ -601,7 +601,7 @@ describe("update notice", () => {
     );
 
     expect((await session("AUTO_UPDATE=on\n", stub("current v9.9.9"))).system).toBe(
-      `Skills updated v1.0.0 -> v9.9.9: ${out}.`,
+      `Renga updated v1.0.0 -> v9.9.9: ${out}.`,
     );
   });
 
@@ -613,7 +613,7 @@ describe("update notice", () => {
     await finished();
 
     expect((await session(undefined, env)).system).toBe(
-      `Skills v9.9.9 is out: ${out}. Run skills update.`,
+      `Renga v9.9.9 is out: ${out}. Run renga update.`,
     );
   });
 
@@ -624,7 +624,7 @@ describe("update notice", () => {
     await finished();
 
     expect((await session(undefined, env)).system).toBe(
-      "Skills update refused: HEAD is on feat/x, not main.",
+      "Renga update refused: HEAD is on feat/x, not main.",
     );
 
     const saved = JSON.parse(await readFile(state, "utf8"));
@@ -670,7 +670,7 @@ describe("update notice", () => {
   test.each([
     ["off", "AUTO_UPDATE=off\n", {}],
     ["CI", "AUTO_UPDATE=notify\n", { CI: "true" }],
-    ["SKILLS_AUTO_UPDATE=0", "AUTO_UPDATE=notify\n", { SKILLS_AUTO_UPDATE: "0" }],
+    ["RENGA_AUTO_UPDATE=0", "AUTO_UPDATE=notify\n", { RENGA_AUTO_UPDATE: "0" }],
     ["CI with the key unset", "", { CI: "1" }],
   ] as const)("%s starts nothing and shows no update line", async (_name, content, extra) => {
     const result = await session(content, { ...stub("current v1.0.0"), ...extra });

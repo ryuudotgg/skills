@@ -42,8 +42,8 @@ function docsImportClosure(): string[] {
     visited.add(file);
 
     for (const { path: specifier } of transpiler.scanImports(readFileSync(file, "utf8"))) {
-      if (specifier === "skills-cli" || specifier.startsWith("skills-cli/")) {
-        const subpath = `.${specifier.slice("skills-cli".length)}`;
+      if (specifier === "@renga/cli" || specifier.startsWith("@renga/cli/")) {
+        const subpath = `.${specifier.slice("@renga/cli".length)}`;
         expect(exported[subpath]).toBeDefined();
         subpaths.add(subpath);
         pending.push(join(cli, exported[subpath]!));
@@ -111,7 +111,7 @@ function spawnedCliClosure(): string[] {
 async function fixture(): Promise<string> {
   const repo = await createRepo();
   repositories.push(repo);
-  await fixtureGit(repo, ["config", "branch.main.skills-base", "main"]);
+  await fixtureGit(repo, ["config", "branch.main.renga-base", "main"]);
 
   return repo;
 }
@@ -279,7 +279,7 @@ describe("selection", () => {
       "bun.lock",
       "bunfig.toml",
       "tsconfig.json",
-      "skills/playbook/bin/skills",
+      "skills/playbook/bin/renga",
     ])
       expect(selectPaths(suites, [path])).toEqual(suites);
   });
@@ -350,18 +350,18 @@ describe("selection", () => {
     expect(await selectSuites(repo, suites)).toEqual([]);
   });
 
-  test("uses origin/main when no skills-base is configured", async () => {
+  test("uses origin/main when no renga-base is configured", async () => {
     const repo = await fixture();
-    await fixtureGit(repo, ["config", "--unset", "branch.main.skills-base"]);
+    await fixtureGit(repo, ["config", "--unset", "branch.main.renga-base"]);
     await fixtureGit(repo, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
     await writeFixture(repo, "scripts/x.py");
 
     expect((await selectSuites(repo, suites)).map((suite) => suite.name).sort()).toEqual(["check"]);
   });
 
-  test("warns and uses origin/main when skills-base does not resolve", async () => {
+  test("warns and uses origin/main when renga-base does not resolve", async () => {
     const repo = await fixture();
-    await fixtureGit(repo, ["config", "branch.main.skills-base", "missing"]);
+    await fixtureGit(repo, ["config", "branch.main.renga-base", "missing"]);
     await fixtureGit(repo, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
     await writeFixture(repo, "install.sh");
     let stderr = "";
@@ -374,12 +374,12 @@ describe("selection", () => {
       ).map((suite) => suite.name),
     ).toEqual(["check", "bun"]);
 
-    expect(stderr).toBe("test: skills-base missing does not resolve, using origin/main\n");
+    expect(stderr).toBe("test: renga-base missing does not resolve, using origin/main\n");
   });
 
   test("falls back with stderr when neither base resolves", async () => {
     const repo = await fixture();
-    await fixtureGit(repo, ["config", "branch.main.skills-base", "missing"]);
+    await fixtureGit(repo, ["config", "branch.main.renga-base", "missing"]);
     let stderr = "";
 
     expect(
@@ -396,7 +396,7 @@ describe("selection", () => {
     await fixtureGit(repo, ["checkout", "-q", "--orphan", "unrelated"]);
     await writeFixture(repo, "unrelated", "separate history");
     await commitFixture(repo);
-    await fixtureGit(repo, ["config", "branch.unrelated.skills-base", "main"]);
+    await fixtureGit(repo, ["config", "branch.unrelated.renga-base", "main"]);
 
     let stderr = "";
 
@@ -450,7 +450,7 @@ async function graphFixture(helper = true): Promise<string> {
     "used.ts": 'import { helper } from "./helper.ts";\nexport const used = helper;\n',
     "other.test.ts": 'import { other } from "./other.ts";\nexport const seen = other;\n',
     "other.ts": "export const other = 1;\n",
-    "cli.test.ts": 'export const bin = "skills/playbook/bin/skills";\n',
+    "cli.test.ts": 'export const bin = "skills/playbook/bin/renga";\n',
     "host.test.ts": 'import { host } from "./host.ts";\nexport const seen = host;\n',
     "host.ts": 'export const host = () => new Worker(new URL("./worker.ts", import.meta.url));\n',
     "worker.ts": "export const worker = 1;\n",
@@ -501,7 +501,7 @@ describe("affected tests", () => {
     expect(files).not.toContain(`${source}/stack/lease-rebase.test.ts`);
   });
 
-  test("a core change reaches the CLI tests that import skills-core", async () => {
+  test("a core change reaches the CLI tests that import @renga/core", async () => {
     const files = await affectedTests(root, bunSuite(), [
       { path: "packages/core/src/leases.ts", deleted: false },
     ]);
@@ -631,7 +631,7 @@ describe("affected tests", () => {
 
   test("a diff with no resolved base selects every bun test file", async () => {
     const repo = await graphFixture();
-    await fixtureGit(repo, ["config", "branch.main.skills-base", "missing"]);
+    await fixtureGit(repo, ["config", "branch.main.renga-base", "missing"]);
     await writeFixture(repo, join(source, "other.ts"), "export const other = 2;\n");
 
     expect(await selectSuites(repo, [graphed], () => {})).toEqual([graphed]);
@@ -682,7 +682,7 @@ describe("process tests", () => {
   });
 
   test.each([
-    'const bin = join(root, "playbook/bin/skills");',
+    'const bin = join(root, "playbook/bin/renga");',
     "await run(['sh', 'hooks/reply-guard.sh']);",
     "const entry = `${directory}/cli.ts`;",
     '  import { withLock } from "./lock.ts";',

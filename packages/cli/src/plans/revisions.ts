@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { parseTime } from "skills-core";
+import { parseTime } from "@renga/core";
 import type { Io } from "../io.ts";
 import { isCtxSlug } from "./batch.ts";
 import { createDurably, decodeUtf8, plansDir, projectDir, readIfPresent } from "./index-tsv.ts";

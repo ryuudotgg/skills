@@ -1,5 +1,5 @@
 import { join as joinPath } from "node:path";
-import { INVITE } from "skills-core";
+import { INVITE } from "@renga/core";
 import type { Io } from "../io.ts";
 import { tryLock } from "../lock.ts";
 import { openPlansStore } from "../plans/commit.ts";
@@ -163,7 +163,7 @@ async function enteredCode(prompt: string): Promise<string | typeof interrupted>
 
 function requiredUrl(env: NodeJS.ProcessEnv): string {
   const url = hubSetting(env, "HUB_URL");
-  if (url === undefined) throw new Refusal("no HUB_URL, set it in the environment or skills.conf");
+  if (url === undefined) throw new Refusal("no HUB_URL, set it in the environment or renga.conf");
   return url;
 }
 

@@ -1,7 +1,7 @@
 import { processIo } from "../io.ts";
 import type { Area } from "../registry.ts";
 
-export const greenUsage = "skills pr green [<n>...] [--interval s] [--timeout s]";
+export const greenUsage = "renga pr green [<n>...] [--interval s] [--timeout s]";
 
 export const pr: Area = {
   verbs: [
@@ -36,7 +36,7 @@ export const pr: Area = {
       name: ["pr", "watch"],
       allow: true,
       usage:
-        "skills pr watch [--pr <n>] [--stack | --queued-stack [--stack-prs <n,...>]] [--status-only] [--allow-draft] [--pretty] [--interval s] [--sweep-interval s] [--timeout s] [--max-query-errors n] [--owner o --repo r]",
+        "renga pr watch [--pr <n>] [--stack | --queued-stack [--stack-prs <n,...>]] [--status-only] [--allow-draft] [--pretty] [--interval s] [--sweep-interval s] [--timeout s] [--max-query-errors n] [--owner o --repo r]",
       grammar: [
         'NDJSON: {"schemaVersion":1,"sequence":n,"observedAt":"ISO-8601","mode":"single|stack|queued-stack","kind":"QUEUE|STATUS|WAITING|ADVANCE|RETRY|READY|COMPLETE|BLOCKER|TIMEOUT","terminal":boolean,...}; terminal verdicts include exitCode',
         "--pretty: QUEUE: captured <n> PR[s] bottom-to-top: #<n>[,#<n>...]",
@@ -64,7 +64,7 @@ export const pr: Area = {
     {
       name: ["pr", "retitle"],
       allow: false,
-      usage: 'skills pr retitle <n> "<title>"',
+      usage: 'renga pr retitle <n> "<title>"',
       grammar: ["#<n> retitled", "#<n> unchanged"],
       async run(args, ctx) {
         const { retitleVerb } = await import("../pr/retitle.ts");

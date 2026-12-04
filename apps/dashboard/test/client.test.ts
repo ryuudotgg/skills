@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { feedLines, type FeedEvent, type SyncState } from "skills-core";
+import { feedLines, type FeedEvent, type SyncState } from "@renga/core";
 import { startFeed, startSync, startWithheld, type FeedSnapshot } from "../src/client.ts";
 
 function event(id: string, wall: number): FeedEvent {

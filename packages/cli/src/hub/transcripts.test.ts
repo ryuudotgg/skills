@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import { Database } from "bun:sqlite";
 import { appendFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { SessionPolicy } from "skills-core";
+import type { SessionPolicy } from "@renga/core";
 import { chunkTranscripts } from "../sessions/chunks.ts";
 import { sessionLines } from "../sessions/ledger.ts";
 import { localLinks } from "../sessions/policy.ts";

@@ -20,7 +20,7 @@ import {
   type Facts,
   type SessionPolicy,
   type TranscriptRecord,
-} from "skills-core";
+} from "@renga/core";
 import { importStore } from "../plans/import.ts";
 import { settleRelocation, writePending } from "../plans/relocations.ts";
 import { appendEvent, blobBytes, openStore, write, type Store } from "../plans/store.ts";
@@ -247,7 +247,7 @@ function hookPayload(session: string, transcript: string, cwd: string): string {
 }
 
 export async function ledgerMachine(): Promise<LedgerMachine> {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "skills-sessions-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "renga-sessions-")));
   try {
     return { root, hooks: await layOut(root), close: () => removeTemporary(root) };
   } catch (error) {

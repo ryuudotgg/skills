@@ -181,7 +181,7 @@ test("fresh Codex hooks file and fresh Codex hooks rerun", () => {
     expect(output).toContain(`codex  add ${event} ${commandFor(target, value.agents)}\n`);
   }
 
-  expect(value.write()).toBe(`codex  ${value.path} already holds every skills hook\n`);
+  expect(value.write()).toBe(`codex  ${value.path} already holds every Renga hook\n`);
   expect(readFileSync(value.path, "utf8")).toBe(content);
   expect(statSync(value.path).ino).toBe(before.ino);
   expect(statSync(value.path).mtimeMs).toBe(before.mtimeMs);
@@ -246,7 +246,7 @@ test("current skills commands under unreachable matchers move without changing p
   expect(pre).toHaveLength(3);
 
   expect(output).toContain(`codex  drop PreToolUse ${command} (matcher Write misses Bash)`);
-  expect(output).not.toContain("already holds every skills hook");
+  expect(output).not.toContain("already holds every Renga hook");
   expect(output).toContain("open codex, run /hooks, trust the new entries once");
 });
 

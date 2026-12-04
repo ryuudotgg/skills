@@ -89,17 +89,17 @@ function heldCount(stderr: string): number {
 export function updateNotice(line: string, held = 0): string | undefined {
   const updated = /^updated (v\S+) -> (v\S+) (\S+)$/.exec(line);
   if (updated) {
-    const notice = `Skills updated ${updated[1]} -> ${updated[2]}: ${updated[3]}.`;
+    const notice = `Renga updated ${updated[1]} -> ${updated[2]}: ${updated[3]}.`;
     return held > 0
       ? `${notice} Rule changes held: ${held}. Run ./install.sh at a terminal.`
       : notice;
   }
 
   const available = /^available (v\S+) (\S+)$/.exec(line);
-  if (available) return `Skills ${available[1]} is out: ${available[2]}. Run skills update.`;
+  if (available) return `Renga ${available[1]} is out: ${available[2]}. Run renga update.`;
 
   const refused = /^refused (.+)$/.exec(line);
-  return refused ? `Skills update refused: ${refused[1]}.` : undefined;
+  return refused ? `Renga update refused: ${refused[1]}.` : undefined;
 }
 
 function launch(
@@ -127,7 +127,7 @@ export async function sessionNotice(
   root: string,
   now = Date.now(),
 ): Promise<string | undefined> {
-  if (env.CI !== undefined || env.SKILLS_AUTO_UPDATE === "0") return undefined;
+  if (env.CI !== undefined || env.RENGA_AUTO_UPDATE === "0") return undefined;
 
   const config = readDeliveryConfig(env);
   if (config.invalid) return undefined;
@@ -179,7 +179,7 @@ export async function recordUpdate(
   if (!agents) return 1;
 
   const result = await read(
-    [join(root, "playbook/bin/skills"), "update", ...(mode === "check" ? ["--check"] : [])],
+    [join(root, "playbook/bin/renga"), "update", ...(mode === "check" ? ["--check"] : [])],
     { cwd: dirname(root), env, deadline: RUN_DEADLINE },
   );
 

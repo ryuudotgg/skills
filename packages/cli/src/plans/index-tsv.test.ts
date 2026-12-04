@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { COLUMNS } from "skills-core";
+import { COLUMNS } from "@renga/core";
 import { decodeUtf8, parseIndexText } from "./index-tsv.ts";
 
 test.each(["\r\n", "\r", "\n"])("index text splits %j and skips blank lines", (separator) => {

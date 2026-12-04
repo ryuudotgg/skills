@@ -9,7 +9,7 @@ import {
   statSync,
 } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
-import { compareEvents, type Stamp } from "skills-core";
+import { compareEvents, type Stamp } from "@renga/core";
 import { createDurably, readIfPresent, replaceDurably, syncDirectory } from "./index-tsv.ts";
 import { recordConflict } from "./outbox.ts";
 import { stagingName } from "./staging.ts";

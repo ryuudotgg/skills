@@ -2,22 +2,22 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { COLUMNS } from "skills-core";
+import { COLUMNS } from "@renga/core";
 import { fixtureGit, writeFixture } from "../test/fixtures.ts";
 import { removeTemporary, runCommand, suiteEnvironment } from "../test/process.ts";
 import { findOverlaps, frontmatterBlockers, type OverlapPlan } from "./overlap.ts";
 
-const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 let temporary: string;
 let plans: string;
 let repo: string;
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-overlap-"));
+  temporary = await mkdtemp(join(tmpdir(), "renga-overlap-"));
   plans = join(temporary, "plans");
   repo = join(temporary, "fixture");
 
-  await writeFixture(temporary, "skills.conf", "DELIVERY=hands-off\n");
+  await writeFixture(temporary, "renga.conf", "DELIVERY=hands-off\n");
   await fixtureGit(temporary, ["init", "-q", "-b", "main", repo]);
   await writeFixture(repo, "shared.ts", "first second\n");
   await writeFixture(repo, "other.ts", "third\n");
@@ -42,7 +42,7 @@ function lint(args: readonly string[], cwd = repo) {
     env: {
       ...suiteEnvironment(),
       PLANS_DIR: plans,
-      SKILLS_CONF: join(temporary, "skills.conf"),
+      RENGA_CONF: join(temporary, "renga.conf"),
     },
     timeout: 60_000,
   });

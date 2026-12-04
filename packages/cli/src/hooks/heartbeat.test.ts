@@ -19,7 +19,7 @@ import {
   POLICY_EVENT,
   secondStamp,
   SESSION_EVENT,
-} from "skills-core";
+} from "@renga/core";
 import { importStore } from "../plans/import.ts";
 import { readLeaseLine, recordHeld } from "../plans/leases.ts";
 import * as store from "../plans/store.ts";
@@ -50,7 +50,7 @@ afterEach(() => {
 type Fixture = { home: string; root: string; repo: string; state: string; env: NodeJS.ProcessEnv };
 
 async function fixture(status = "DOING", views: Views = "deleted"): Promise<Fixture> {
-  const home = mkdtempSync(join(tmpdir(), "skills-heartbeat-"));
+  const home = mkdtempSync(join(tmpdir(), "renga-heartbeat-"));
   temporary.push(home);
 
   const root = join(home, "Plans");
@@ -501,7 +501,7 @@ test("a view that still says TODO does not stop a DOING row from beating", async
 
 test("a row that leaves DOING before the write lock gets no heartbeat", async () => {
   const fix = await fixture();
-  const cli = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+  const cli = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
   let raced = 0;
   const spy = spyOn(store, "write").mockImplementation((held, edit) => {
     raced += 1;
@@ -533,7 +533,7 @@ test("a checkout pinned to its project beats and owns its stack under any folder
   expect(await beat(payload(fix, "unpinned", moved), fix.env)).toBe("idle");
   expect((await projectIndexes(undefined, captureIo(fix.env, moved))).owners).toEqual([]);
 
-  await fixtureGit(moved, ["config", "--local", "skills.project", "demo"]);
+  await fixtureGit(moved, ["config", "--local", "renga.project", "demo"]);
 
   expect(await beat(payload(fix, "pinned", moved), fix.env)).toBe("written");
   expect(heartbeats(fix.root)).toEqual([
@@ -559,8 +559,8 @@ test("a pin beside another repository's key beats only once the remotes point ba
   renameSync(fix.repo, moved);
 
   await fixtureGit(moved, ["remote", "add", "origin", "https://example.com/acme/other"]);
-  await fixtureGit(moved, ["config", "--local", "skills.project", "demo"]);
-  await fixtureGit(moved, ["config", "--local", "skills.repo", "example.com/acme/demo"]);
+  await fixtureGit(moved, ["config", "--local", "renga.project", "demo"]);
+  await fixtureGit(moved, ["config", "--local", "renga.repo", "example.com/acme/demo"]);
 
   expect(await beat(payload(fix, "copied", moved), fix.env)).toBe("idle");
   expect(heartbeats(fix.root)).toEqual([]);
@@ -579,7 +579,7 @@ test("a pin naming a project with no index leaves the stack unowned, not the mai
 
   expect((await projectIndexes(undefined, captureIo(fix.env, fix.repo))).owners).toHaveLength(1);
 
-  await fixtureGit(fix.repo, ["config", "--local", "skills.project", "beta"]);
+  await fixtureGit(fix.repo, ["config", "--local", "renga.project", "beta"]);
 
   expect((await projectIndexes(undefined, captureIo(fix.env, fix.repo))).owners).toEqual([]);
 });

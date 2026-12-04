@@ -70,11 +70,11 @@ A write arm takes this one, which denies the usual spellings of every publishing
   {"action": "shell", "resource": "*/gh *", "effect": "deny"},
   {"action": "shell", "resource": "gt *", "effect": "deny"},
   {"action": "shell", "resource": "*/gt *", "effect": "deny"},
-  {"action": "shell", "resource": "*skills publish*", "effect": "deny"},
-  {"action": "shell", "resource": "*skills takeover*", "effect": "deny"},
-  {"action": "shell", "resource": "*skills fix-round*", "effect": "deny"},
-  {"action": "shell", "resource": "*skills lease-rebase*", "effect": "deny"},
-  {"action": "shell", "resource": "*skills restack-layer*", "effect": "deny"}
+  {"action": "shell", "resource": "*renga publish*", "effect": "deny"},
+  {"action": "shell", "resource": "*renga takeover*", "effect": "deny"},
+  {"action": "shell", "resource": "*renga fix-round*", "effect": "deny"},
+  {"action": "shell", "resource": "*renga lease-rebase*", "effect": "deny"},
+  {"action": "shell", "resource": "*renga restack-layer*", "effect": "deny"}
 ]}
 ```
 

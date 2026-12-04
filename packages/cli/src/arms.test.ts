@@ -20,9 +20,9 @@ let conf: string;
 let env: NodeJS.ProcessEnv;
 
 beforeEach(() => {
-  temporary = mkdtempSync(join(tmpdir(), "skills-arms-"));
-  conf = join(temporary, "skills.conf");
-  env = { ...suiteEnvironment(), HOME: temporary, SKILLS_CONF: conf, PATH: "/usr/bin:/bin" };
+  temporary = mkdtempSync(join(tmpdir(), "renga-arms-"));
+  conf = join(temporary, "renga.conf");
+  env = { ...suiteEnvironment(), HOME: temporary, RENGA_CONF: conf, PATH: "/usr/bin:/bin" };
 });
 
 afterEach(async () => {
@@ -54,7 +54,7 @@ test("no config resolves to Claude and Codex", () => {
   });
 });
 
-test("skills arms without a conf prints the default families and CLI availability", async () => {
+test("renga arms without a conf prints the default families and CLI availability", async () => {
   const result = await arms();
   expect(result.code).toBe(0);
   expect(result.stdout).toBe("claude cli=no\ncodex cli=no\nimplementation=lead\n");

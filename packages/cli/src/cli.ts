@@ -28,7 +28,7 @@ const verbs = areas.flatMap((area) => area.verbs);
 const repo = resolve(import.meta.dir, "../../..");
 
 function usage(): string {
-  return `usage: skills [--root <skills dir>] <verb>\n\n${verbs.map((verb) => verb.usage).join("\n")}\n`;
+  return `usage: renga [--root <skills dir>] <verb>\n\n${verbs.map((verb) => verb.usage).join("\n")}\n`;
 }
 
 export async function main(argv: readonly string[]): Promise<number> {
@@ -67,7 +67,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   const ctx: Context = {
     root,
     repo: dirname(root),
-    bin: join(repo, "skills/playbook/bin/skills"),
+    bin: join(repo, "skills/playbook/bin/renga"),
     verbs,
     suites,
   };

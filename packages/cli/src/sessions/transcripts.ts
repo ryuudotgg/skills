@@ -10,7 +10,7 @@ import {
   type SessionStats,
   type Usage,
   type UsageField,
-} from "skills-core";
+} from "@renga/core";
 import { sha256 } from "../plans/store.ts";
 import {
   childPath,

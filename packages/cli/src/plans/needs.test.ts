@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { IndexRow } from "skills-core";
+import type { IndexRow } from "@renga/core";
 import { leftLine, selectBatch } from "./batch.ts";
 import { heldLine, refusalLine, type Unmet } from "./needs.ts";
 
@@ -35,7 +35,7 @@ test("each line names what is missing and where it runs", () => {
   );
 
   expect(heldLine("001", { ...unmet, noFacts: true })).toBe(
-    "held 001: needs docker,node, this machine has no facts yet, run skills machine refresh; run on Other, Spare",
+    "held 001: needs docker,node, this machine has no facts yet, run renga machine refresh; run on Other, Spare",
   );
 });
 

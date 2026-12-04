@@ -45,7 +45,7 @@ function minutes(key: string, count: number): Reading {
 
 export const tasks: readonly Task[] = [
   {
-    name: "skills audit digest",
+    name: "renga audit digest",
     per: "machine",
     read(config) {
       const setting = single(config, digestKey);
@@ -81,7 +81,7 @@ export const tasks: readonly Task[] = [
     read: (config) => everyMinutes(config, threadsResumeKey),
   },
   {
-    name: "skills digest",
+    name: "renga digest",
     per: "machine",
     read(config) {
       const setting = single(config, digestWeeklyKey);

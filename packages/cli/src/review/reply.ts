@@ -87,7 +87,7 @@ export async function runReply(
     const thread = threads.find((entry) => entry.comments.some((comment) => comment.url === url));
     if (!thread) throw new Error(`${url} is not in a review thread on PR ${number}`);
 
-    const lock = join(tmpdir(), `skills-review-${thread.id.replace(/[^A-Za-z0-9_-]/g, "_")}.lock`);
+    const lock = join(tmpdir(), `renga-review-${thread.id.replace(/[^A-Za-z0-9_-]/g, "_")}.lock`);
     await withLock(lock, "review thread", async () => {
       const fresh = await readThreadBodies(thread.id, context.gh, context.stderr);
       const bodies = fresh.comments;

@@ -8,7 +8,7 @@ import {
   type AuthoredEvent,
   type Bytes,
   type Id,
-} from "skills-core";
+} from "@renga/core";
 import { Refusal } from "./refusal.ts";
 
 export type Json = Readonly<Record<string, unknown>>;

@@ -37,7 +37,7 @@ One kind of ambiguity is the exception. When the question is where new work shou
 
 When in doubt, lean simple. You can always spawn explorers if the explainer hits a wall.
 
-Either path, before its first spawn, run `skills arms`: `../playbook/bin/skills arms`, relative to this file, by its absolute path. Every seat below is filled from that roster.
+Either path, before its first spawn, run `renga arms`: `../playbook/bin/renga arms`, relative to this file, by its absolute path. Every seat below is filled from that roster.
 
 ### Step 2a. Explore (complex questions only)
 
@@ -105,7 +105,7 @@ Run the full explain flow above (Steps 1-4). You must understand the architectur
 
 ### Step 2. Spawn Critics
 
-After the explanation is complete and before launching, run `skills arms` (`../playbook/bin/skills arms`, relative to this file, by its absolute path), then fill the seats below per the playbook skill's `references/codex-arms.md` **Roster** and **Panels** and launch the architectural critics in a single message.
+After the explanation is complete and before launching, run `renga arms` (`../playbook/bin/renga arms`, relative to this file, by its absolute path), then fill the seats below per the playbook skill's `references/codex-arms.md` **Roster** and **Panels** and launch the architectural critics in a single message.
 
 | Critic   | Arm                               | Role                                                          |
 | -------- | --------------------------------- | ------------------------------------------------------------- |

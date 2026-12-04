@@ -1,7 +1,7 @@
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { type IndexRow } from "skills-core";
+import { type IndexRow } from "@renga/core";
 import type { Io } from "../io.ts";
 import { readProject } from "../plans/projection.ts";
 import type { Suite } from "../registry.ts";
@@ -92,9 +92,9 @@ export function fixtureGitEnv(): NodeJS.ProcessEnv {
     ...suiteEnvironment(),
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "skills test",
+    GIT_AUTHOR_NAME: "renga test",
     GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "skills test",
+    GIT_COMMITTER_NAME: "renga test",
     GIT_COMMITTER_EMAIL: "test@example.com",
   };
 }
@@ -112,7 +112,7 @@ export async function fixtureGit(repo: string, args: readonly string[]): Promise
 }
 
 export async function createRepo(): Promise<string> {
-  const repo = await mkdtemp(join(tmpdir(), "skills-test-"));
+  const repo = await mkdtemp(join(tmpdir(), "renga-test-"));
   await fixtureGit(repo, ["init", "-q", "-b", "main"]);
 
   await writeFixture(repo, ".gitignore", "node_modules/\nignored/\n");

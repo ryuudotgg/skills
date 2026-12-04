@@ -16,7 +16,7 @@ Every path below lives under the plans directory: `${PLANS_DIR:-$HOME/Plans}`, w
 - No worktrees, ever. Scratch space is `/tmp/plans-<id>/`. Never pass an isolation parameter to any tool, in any form: `isolation: "remote"` silently downgrades to a worktree. The one exception is the checkout `t3_thread_launch` creates for a thread `/plans wave` starts: the harness makes and binds it before the thread runs, no agent runs git to make it, and the plan thread working in it keeps this rule.
 - Ambiguity about where something lands (which surface, which tab, public or private, who can see it) is a blocking question. It is never a default, never inferred from the nearest plausible directory, never settled by a prototype. This is the named override of the never block on the human principle: on destination, you block.
 - Writes to production data need an approved plan first. That covers any script handed to the operator to run against prod, and any MCP tool that mutates production state (bans, deletions, merges, bulk notifications, access grants). Read only queries and searches do not.
-- Never kill, restart or hijack a process, server or database you did not start in this session. If one is in the way, say so and ask. The one exception is `skills reap`, which stops and deletes the simulators, emulators, containers and servers whose owner it reads as a closed plan, a handed back ad hoc branch, or with `--mine` the task handing back, never one with no owner.
+- Never kill, restart or hijack a process, server or database you did not start in this session. If one is in the way, say so and ask. The one exception is `renga reap`, which stops and deletes the simulators, emulators, containers and servers whose owner it reads as a closed plan, a handed back ad hoc branch, or with `--mine` the task handing back, never one with no owner.
 - Detect the package manager from the lockfile and use it. Never introduce a competing lockfile.
 - Choose the model tier deliberately per task. Never silently downgrade to the cheapest tier for work that needs judgment.
 - Nothing written here carries a code comment, an em dash, an en dash, a hyphen used as a dash, or AI sounding copy. Use commas, colons, parentheses or a full stop.
@@ -28,11 +28,11 @@ Projects are the directories under `<plans>`, discovered at runtime. There is no
 Inside a git repository four steps run in order and the first that answers wins. A name answers when it matches one of those directory names case insensitively, and the match takes the directory's own casing.
 
 1. The toplevel folder name, the basename of `git rev-parse --show-toplevel`, answers first when it is not the main checkout's name, as in a linked worktree whose folder has a name of its own.
-2. The pin, `skills.project` in the checkout's local git config, answers next when it names a project directory and, if `skills.repo` holds the repo key it was written for, the checkout still has a remote with that key.
+2. The pin, `renga.project` in the checkout's local git config, answers next when it names a project directory and, if `renga.repo` holds the repo key it was written for, the checkout still has a remote with that key.
 3. The main checkout's name, from git's common directory, answers when no pin does, so a linked worktree resolves even when its folder has another name.
 4. The remote rule answers last, when the origins machine facts record that share a repo key with one of the checkout's remotes name exactly one project directory.
 
-Outside a repo, use the basename of `$PWD` as the only candidate. No match means ask which project. Never guess, and never create a new project directory without being told to. Once the operator names an existing project for a git checkout no step resolved, run `<playbook>/bin/skills plans bind <Project>` in that checkout, so its later sessions resolve through the pin, which the main checkout and its linked worktrees share, wherever no toplevel folder name answers first. That answer is the one reason to bind unasked, never a refusal you want gone. The CLI keeps this rule. `plans frontier` with no argument detects through it, and `plans handoff`, `plans stack-base` and `plans below` refuse when run from a checkout of another project. The session start hook uses the same TypeScript code.
+Outside a repo, use the basename of `$PWD` as the only candidate. No match means ask which project. Never guess, and never create a new project directory without being told to. Once the operator names an existing project for a git checkout no step resolved, run `<playbook>/bin/renga plans bind <Project>` in that checkout, so its later sessions resolve through the pin, which the main checkout and its linked worktrees share, wherever no toplevel folder name answers first. That answer is the one reason to bind unasked, never a refusal you want gone. The CLI keeps this rule. `plans frontier` with no argument detects through it, and `plans handoff`, `plans stack-base` and `plans below` refuse when run from a checkout of another project. The session start hook uses the same TypeScript code.
 
 ## Layout
 
@@ -44,59 +44,59 @@ Outside a repo, use the basename of `$PWD` as the only candidate. No match means
 <plans>/<Project>/ctx-<batch>.md      shared model for a batch, referenced never copied
 <plans>/<Project>/done/NNN-slug.md    closed plans, each carrying a ## Landed section
 <plans>/<Project>/_archive/README.md  an older prose index, never read by an agent
-<plans>/audit/<repo>/YYYY-MM-DD.json  one saved `skills audit --digest` run per repository and UTC date
+<plans>/audit/<repo>/YYYY-MM-DD.json  one saved `renga audit --digest` run per repository and UTC date
 ```
 
-`index.tsv` and `log.tsv` are views: the store rewrites them after every write, byte for byte what they held before the store existed, so reading them works as it always has. Never edit either by hand. A write that finds a view changed outside the store refuses, naming the file and `skills plans import`, which takes the edit into the store.
+`index.tsv` and `log.tsv` are views: the store rewrites them after every write, byte for byte what they held before the store existed, so reading them works as it always has. Never edit either by hand. A write that finds a view changed outside the store refuses, naming the file and `renga plans import`, which takes the edit into the store.
 
-The backlog verbs and the two stack helpers run through the CLI at `<playbook>/bin/skills`. `<skill>` is the absolute path of the directory this file was loaded from, and `<playbook>` is the playbook skill's directory beside it. Run every helper from the project's checkout by that absolute path, except `skills relocate`, which runs from outside the checkout it moves. Never `cd` into `<skill>`: it sits inside the skills repository, so a helper started there reads that repository's git state and cuts its branches there.
+The backlog verbs and the two stack helpers run through the CLI at `<playbook>/bin/renga`. `<skill>` is the absolute path of the directory this file was loaded from, and `<playbook>` is the playbook skill's directory beside it. Run every helper from the project's checkout by that absolute path, except `renga relocate`, which runs from outside the checkout it moves. Never `cd` into `<skill>`: it sits inside the Renga repository, so a helper started there reads that repository's git state and cuts its branches there.
 
 ```
-<playbook>/bin/skills plans frontier [--next | --stacks-on <id>] [--at <time>] [Project]
-<playbook>/bin/skills plans set-row <Project> <id>[,<id>...] <STATUS> [branch|-] [note|-]
-<playbook>/bin/skills plans add <Project> <slug> <pri> <effort> [blocked_by|-] [ctx|-] [note|-] [--resolves <Project>#<n>]
-<playbook>/bin/skills issues list [Project] [--all]
-<playbook>/bin/skills issues file <Target> <title> [--body <file>] [--from <Project>/<id>] [--blocks <Project>/<id>]
-<playbook>/bin/skills issues renumber <Project>#<n>
-<playbook>/bin/skills plans log <Project> <id> <event> [detail]
-<playbook>/bin/skills plans import
-<playbook>/bin/skills plans show <Project> <id | ctx-slug> [--at <time>] | --conflict <Project> <id | ctx-slug>
-<playbook>/bin/skills plans history <Project> <id | ctx-slug>
-<playbook>/bin/skills plans checkout <Project> <id | ctx-slug>
-<playbook>/bin/skills plans lint <Project> [id | --overlap]
-<playbook>/bin/skills plans chain <branch>
-<playbook>/bin/skills plans handoff <Project> <id>
-<playbook>/bin/skills plans start <Project> <id | ctx-slug>
-<playbook>/bin/skills plans close [--dry-run] <Project> <id> <DONE|DROPPED> <note> [--sha <sha> | --no-merge]
-<playbook>/bin/skills plans pin <Project> <id>... [--for <duration>]
-<playbook>/bin/skills plans bind <Project> | --clear
-<playbook>/bin/skills plans move <Project> <id> [--to <label | device id> | --file <path>]
-<playbook>/bin/skills plans adopt <Project> <id> [--file <path>]
-<playbook>/bin/skills machine show [--json]
-<playbook>/bin/skills machine label <name>
-<playbook>/bin/skills machine refresh [--environment <id>]
-<playbook>/bin/skills plans sweep <Project> [--dry-run] [--json]
-<playbook>/bin/skills plans release <Project> [--dry-run] [--facts]
-<playbook>/bin/skills reap (<Project> | --mine) [--dry-run]
-<playbook>/bin/skills relocate <from> <to> [--dry-run]
-<playbook>/bin/skills device ios|android [--type <type>]
-<playbook>/bin/skills plans stack-base [--cut] <Project> <id>
-<playbook>/bin/skills plans below <Project> <base>
-<playbook>/bin/skills plans wave <Project> [--dry-run]
-<playbook>/bin/skills plans resume <Project> [--facts]
-<playbook>/bin/skills plans schedule [Project]
-<playbook>/bin/skills threads resume [--facts]
+<playbook>/bin/renga plans frontier [--next | --stacks-on <id>] [--at <time>] [Project]
+<playbook>/bin/renga plans set-row <Project> <id>[,<id>...] <STATUS> [branch|-] [note|-]
+<playbook>/bin/renga plans add <Project> <slug> <pri> <effort> [blocked_by|-] [ctx|-] [note|-] [--resolves <Project>#<n>]
+<playbook>/bin/renga issues list [Project] [--all]
+<playbook>/bin/renga issues file <Target> <title> [--body <file>] [--from <Project>/<id>] [--blocks <Project>/<id>]
+<playbook>/bin/renga issues renumber <Project>#<n>
+<playbook>/bin/renga plans log <Project> <id> <event> [detail]
+<playbook>/bin/renga plans import
+<playbook>/bin/renga plans show <Project> <id | ctx-slug> [--at <time>] | --conflict <Project> <id | ctx-slug>
+<playbook>/bin/renga plans history <Project> <id | ctx-slug>
+<playbook>/bin/renga plans checkout <Project> <id | ctx-slug>
+<playbook>/bin/renga plans lint <Project> [id | --overlap]
+<playbook>/bin/renga plans chain <branch>
+<playbook>/bin/renga plans handoff <Project> <id>
+<playbook>/bin/renga plans start <Project> <id | ctx-slug>
+<playbook>/bin/renga plans close [--dry-run] <Project> <id> <DONE|DROPPED> <note> [--sha <sha> | --no-merge]
+<playbook>/bin/renga plans pin <Project> <id>... [--for <duration>]
+<playbook>/bin/renga plans bind <Project> | --clear
+<playbook>/bin/renga plans move <Project> <id> [--to <label | device id> | --file <path>]
+<playbook>/bin/renga plans adopt <Project> <id> [--file <path>]
+<playbook>/bin/renga machine show [--json]
+<playbook>/bin/renga machine label <name>
+<playbook>/bin/renga machine refresh [--environment <id>]
+<playbook>/bin/renga plans sweep <Project> [--dry-run] [--json]
+<playbook>/bin/renga plans release <Project> [--dry-run] [--facts]
+<playbook>/bin/renga reap (<Project> | --mine) [--dry-run]
+<playbook>/bin/renga relocate <from> <to> [--dry-run]
+<playbook>/bin/renga device ios|android [--type <type>]
+<playbook>/bin/renga plans stack-base [--cut] <Project> <id>
+<playbook>/bin/renga plans below <Project> <base>
+<playbook>/bin/renga plans wave <Project> [--dry-run]
+<playbook>/bin/renga plans resume <Project> [--facts]
+<playbook>/bin/renga plans schedule [Project]
+<playbook>/bin/renga threads resume [--facts]
 ```
 
 Helper detail, what each CLI verb above reads, writes and refuses, is in `references/verbs.md`; read it when a verb's output or refusal needs that detail. The rules an agent acts on:
 
-- Rows and trail lines change only through the CLI: `plans set-row`, `plans add`, `plans start`, `plans adopt`, `plans close` and `plans sweep` write rows and their trail lines, `plans log` and `threads log` append trail lines, and `skills issues file --blocks` and an issue's close change the rows that issue blocks.
-- A view edited outside the store makes `plans sweep`, `plans release` and `skills reap` refuse too, naming `skills plans import`.
-- `plans move`, `plans adopt` and `skills relocate` never run unasked: `plans move` only from the Pause safely playbook when the operator named a target, `plans adopt` and `skills relocate` only when the operator asks for it.
-- An issue number two machines filed while apart keeps every filing, and the INBOX prints it as `<Project>#<n> conflict: <title> | <title>, run skills issues renumber <Project>#<n>`. Each link and close stays with the filing it was made for, and no row waiting on the number is released while the conflict lasts. `issues close`, `issues link`, `--resolves` and a `blocked_by` naming it refuse until `skills issues renumber <Project>#<n>` has moved each later filing to a free number, one per run, printing the new ref. A move takes the filing's state and links with it and points each row its `blocks` links name at the new ref. A row another machine set waiting on the old number before it saw the move waits on the new number too.
+- Rows and trail lines change only through the CLI: `plans set-row`, `plans add`, `plans start`, `plans adopt`, `plans close` and `plans sweep` write rows and their trail lines, `plans log` and `threads log` append trail lines, and `renga issues file --blocks` and an issue's close change the rows that issue blocks.
+- A view edited outside the store makes `plans sweep`, `plans release` and `renga reap` refuse too, naming `renga plans import`.
+- `plans move`, `plans adopt` and `renga relocate` never run unasked: `plans move` only from the Pause safely playbook when the operator named a target, `plans adopt` and `renga relocate` only when the operator asks for it.
+- An issue number two machines filed while apart keeps every filing, and the INBOX prints it as `<Project>#<n> conflict: <title> | <title>, run renga issues renumber <Project>#<n>`. Each link and close stays with the filing it was made for, and no row waiting on the number is released while the conflict lasts. `issues close`, `issues link`, `--resolves` and a `blocked_by` naming it refuse until `renga issues renumber <Project>#<n>` has moved each later filing to a free number, one per run, printing the new ref. A move takes the filing's state and links with it and points each row its `blocks` links name at the new ref. A row another machine set waiting on the old number before it saw the move waits on the new number too.
 - `plans release` is the only verb that removes a checkout. Run no `git worktree remove`, `git worktree prune` or `rm` on one yourself.
 
-With a hub configured and the store enrolled, `plans start` first takes the plan's hub lease, so one plan runs on one machine at a time. Another device's lease refuses before anything changes, with `held by <label> since <time>`. With the hub unreachable it records a provisional lease, prints `lease provisional, hub offline` on stderr, and the next sync offers it; a refused offer flags the plan `conflict with <label>` in both frontiers until the operator runs `skills plans lease break <Project> <id>`, the one verb that ends another device's lease and the one the agent never runs unasked. `plans pin` takes or extends a lease without starting the plan, for a number of hours or days up to `30d` (default `7d`). A `handback` log line, `plans close` and a row set DROPPED release the lease, and the frontier marks a DOING row leased elsewhere `on <label>` and a ready row pinned elsewhere `pinned by <label>`. Without a hub none of this runs.
+With a hub configured and the store enrolled, `plans start` first takes the plan's hub lease, so one plan runs on one machine at a time. Another device's lease refuses before anything changes, with `held by <label> since <time>`. With the hub unreachable it records a provisional lease, prints `lease provisional, hub offline` on stderr, and the next sync offers it; a refused offer flags the plan `conflict with <label>` in both frontiers until the operator runs `renga plans lease break <Project> <id>`, the one verb that ends another device's lease and the one the agent never runs unasked. `plans pin` takes or extends a lease without starting the plan, for a number of hours or days up to `30d` (default `7d`). A `handback` log line, `plans close` and a row set DROPPED release the lease, and the frontier marks a DOING row leased elsewhere `on <label>` and a ready row pinned elsewhere `pinned by <label>`. Without a hub none of this runs.
 
 ## index.tsv schema
 
@@ -116,7 +116,7 @@ id	slug	status	pri	effort	blocked_by	ctx	branch	updated	note
 | blocked_by   | `-`, or a comma separated list of the forms below                 |
 | `093`        | row 093 of this project                                           |
 | `Stanza/168` | row 168 of project Stanza, a plan ref                             |
-| `Stanza#3`   | issue 3 in Stanza's inbox, an issue ref from `skills issues file` |
+| `Stanza#3`   | issue 3 in Stanza's inbox, an issue ref from `renga issues file` |
 | ctx          | batch slug such as `ctx-chat-scale`, or `-`                       |
 | branch       | `feat/<slug>`, or `-` until started                               |
 | updated      | YYYY-MM-DD                                                        |
@@ -234,7 +234,7 @@ Every later handback on the plan, each fix round included, rewrites the lines un
 Bare. Prints the frontier and nothing else.
 
 1. Detect the project.
-2. Run `<playbook>/bin/skills plans frontier <Project>`. It selects status TODO, resolves `blocked_by` against the other rows, and prints ready rows sorted by priority, then blocked rows with what they wait on, rows set BLOCKED with their branch and note, REVIEW rows, then anything DOING. A ready row whose only open blockers are REVIEW rows on one chain shows `stacks on <id> (<branch>)`. Rows held by REVIEW rows on two chains show under blocked with `two stacks`. A ready row whose plan carries `needs:` ends with `  needs <cap>,<cap>`, and `--next` skips a row this machine does not meet. A ready row with no plan file on disk whose newest revision has no bytes on this machine ends with `  needs unknown` and counts as unmet. With `--at` needs are ignored. A DOING row whose newest `heartbeat` or `start` event is over 30 minutes old ends with `(<label>, stale <n> min)`, and the session brief's `Plan <id>` line gains the same; the post tool use and stop hooks write a heartbeat for the DOING row on the current branch at most every 5 minutes per session.
+2. Run `<playbook>/bin/renga plans frontier <Project>`. It selects status TODO, resolves `blocked_by` against the other rows, and prints ready rows sorted by priority, then blocked rows with what they wait on, rows set BLOCKED with their branch and note, REVIEW rows, then anything DOING. A ready row whose only open blockers are REVIEW rows on one chain shows `stacks on <id> (<branch>)`. Rows held by REVIEW rows on two chains show under blocked with `two stacks`. A ready row whose plan carries `needs:` ends with `  needs <cap>,<cap>`, and `--next` skips a row this machine does not meet. A ready row with no plan file on disk whose newest revision has no bytes on this machine ends with `  needs unknown` and counts as unmet. With `--at` needs are ignored. A DOING row whose newest `heartbeat` or `start` event is over 30 minutes old ends with `(<label>, stale <n> min)`, and the session brief's `Plan <id>` line gains the same; the post tool use and stop hooks write a heartbeat for the DOING row on the current branch at most every 5 minutes per session.
 3. Print the table.
 
 Read zero plan bodies. Do not `ls` the plan files, do not open `ctx-*.md`, do not open `done/`, do not read `_archive/`. Budget is under 2k tokens. A body gets read only when the operator names an id.

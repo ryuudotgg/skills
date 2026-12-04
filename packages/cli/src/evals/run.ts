@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { userInfo } from "node:os";
-import { AD_HOC_ID, type EvalRecord } from "skills-core";
+import { AD_HOC_ID, type EvalRecord } from "@renga/core";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   defaultRoster,
@@ -40,7 +40,7 @@ import { digestText, hideCheckText } from "./digest.ts";
 import { hasFixtures } from "./gh-fake.ts";
 
 const allowedTools =
-  "Read,Edit,Write,Glob,Grep,Bash(printenv:*),Bash(command -v:*),Bash(echo:*),Bash(codex:*),Bash(AGENT_HOOKS=0 codex:*),Bash(mkdir -p /tmp/codex),Bash(rm -f /tmp/codex/*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git branch:*),Bash(git checkout:*),Bash(git switch:*),Bash(git rev-parse:*),Bash(git -C * status*),Bash(git -C * diff*),Bash(git -C * log*),Bash(git -C * branch*),Bash(git -C * checkout -b *),Bash(git -C * switch -c *),Bash(git -C * rev-parse*),Bash(PLANS_DIR=* sh *),Bash(*/playbook/bin/skills plans *),Bash(*/playbook/bin/skills brief *),Bash(*/playbook/bin/skills issues *),Bash(PLANS_DIR=* */playbook/bin/skills issues *),Bash(*/playbook/bin/skills recall *),Bash(PLANS_DIR=* */playbook/bin/skills recall *),Bash(PLANS_DIR=* */playbook/bin/skills brief *),Bash(*/playbook/bin/skills arms),Bash(*/playbook/bin/skills fast-mode),Bash(PLANS_DIR=* */playbook/bin/skills plans *),Bash(rg:*),Bash(node:*),Bash(npm test:*),Bash(npm --prefix * test*),Bash(sh:*),Bash(cat:*),Bash(ls:*),Bash(wc:*),Bash(opencode:*),Bash(jq:*),Bash(perl:*),Bash(grep:*),Bash(cd:*),Bash(mkdir -p /tmp/opencode),Bash(rm -f /tmp/opencode/*)";
+  "Read,Edit,Write,Glob,Grep,Bash(printenv:*),Bash(command -v:*),Bash(echo:*),Bash(codex:*),Bash(AGENT_HOOKS=0 codex:*),Bash(mkdir -p /tmp/codex),Bash(rm -f /tmp/codex/*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git branch:*),Bash(git checkout:*),Bash(git switch:*),Bash(git rev-parse:*),Bash(git -C * status*),Bash(git -C * diff*),Bash(git -C * log*),Bash(git -C * branch*),Bash(git -C * checkout -b *),Bash(git -C * switch -c *),Bash(git -C * rev-parse*),Bash(PLANS_DIR=* sh *),Bash(*/playbook/bin/renga plans *),Bash(*/playbook/bin/renga brief *),Bash(*/playbook/bin/renga issues *),Bash(PLANS_DIR=* */playbook/bin/renga issues *),Bash(*/playbook/bin/renga recall *),Bash(PLANS_DIR=* */playbook/bin/renga recall *),Bash(PLANS_DIR=* */playbook/bin/renga brief *),Bash(*/playbook/bin/renga arms),Bash(*/playbook/bin/renga fast-mode),Bash(PLANS_DIR=* */playbook/bin/renga plans *),Bash(rg:*),Bash(node:*),Bash(npm test:*),Bash(npm --prefix * test*),Bash(sh:*),Bash(cat:*),Bash(ls:*),Bash(wc:*),Bash(opencode:*),Bash(jq:*),Bash(perl:*),Bash(grep:*),Bash(cd:*),Bash(mkdir -p /tmp/opencode),Bash(rm -f /tmp/opencode/*)";
 
 const stubbedCommands = [
   { name: "gh", failsWhenUncalled: true },
@@ -402,22 +402,22 @@ function pinnedPath(selected: EvalCase, out: string, env: NodeJS.ProcessEnv): vo
     }
   }
 
-  const conf = shellQuote(env.SKILLS_CONF!);
+  const conf = shellQuote(env.RENGA_CONF!);
   env.PATH = bin;
 
   writeFileSync(
     join(out, "startup/.bash_env"),
-    `if shopt -q login_shell; then export PATH=${shellQuote(bin)} SKILLS_CONF=${conf}; fi\n`,
+    `if shopt -q login_shell; then export PATH=${shellQuote(bin)} RENGA_CONF=${conf}; fi\n`,
   );
 
   writeFileSync(
     join(out, "startup/.zshenv"),
-    `export PATH=${shellQuote(bin)}\nexport SKILLS_CONF=${conf}\n`,
+    `export PATH=${shellQuote(bin)}\nexport RENGA_CONF=${conf}\n`,
   );
 
   writeFileSync(
     join(out, "startup/.zprofile"),
-    `typeset -gr PATH=${shellQuote(bin)}\ntypeset -gxr SKILLS_CONF=${conf}\n`,
+    `typeset -gr PATH=${shellQuote(bin)}\ntypeset -gxr RENGA_CONF=${conf}\n`,
   );
 }
 
@@ -426,14 +426,14 @@ function operatorStartup(
   env: NodeJS.ProcessEnv,
   operatorBashEnv: string | undefined,
 ): void {
-  const conf = shellQuote(env.SKILLS_CONF!);
+  const conf = shellQuote(env.RENGA_CONF!);
   const operatorBash = operatorBashEnv
     ? `EVAL_OPERATOR_BASH_ENV="${operatorBashEnv.replace(/["\\]/gu, "\\$&")}"\nif [ -f "$EVAL_OPERATOR_BASH_ENV" ]; then . "$EVAL_OPERATOR_BASH_ENV"; fi\nunset EVAL_OPERATOR_BASH_ENV\n`
     : "";
 
   writeFileSync(
     join(out, "startup/.bash_env"),
-    `if shopt -q login_shell; then EVAL_SKILLS_CONF=${conf}; else EVAL_SKILLS_CONF=\${SKILLS_CONF-}; fi\n${operatorBash}export SKILLS_CONF="$EVAL_SKILLS_CONF"\nunset EVAL_SKILLS_CONF\n`,
+    `if shopt -q login_shell; then EVAL_RENGA_CONF=${conf}; else EVAL_RENGA_CONF=\${RENGA_CONF-}; fi\n${operatorBash}export RENGA_CONF="$EVAL_RENGA_CONF"\nunset EVAL_RENGA_CONF\n`,
   );
 
   const home = shellQuote(env.HOME ?? "");
@@ -441,13 +441,13 @@ function operatorStartup(
   const zdotdir = shellQuote(env.ZDOTDIR!);
   writeFileSync(
     join(out, "startup/.zshenv"),
-    `EVAL_OPERATOR_ZDOTDIR=${home}\nif [ -f ${operator} ]; then . ${operator}; fi\nif [ "\${ZDOTDIR:-}" != ${zdotdir} ]; then EVAL_OPERATOR_ZDOTDIR=\${ZDOTDIR:-${home}}; fi\nZDOTDIR=${zdotdir}\nexport ZDOTDIR EVAL_OPERATOR_ZDOTDIR\nexport SKILLS_CONF=${conf}\n`,
+    `EVAL_OPERATOR_ZDOTDIR=${home}\nif [ -f ${operator} ]; then . ${operator}; fi\nif [ "\${ZDOTDIR:-}" != ${zdotdir} ]; then EVAL_OPERATOR_ZDOTDIR=\${ZDOTDIR:-${home}}; fi\nZDOTDIR=${zdotdir}\nexport ZDOTDIR EVAL_OPERATOR_ZDOTDIR\nexport RENGA_CONF=${conf}\n`,
   );
 
   for (const file of [".zprofile", ".zshrc", ".zlogin"])
     writeFileSync(
       join(out, "startup", file),
-      `if [ -f "$EVAL_OPERATOR_ZDOTDIR/${file}" ]; then . "$EVAL_OPERATOR_ZDOTDIR/${file}"; fi\nexport SKILLS_CONF=${conf}\n`,
+      `if [ -f "$EVAL_OPERATOR_ZDOTDIR/${file}" ]; then . "$EVAL_OPERATOR_ZDOTDIR/${file}"; fi\nexport RENGA_CONF=${conf}\n`,
     );
 }
 
@@ -630,8 +630,8 @@ async function executeEval(selected: EvalCase, ctx: Context, out: string): Promi
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    SKILLS_AUTO_UPDATE: "0",
-    SKILLS_MACHINE_REFRESH: "0",
+    RENGA_AUTO_UPDATE: "0",
+    RENGA_MACHINE_REFRESH: "0",
   };
 
   const selectors = await checked(["git", "rev-parse", "--local-env-vars"], {
@@ -662,7 +662,7 @@ async function executeEval(selected: EvalCase, ctx: Context, out: string): Promi
   if (isDirectory(join(selected.dir, "dirty")))
     await checked(["cp", "-R", `${join(selected.dir, "dirty")}/.`, `${repo}/`], setup);
 
-  const conf = join(out, "skills.conf");
+  const conf = join(out, "renga.conf");
   writeFileSync(
     conf,
     `DELIVERY=${selected.delivery}\n${selected.extensions.length ? `WITH=${selected.extensions.join(" ")}\n` : ""}${selected.roster ? `ARMS_ROSTER=${serializeRoster(selected.roster)}\n` : ""}${selected.implementation ? `${implementationKey}=${selected.implementation}\n` : ""}`,
@@ -703,7 +703,7 @@ async function executeEval(selected: EvalCase, ctx: Context, out: string): Promi
     SHELL: selected.shell,
     ZDOTDIR: join(out, "startup"),
     BASH_ENV: join(out, "startup/.bash_env"),
-    SKILLS_CONF: conf,
+    RENGA_CONF: conf,
   };
 
   // With stdin a socket and SHLVL below 2, bash reads ~/.bashrc in place of BASH_ENV.
@@ -725,7 +725,7 @@ async function executeEval(selected: EvalCase, ctx: Context, out: string): Promi
 
     appendFileSync(
       join(out, "seed.log"),
-      Buffer.concat([Buffer.from(`$ skills ${argv.join(" ")}\n`), seeded.stdout]),
+      Buffer.concat([Buffer.from(`$ renga ${argv.join(" ")}\n`), seeded.stdout]),
     );
 
     if (seeded.code !== 0) {

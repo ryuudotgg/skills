@@ -43,7 +43,7 @@ export function skipHooks(
   const handAdd: JsonObject = { hooks: {} };
   addEntries(handAdd, missing);
 
-  return `skip   ${path} (${reason}), Codex runs none of the missing skills hooks until you add them:\n${stringifyJson(handAdd)}\n${owned.map(({ event, old }) => `codex  remove ${event} ${old} by hand\n`).join("")}`;
+  return `skip   ${path} (${reason}), Codex runs none of the missing Renga hooks until you add them:\n${stringifyJson(handAdd)}\n${owned.map(({ event, old }) => `codex  remove ${event} ${old} by hand\n`).join("")}`;
 }
 
 export function writeCodexHooks(
@@ -61,12 +61,12 @@ export function writeCodexHooks(
   if ("refused" in file) return refusal(file.refused);
   if (result.kind === "refused") return refusal(result.reason);
   if (!result.changes.length)
-    return `${[...result.output, `codex  ${path} already holds every skills hook`].join("\n")}\n`;
+    return `${[...result.output, `codex  ${path} already holds every Renga hook`].join("\n")}\n`;
 
   const written = writeSettings(file, file.data);
   if (written.outcome === "refused") return refusal(written.reason);
   if (written.outcome === "unchanged")
-    return `${[...result.output, `codex  ${path} already holds every skills hook`].join("\n")}\n`;
+    return `${[...result.output, `codex  ${path} already holds every Renga hook`].join("\n")}\n`;
 
   const output = [
     ...result.output,

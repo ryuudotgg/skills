@@ -1,6 +1,6 @@
 # Security Policy
 
-If you find a security vulnerability in Ryuu's Skills, report it privately. Do not open a public issue, since that shows the problem to everyone before a fix exists.
+If you find a security vulnerability in Renga, report it privately. Do not open a public issue, since that shows the problem to everyone before a fix exists.
 
 ## Reporting a Vulnerability
 
@@ -31,11 +31,11 @@ After you report, this is what happens:
 
 This policy covers everything this repository ships:
 
-- The `skills` CLI and the hooks it installs into your agents.
+- The `renga` CLI and the hooks it installs into your agents.
 - `install.sh`, the installer.
-- The hub, and its image at `ghcr.io/ryuudotgg/skills-hub`. What the hub is trusted with, and what it is not, is set out in [Hub Security](https://skills.ryuu.gg/hub/security).
-- The dashboard that `skills dash` serves.
-- The documentation site at [skills.ryuu.gg](https://skills.ryuu.gg).
+- The hub, and its image at `ghcr.io/ryuudotgg/renga`. What the hub is trusted with, and what it is not, is set out in [Hub Security](https://renga.ryuu.gg/hub/security).
+- The dashboard that `renga dash` serves.
+- The documentation site at [renga.ryuu.gg](https://renga.ryuu.gg).
 
 ## Security Updates
 
@@ -43,4 +43,4 @@ Each fix is announced in a [GitHub security advisory](https://github.com/ryuudot
 
 ## Acknowledgments
 
-With your permission, we credit you in the advisory and the release notes for the fix. Thank you for helping keep these skills and the people who use them safe.
+With your permission, we credit you in the advisory and the release notes for the fix. Thank you for helping keep Renga and the people who use it safe.

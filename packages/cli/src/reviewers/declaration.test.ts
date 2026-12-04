@@ -7,7 +7,7 @@ import { runCommand, suiteEnvironment } from "../test/process.ts";
 import { matchesSetting, readDeclarations } from "./declaration.ts";
 import { runReviewers } from "./command.ts";
 
-const bin = join(repo, "skills/playbook/bin/skills");
+const bin = join(repo, "skills/playbook/bin/renga");
 const directories: string[] = [];
 function shared() {
   const value = fixture(["greptile", "testbot", "thirdbot"], []);
@@ -25,9 +25,9 @@ afterAll(() => {
   for (const directory of directories) rmSync(directory, { recursive: true, force: true });
 });
 
-test("skills reviewers dispatches through the CLI wrapper", async () => {
+test("renga reviewers dispatches through the CLI wrapper", async () => {
   const value = shared();
-  const env = { ...suiteEnvironment(), SKILLS_CONF: value.conf };
+  const env = { ...suiteEnvironment(), RENGA_CONF: value.conf };
   const run = (args: readonly string[]) =>
     runCommand([bin, "--root", value.root, "reviewers", ...args], {
       cwd: value.temporary,
@@ -43,13 +43,13 @@ test("skills reviewers dispatches through the CLI wrapper", async () => {
     reviewers(value, ["NAME"]),
     reviewers(value, ["--active", "NAME"]),
     reviewers(value, ["--active", "--settings"]),
-    { code: 2, stdout: "", stderr: "usage: skills reviewers [--active] (<KEY> | --settings)\n" },
+    { code: 2, stdout: "", stderr: "usage: renga reviewers [--active] (<KEY> | --settings)\n" },
   ]);
 
   expect(results[1]?.stdout).toBe("greptile\tGreptile\ntestbot\tTestBot\n");
 });
 
-describe("test-reviewers: declaration case ledger, skills reviewers", () => {
+describe("test-reviewers: declaration case ledger, renga reviewers", () => {
   test.concurrent("installed names, active names, settings, active settings, unknown key printed stdout", async () => {
     const value = shared();
     const declarations = readDeclarations(value.root);
@@ -222,7 +222,7 @@ describe("test-reviewers: declaration case ledger, skills reviewers", () => {
 
     expect(result.code).toBe(2);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toBe("usage: skills reviewers [--active] (<KEY> | --settings)\n");
+    expect(result.stderr).toBe("usage: renga reviewers [--active] (<KEY> | --settings)\n");
     expect(readDeclarations(value.root)).toHaveLength(3);
   });
 
@@ -331,7 +331,7 @@ describe("test-reviewers: declaration case ledger, skills reviewers", () => {
       expect(reviewers(value, args)).toEqual({
         code: 2,
         stdout: "",
-        stderr: "usage: skills reviewers [--active] (<KEY> | --settings)\n",
+        stderr: "usage: renga reviewers [--active] (<KEY> | --settings)\n",
       });
   });
 

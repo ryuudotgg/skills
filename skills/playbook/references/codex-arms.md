@@ -13,13 +13,13 @@ Read this before firing a Codex arm. The playbook skill's Codex arms section poi
 
 ## Fast mode
 
-Run `../bin/skills fast-mode`, relative to this file, by its absolute path once per task, beside the transport pick. Its `codex=` line sets every Codex arm's service tier: `priority` for `yes`, `default` for `no`. Pass the tier either way, since some models default to `priority` and an unset tier is not off. Its `claude=` line belongs to the playbook skill's **Fast mode** section.
+Run `../bin/renga fast-mode`, relative to this file, by its absolute path once per task, beside the transport pick. Its `codex=` line sets every Codex arm's service tier: `priority` for `yes`, `default` for `no`. Pass the tier either way, since some models default to `priority` and an unset tier is not off. Its `claude=` line belongs to the playbook skill's **Fast mode** section.
 
 Critical work is a plan whose frontmatter says `critical: true`, or work the operator calls critical. Astra runs only on critical work and only in a seat that names it. Everywhere else sol is the top Codex tier, however hard the task, because astra costs at least twice what sol does per token.
 
 ## Roster
 
-Run `../bin/skills arms`, relative to this file, by its absolute path once per task, beside the transport pick and before any code is written. It prints one line per chosen roster entry, `claude`, `codex` or `opencode`, each with `cli=yes|no`, the opencode line followed by its `<tier>=<provider/model#variant>` pairs, then one `implementation=lead|codex|opencode` line that **Implementation** reads. The `claude` and `codex` lines choose those families. The `opencode` line chooses the vendor of each model it maps. `cli=no` says only that the CLI is absent: a harness under **Transport** can still reach the family. Never fire a family the roster does not choose, and never ask the operator to pick one at run time.
+Run `../bin/renga arms`, relative to this file, by its absolute path once per task, beside the transport pick and before any code is written. It prints one line per chosen roster entry, `claude`, `codex` or `opencode`, each with `cli=yes|no`, the opencode line followed by its `<tier>=<provider/model#variant>` pairs, then one `implementation=lead|codex|opencode` line that **Implementation** reads. The `claude` and `codex` lines choose those families. The `opencode` line chooses the vendor of each model it maps. `cli=no` says only that the CLI is absent: a harness under **Transport** can still reach the family. Never fire a family the roster does not choose, and never ask the operator to pick one at run time.
 
 A seat names a Claude agent or a tier, never a model. Fill it by these rules.
 
@@ -52,7 +52,7 @@ A single seat is any tier seat outside a panel. Its Claude fallback, for rule 1:
 
 The lead writes the code on every route. The implementation delegate writes it in three cases only, each `-s workspace-write` under its own slug, scoped to file paths, the named data shape and success criteria, with the lead reviewing its diff:
 
-1. `skills arms` prints `implementation=codex` or `implementation=opencode`. Every implementation edit, its tests included, goes to that family alone. A repro, debug instrumentation and design sketches stay the lead's.
+1. `renga arms` prints `implementation=codex` or `implementation=opencode`. Every implementation edit, its tests included, goes to that family alone. A repro, debug instrumentation and design sketches stay the lead's.
 2. The operator names Codex for a seat in the request or the plan. That seat goes to Codex.
 3. On an M or L route, the throughput checkpoint names independent slices with disjoint files. With no case 1 family, the lead writes one slice and each other slice goes to a `playbook-agent` spawn. With one, every slice goes to that family and the lead integrates and reviews them.
 

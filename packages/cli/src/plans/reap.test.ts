@@ -19,8 +19,8 @@ import { SCRATCH_WAIT, STEP_BOUND, withScratchLock } from "./index-tsv.ts";
 import { reapVerb, type ReapOptions } from "./reap.ts";
 import { setRowVerb } from "./verbs.ts";
 
-const usage = "skills reap (<Project> | --mine) [--dry-run]";
-const setRowUsage = "skills plans set-row <Project> <id>[,<id>...] <STATUS> [branch|-] [note|-]";
+const usage = "renga reap (<Project> | --mine) [--dry-run]";
+const setRowUsage = "renga plans set-row <Project> <id>[,<id>...] <STATUS> [branch|-] [note|-]";
 const avdName = "plans_Skills_007_pixel_9";
 
 const STUBS: Record<string, string> = {
@@ -95,7 +95,7 @@ async function slowXcrun(tree: Tree, verbs: string, seconds: number): Promise<vo
 }
 
 async function createTree(omit: readonly string[] = []): Promise<Tree> {
-  const base = await artifactTree({ prefix: "skills-reap-", stubs: STUBS, temporary, omit });
+  const base = await artifactTree({ prefix: "renga-reap-", stubs: STUBS, temporary, omit });
   const tree: Tree = { ...base, scratch: join(base.directory, "scratch") };
 
   await mkdir(tree.scratch);
@@ -248,7 +248,7 @@ afterEach(async () => {
   temporary.length = 0;
 });
 
-describe("skills reap", () => {
+describe("renga reap", () => {
   test("reaps every kind a closed row owns, stopping before deleting", async () => {
     const tree = await createTree();
     const child = await owned(tree);
@@ -735,7 +735,7 @@ describe("skills reap", () => {
 
   test("step bound cuts off a command that outlasts it and keeps the artifact", async () => {
     const tree = await createTree();
-    tree.env.SKILLS_READ_FLOOR_MS = undefined;
+    tree.env.RENGA_READ_FLOOR_MS = undefined;
     await simulators(tree, [["plans Skills 007 iPhone 17", "U-007", "Booted"]]);
     await slowXcrun(tree, "shutdown", 5);
 
@@ -754,7 +754,7 @@ describe("skills reap", () => {
 
   test("step bound covers the hold read under the lock", async () => {
     const tree = await createTree();
-    tree.env.SKILLS_READ_FLOOR_MS = undefined;
+    tree.env.RENGA_READ_FLOOR_MS = undefined;
     await simulators(tree, [["plans Skills 007 iPhone 17", "U-007", "Booted"]]);
     await stub(tree, "xcrun", `${STUBS.xcrun}\n: > "$STUB/listed"`);
 
@@ -779,7 +779,7 @@ describe("skills reap", () => {
 
   test("step bound cuts off an AVD delete that outlasts it", async () => {
     const tree = await createTree();
-    tree.env.SKILLS_READ_FLOOR_MS = undefined;
+    tree.env.RENGA_READ_FLOOR_MS = undefined;
     await state(tree, "avds", `${avdName}\n`);
     await writeFixture(tree.avd, `${avdName}.avd/config.ini`, "hw.device.name=pixel_9\n");
     await writeFixture(tree.avd, `${avdName}.ini`, `path=${join(tree.avd, `${avdName}.avd`)}\n`);
@@ -873,7 +873,7 @@ describe("skills reap", () => {
     expect(child.exitCode).toBe(null);
   });
 
-  test("keeps an AVD whose device lock a skills device call holds", async () => {
+  test("keeps an AVD whose device lock a renga device call holds", async () => {
     const tree = await createTree();
     await avd(tree, avdName);
     await state(tree, "emulators", `emulator-5554 ${avdName}\n`);
@@ -882,21 +882,21 @@ describe("skills reap", () => {
     const result = await deviceHeld(tree, lock, () => reap(tree));
     expect([result.code, result.stderr]).toEqual([0, ""]);
     expect(result.stdout).toBe(
-      `kept avd ${avdName} Skills 007: a skills device call is using it\nreaped 0 of 1\n`,
+      `kept avd ${avdName} Skills 007: a renga device call is using it\nreaped 0 of 1\n`,
     );
 
     expect(destructive(await calls(tree))).toEqual([]);
     expect(avdFiles(tree)).toEqual([true, true]);
   });
 
-  test("keeps a simulator whose device lock a skills device call holds", async () => {
+  test("keeps a simulator whose device lock a renga device call holds", async () => {
     const tree = await createTree();
     await simulators(tree, [["plans Skills 007 iPhone 17", "U-007", "Booted"]]);
 
     const result = await deviceHeld(tree, "ios-plans-Skills-007-iPhone-17.lock", () => reap(tree));
     expect([result.code, result.stderr]).toEqual([0, ""]);
     expect(result.stdout).toBe(
-      "kept simulator plans Skills 007 iPhone 17 Skills 007: a skills device call is using it\nreaped 0 of 1\n",
+      "kept simulator plans Skills 007 iPhone 17 Skills 007: a renga device call is using it\nreaped 0 of 1\n",
     );
 
     expect(destructive(await calls(tree))).toEqual([]);
@@ -928,7 +928,7 @@ esac`,
   });
 });
 
-describe("skills reap --mine", () => {
+describe("renga reap --mine", () => {
   async function working(tree: Tree, rows: readonly string[]): Promise<void> {
     await index(tree, "Skills", rows);
     await trail(tree, [event("Skills", "007", "start"), event("Skills", "008", "start", "feat/b")]);

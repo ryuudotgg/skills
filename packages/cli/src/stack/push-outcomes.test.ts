@@ -79,12 +79,12 @@ async function expectFinished(repo: Repository): Promise<void> {
   expect(await repo.git(["rev-parse", "feat/b~1"])).toBe(await repo.git(["rev-parse", "feat/a"]));
   expect(await repo.git(["rev-parse", "feat/c~1"])).toBe(b.local);
 
-  const lease = await repo.command(["git", "config", "branch.feat/b.skills-restack-lease"]);
+  const lease = await repo.command(["git", "config", "branch.feat/b.renga-restack-lease"]);
   expect(lease.code).toBe(1);
 }
 
 test.concurrent("restack-layer reads origin after a push that landed and exited 128", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -106,7 +106,7 @@ test.concurrent("restack-layer reads origin after a push that landed and exited 
 });
 
 test.concurrent("restack-layer reruns a landed push without pushing it again", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -114,7 +114,7 @@ test.concurrent("restack-layer reruns a landed push without pushing it again", a
   try {
     const { repo, next, trace } = await rebasedB(fixture);
     fixture.env.FAULT_AFTER = pushB;
-    fixture.env.FAULT_PATTERN = "config --unset branch.feat/b.skills-restack-lease";
+    fixture.env.FAULT_PATTERN = "config --unset branch.feat/b.renga-restack-lease";
 
     const first = await repo.run(restackLayer, ["-P", "Proj", "--push"]);
     clearFaults(fixture);
@@ -127,7 +127,7 @@ test.concurrent("restack-layer reruns a landed push without pushing it again", a
     const unpushed = await repo.run(restackLayer, ["-P", "Proj"]);
     expect(unpushed.code, unpushed.stderr).toBe(0);
     expect(unpushed.stdout).toBe(
-      "feat/b is pushed, run skills restack-layer --push to finish the layers above\n",
+      "feat/b is pushed, run renga restack-layer --push to finish the layers above\n",
     );
 
     const rerun = await repo.run(restackLayer, ["-P", "Proj", "--push"]);
@@ -144,7 +144,7 @@ test.concurrent("restack-layer reruns a landed push without pushing it again", a
 
 for (const landed of [false, true])
   test.concurrent(`restack-layer names both tips when origin cannot be read after a push that ${landed ? "landed" : "failed"}`, async () => {
-    const fixture = await stackCase("skills-push-outcomes-", {
+    const fixture = await stackCase("renga-push-outcomes-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -166,7 +166,7 @@ for (const landed of [false, true])
       expect(refusal).toContain(next);
       expect(refusal).not.toContain("nothing pushed");
       expect(refusal).toEndWith(
-        "a rerun of skills restack-layer --push finishes once origin is reachable",
+        "a rerun of renga restack-layer --push finishes once origin is reachable",
       );
 
       expect((await tips(repo, "feat/b")).origin).toBe(landed ? next : lease);
@@ -182,7 +182,7 @@ for (const landed of [false, true])
   });
 
 test.concurrent("restack-layer refuses a third tip as a moved origin", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -214,7 +214,7 @@ esac
 
     const refusal = raced.stderr.trimEnd().split("\n").at(-1) ?? "";
     expect(refusal).toBe(
-      "restack-layer: origin/feat/b moved since the rebase began, nothing pushed; sync feat/b with origin, or drop the restack with git config --unset branch.feat/b.skills-restack-lease",
+      "restack-layer: origin/feat/b moved since the rebase began, nothing pushed; sync feat/b with origin, or drop the restack with git config --unset branch.feat/b.renga-restack-lease",
     );
 
     expect(refusal).not.toContain("rerun");
@@ -226,7 +226,7 @@ esac
 });
 
 test.concurrent("lease-rebase leaves local and origin together when a moved layer cannot be read", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -262,7 +262,7 @@ test.concurrent("lease-rebase leaves local and origin together when a moved laye
 });
 
 test.concurrent("lease-rebase names both tips of every layer when origin cannot be read after its push", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -310,7 +310,7 @@ async function pushedRefs(trace: string, branch: string): Promise<number> {
 }
 
 async function records(repo: Repository): Promise<string> {
-  return (await repo.command(["git", "config", "--get-regexp", "skills-restack"])).stdout;
+  return (await repo.command(["git", "config", "--get-regexp", "renga-restack"])).stdout;
 }
 
 async function branches(repo: Repository): Promise<string> {
@@ -351,7 +351,7 @@ async function leaseRebaseStack(
 }
 
 test.concurrent("lease-rebase finishes an unfinished restack on a rerun", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -381,7 +381,7 @@ test.concurrent("lease-rebase finishes an unfinished restack on a rerun", async 
 });
 
 test.concurrent("fix-round finishes an unfinished restack on a rerun", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -415,7 +415,7 @@ test.concurrent("fix-round finishes an unfinished restack on a rerun", async () 
 });
 
 test.concurrent("restack-layer --push finishes an unfinished restack on a rerun", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -446,7 +446,7 @@ test.concurrent("restack-layer --push finishes an unfinished restack on a rerun"
 });
 
 test.concurrent("lease-rebase restacks again when its push never landed on a layer ahead of origin", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -485,7 +485,7 @@ test.concurrent("lease-rebase restacks again when its push never landed on a lay
 });
 
 test.concurrent("restack-layer --push restacks again when its layer push never landed", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -516,7 +516,7 @@ test.concurrent("restack-layer --push restacks again when its layer push never l
 });
 
 test.concurrent("fix-round restacks again when its layer push never landed", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -547,7 +547,7 @@ test.concurrent("fix-round restacks again when its layer push never landed", asy
 });
 
 test.concurrent("fix-round restacks again when an unpublished layer sits below a published one", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -580,7 +580,7 @@ test.concurrent("fix-round restacks again when an unpublished layer sits below a
 });
 
 test.concurrent("fix-round finishes an unfinished restack after a round that deleted its file", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -610,7 +610,7 @@ test.concurrent("fix-round finishes an unfinished restack after a round that del
 });
 
 test.concurrent("lease-rebase restacks an abandoned layer onto a moved one below it", async () => {
-  const fixture = await stackCase("skills-push-outcomes-", {
+  const fixture = await stackCase("renga-push-outcomes-", {
     assertNoGhCalls: true,
     views: "deleted",
   });
@@ -618,7 +618,7 @@ test.concurrent("lease-rebase restacks an abandoned layer onto a moved one below
   try {
     const { repo, args } = await leaseRebaseStack(fixture);
     fixture.env.FAULT_PATTERN =
-      "update-ref refs/heads/feat/c *\nconfig --unset branch.feat/c.skills-restack-move";
+      "update-ref refs/heads/feat/c *\nconfig --unset branch.feat/c.renga-restack-move";
 
     const first = await repo.run(leaseRebase, args);
     clearFaults(fixture);
@@ -649,7 +649,7 @@ test.concurrent("lease-rebase restacks an abandoned layer onto a moved one below
 
 for (const moved of ["origin", "holder"] as const)
   test.concurrent(`lease-rebase keeps a record that does not match its rerun when ${moved === "origin" ? "origin/feat/c moved on" : "a holder of feat/c has a tracked change"}`, async () => {
-    const fixture = await stackCase("skills-push-outcomes-", {
+    const fixture = await stackCase("renga-push-outcomes-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -701,7 +701,7 @@ for (const moved of ["origin", "holder"] as const)
 
 for (const readable of [true, false])
   test.concurrent(`fix-round ${readable ? "restacks after a push that landed and exited 128" : "names both tips when origin cannot be read after its push"}`, async () => {
-    const fixture = await stackCase("skills-push-outcomes-", {
+    const fixture = await stackCase("renga-push-outcomes-", {
       assertNoGhCalls: true,
       views: "deleted",
     });

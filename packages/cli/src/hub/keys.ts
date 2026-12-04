@@ -23,7 +23,7 @@ import {
   type Id,
   type SigningKeys,
   type WrappingKeys,
-} from "skills-core";
+} from "@renga/core";
 
 export type DeviceKeys = { readonly sign: SigningKeys; readonly wrap: WrappingKeys };
 

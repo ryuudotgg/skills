@@ -1,7 +1,7 @@
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Id } from "skills-core";
+import type { Id } from "@renga/core";
 import { startHub, type RunningHub } from "../../../../apps/hub/src/main.ts";
 
 export type HubFixture = {
@@ -17,7 +17,7 @@ export type HubFixture = {
 };
 
 export async function startHubFixture(): Promise<HubFixture> {
-  const dir = mkdtempSync(join(tmpdir(), "skills-hub-"));
+  const dir = mkdtempSync(join(tmpdir(), "renga-hub-"));
   const log = (line: string) => appendFileSync(join(dir, "hub.log"), `${line}\n`);
   const launch = (port: number) => startHub({ data: dir, listen: `127.0.0.1:${port}`, log });
 

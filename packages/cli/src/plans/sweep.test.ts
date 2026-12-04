@@ -23,7 +23,7 @@ import { markStarted } from "./claim.ts";
 import { closePlan } from "./verbs.ts";
 
 const stubBin = resolve(import.meta.dir, "../../../../scripts/stubs");
-const usage = "skills plans sweep <Project> [--dry-run] [--json]";
+const usage = "renga plans sweep <Project> [--dry-run] [--json]";
 const header = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote";
 const fields =
   "number,state,baseRefName,mergeCommit,headRefOid,title,isCrossRepository,mergedAt,closedAt,mergeable";
@@ -60,7 +60,7 @@ function event(id: string, name: string, ts: string, project = "fixture"): strin
 }
 
 async function createTree(views: Views = "deleted"): Promise<Tree> {
-  const directory = await mkdtemp(join(tmpdir(), "skills-sweep-"));
+  const directory = await mkdtemp(join(tmpdir(), "renga-sweep-"));
   temporary.push(directory);
 
   const tree: Tree = {

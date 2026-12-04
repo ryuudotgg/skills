@@ -3,7 +3,7 @@ services:
     build:
       context: ../..
       dockerfile: apps/hub/Dockerfile
-    image: skills-hub
+    image: renga
     restart: unless-stopped
     environment:
       LITESTREAM_REPLICA_URL: ${LITESTREAM_REPLICA_URL:-}

@@ -17,11 +17,11 @@ const PUSH_SHAPE =
   "git push [-u] [-q] origin <branch>, or git push [-u] [-q] origin refs/heads/<branch>:refs/heads/<branch>, alone, to a local branch other than the default, prs mode only; git -C <dir> push resolves against <dir>";
 
 const OTHER_PUSH_JOB =
-  "skills publish pushes and opens a branch or stack layer, and skills fix-round pushes a fix round. skills lease-rebase restacks layers, and skills restack-layer lease pushes a resolved stale layer and restacks the owned layers above it.";
+  "renga publish pushes and opens a branch or stack layer, and renga fix-round pushes a fix round. renga lease-rebase restacks layers, and renga restack-layer lease pushes a resolved stale layer and restacks the owned layers above it.";
 
 const BOTH_SHAPES = `${COMMIT_SHAPE}; ${COMMENT_SHAPE}`;
 const SETTING_REASON =
-  "Blocked: git config under skills.* holds the operator's reviewer settings, in any letter case. Read them with skills settings <reviewer>; the operator sets them.";
+  "Blocked: git config under renga.* holds the operator's reviewer settings, in any letter case. Read them with renga settings <reviewer>; the operator sets them.";
 
 const UNREADABLE = `Blocked: the payload was unreadable, so commits and PR comments stay blocked. Allowed shapes: ${BOTH_SHAPES}.`;
 const PUNCTUATION = new Set(";|&()<>");
@@ -60,7 +60,7 @@ const COMMITTING_VERBS: Record<string, { noCommit: string[]; alone: string[]; in
     noCommit: ["-n", "--no-commit"],
     alone: ["--abort", "--quit"],
     instead:
-      'run git cherry-pick -n, then git commit -m "<message>", or skills takeover <pr> to carry another author\'s commits from their PR',
+      'run git cherry-pick -n, then git commit -m "<message>", or renga takeover <pr> to carry another author\'s commits from their PR',
   },
   revert: {
     noCommit: ["-n", "--no-commit"],
@@ -298,7 +298,7 @@ function patterns(raw: string): Patterns {
 
   const git = ascii ? "git" : "g[i\\u0131\\u0130]t";
   const config = ascii ? "config" : "conf[i\\u0131\\u0130]g";
-  const key = `(?<![${word}.-])${ascii ? "skills" : "sk[i\\u0131\\u0130]lls"}\\.${ascii ? "[a-z0-9]" : "[a-z0-9\\u0131\\u0130]"}`;
+  const key = `(?<![${word}.-])(?:renga|${ascii ? "skills" : "sk[i\\u0131\\u0130]lls"})\\.${ascii ? "[a-z0-9]" : "[a-z0-9\\u0131\\u0130]"}`;
   const setting = `${name(git)}[^\\n;&|]*${name(config)}[^\\n;&|]*${key}`;
   const caseless = ascii ? "i" : "iu";
   const result = {
@@ -1775,17 +1775,17 @@ function pushDetail(parts: string[], aliased: string[][] = []): string {
         part.startsWith("+"),
     )
   )
-    return "force push. A typed push never rewrites a pushed commit: skills fix-round pushes a fix round and lease rebases the owned layers above it, and skills lease-rebase restacks owned layers onto a moved parent. skills restack-layer lease pushes a resolved stale layer and restacks the owned layers above it.";
+    return "force push. A typed push never rewrites a pushed commit: renga fix-round pushes a fix round and lease rebases the owned layers above it, and renga lease-rebase restacks owned layers onto a moved parent. renga restack-layer lease pushes a resolved stale layer and restacks the owned layers above it.";
 
   if (values.some((part) => ["--delete", "-d", "--prune"].includes(part) || part.startsWith(":")))
-    return "delete push. A typed push never deletes a remote ref: skills publish and skills fix-round make every push past the allowed shape, and removing a remote branch is the operator's.";
+    return "delete push. A typed push never deletes a remote ref: renga publish and renga fix-round make every push past the allowed shape, and removing a remote branch is the operator's.";
 
   if (
     groups.some((group) => group.includes("gh") && group.includes("stack")) ||
     refspecs.length > 1 ||
     values.some((part) => ["--all", "--mirror"].includes(part) || part.includes("*"))
   )
-    return "stack push. Stack pushes and stack submission go through skills publish.";
+    return "stack push. Stack pushes and stack submission go through renga publish.";
 
   return `chained or unsupported push. ${OTHER_PUSH_JOB}`;
 }
@@ -2106,7 +2106,7 @@ function skillsShipFrom(raw: string, start: string, env: NodeJS.ProcessEnv): str
     const verb = rest[0] === "--root" ? rest[2] : rest[0];
     const subshell = /^(?:&(?!&)|\|(?!\|))/.test(part);
     if (name === "cd" && !subshell) steps = [...steps, rest.find((word) => !word.startsWith("-"))];
-    else if (basename(name) === "skills" && SHIPPING_VERBS.has(verb ?? "")) shipping.push(steps);
+    else if (basename(name) === "renga" && SHIPPING_VERBS.has(verb ?? "")) shipping.push(steps);
 
     segment = [];
 

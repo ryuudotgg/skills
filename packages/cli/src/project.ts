@@ -1,5 +1,6 @@
 import { readdirSync, statSync } from "node:fs";
 import { basename, dirname } from "node:path";
+import { formerKey } from "./former.ts";
 import { processIo, type Io } from "./io.ts";
 import { plansDir } from "./plans/paths.ts";
 import { describe, read, type Read, type ReadFailure } from "./read.ts";
@@ -97,15 +98,15 @@ export function repoKey(url: string): string | undefined {
   return path ? `${parts.host}/${path}`.toLowerCase() : undefined;
 }
 
-const PIN_NAME = "skills.project";
-const PIN_KEY = "skills.repo";
+const PIN_NAME = "renga.project";
+const PIN_KEY = "renga.repo";
 
 export const pinRead = [
   "config",
   "--local",
   "--null",
   "--get-regexp",
-  "^skills\\.(project|repo)$",
+  "^(renga|skills)\\.(project|repo)$",
 ] as const;
 
 export type Pin = { name: string; key?: string };
@@ -134,8 +135,9 @@ export function pinOf(config: string | undefined): Pin | undefined {
     );
   }
 
-  const name = values.get(PIN_NAME);
-  const key = values.get(PIN_KEY);
+  const current = values.has(PIN_NAME);
+  const name = values.get(current ? PIN_NAME : formerKey(PIN_NAME));
+  const key = values.get(current ? PIN_KEY : formerKey(PIN_KEY));
   return name ? { name, ...(key ? { key } : {}) } : undefined;
 }
 
@@ -309,7 +311,8 @@ export function writePin(
         ["--unset-all", PIN_KEY],
       ];
 
-  return writeConfig(cwd, writes, io);
+  const former = [PIN_NAME, PIN_KEY].map((key) => ["--unset-all", formerKey(key)]);
+  return writeConfig(cwd, pin ? [...writes, ...former] : [...former, ...writes], io);
 }
 
 async function checkoutKeys(readGit: ReadGit): Promise<string[]> {
@@ -440,7 +443,7 @@ export async function learnProject(
   const key = pinKeyOf(keys);
   if (learned !== undefined)
     await writePin(cwd, key ? { name: learned, key } : { name: learned }, io);
-  else if (key) await writeConfig(cwd, [["--replace-all", PIN_KEY, key]], io);
+  else if (key && checkout.pin) await writePin(cwd, { name: checkout.pin.name, key }, io);
 
   return answer?.project;
 }

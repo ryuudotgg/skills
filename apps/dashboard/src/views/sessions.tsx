@@ -8,7 +8,7 @@ import {
   sessionList,
   type SessionPolicy,
   type SessionSummary,
-} from "skills-core";
+} from "@renga/core";
 import { LeftOut } from "../left-out.tsx";
 import { planPath, sessionPath } from "../links.ts";
 import type { Reply, View, ViewProps } from "../view.ts";

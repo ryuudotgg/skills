@@ -91,7 +91,7 @@ export function pipe(stream: ReadableStream<Uint8Array>) {
 }
 
 export function floored(deadline: number, env: Record<string, string | undefined>): number {
-  const floor = env.SKILLS_READ_FLOOR_MS ?? "";
+  const floor = env.RENGA_READ_FLOOR_MS ?? "";
   return /^\d+$/.test(floor) ? Math.max(deadline, Math.min(Number(floor), TIMER_LIMIT)) : deadline;
 }
 

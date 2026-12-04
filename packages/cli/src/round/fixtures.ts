@@ -60,9 +60,9 @@ export function fixture(
   names: readonly string[] = ["greptile"],
   ported: readonly string[] = names,
 ) {
-  const temporary = mkdtempSync(join(tmpdir(), "skills-round-"));
+  const temporary = mkdtempSync(join(tmpdir(), "renga-round-"));
   const root = join(temporary, "skills");
-  const conf = join(temporary, "skills.conf");
+  const conf = join(temporary, "renga.conf");
 
   for (const name of names) {
     const directory = join(root, name);
@@ -88,7 +88,7 @@ export function fixture(
 
   configure(names.join(" "));
 
-  const deps: Dependencies = dependencies(root, temporary, { SKILLS_CONF: conf, REVIEW_NOW: now });
+  const deps: Dependencies = dependencies(root, temporary, { RENGA_CONF: conf, REVIEW_NOW: now });
   const calls: { command: string; args: readonly string[]; deadline?: number }[] = [];
   const verdicts = new Map<string, string>();
   let clock = 10_000;

@@ -10,7 +10,7 @@ import {
   type SessionPolicy,
   type SessionRecord,
   type SyncState,
-} from "skills-core";
+} from "@renga/core";
 import { appendEvent, openStore, recordRevision, sha256, write } from "../plans/store.ts";
 import { applyRemoteEvents, authoredHash, type Verifier } from "../plans/sync.ts";
 import { ensureLinks, saveLink, SCAN_DB } from "../sessions/policy.ts";
@@ -305,11 +305,11 @@ test("a missing build refuses with the installer's reason or serves what it inst
   expect(
     await resolveBuild(undefined, "9.9.9", env, temporary, async () => ({
       kind: "refused",
-      reason: "skills-dashboard-9.9.9.tar.gz is missing from the v9.9.9 release",
+      reason: "renga-dashboard-9.9.9.tar.gz is missing from the v9.9.9 release",
     })),
   ).toEqual({
     kind: "refused",
-    line: "dash: no dashboard build for 9.9.9: skills-dashboard-9.9.9.tar.gz is missing from the v9.9.9 release",
+    line: "dash: no dashboard build for 9.9.9: renga-dashboard-9.9.9.tar.gz is missing from the v9.9.9 release",
   });
 
   const installed = await resolveBuild(undefined, "9.9.9", env, temporary, async () => {

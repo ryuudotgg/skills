@@ -7,13 +7,13 @@ import { fixtureGit, writeFixture } from "../test/fixtures.ts";
 import { removeTemporary, suiteEnvironment } from "../test/process.ts";
 import { scheduleLines, scheduleVerb } from "./schedule.ts";
 
-const usage = "skills plans schedule [Project]";
+const usage = "renga plans schedule [Project]";
 const skills = { plans: "Skills", repo: "Skills" };
 const digest =
-  'task machine skills audit digest\t{"type":"fixed_time","timeOfDay":"09:00","weekdays":[1]}';
+  'task machine renga audit digest\t{"type":"fixed_time","timeOfDay":"09:00","weekdays":[1]}';
 
 const weekly =
-  'task machine skills digest\t{"type":"fixed_time","timeOfDay":"09:00","weekdays":[1]}';
+  'task machine renga digest\t{"type":"fixed_time","timeOfDay":"09:00","weekdays":[1]}';
 
 function config(content: string, overrides: Partial<DeliveryConfig> = {}): DeliveryConfig {
   return {
@@ -30,21 +30,21 @@ function config(content: string, overrides: Partial<DeliveryConfig> = {}): Deliv
 describe("schedule lines", () => {
   test("every key unset turns every task off and says which key", () => {
     expect(scheduleLines(skills, config("DELIVERY=prs\n"))).toEqual([
-      "off skills audit digest: AUDIT_DIGEST is unset",
+      "off renga audit digest: AUDIT_DIGEST is unset",
       "off plans resume Skills: PLANS_RESUME_EVERY is unset",
       "off plans sweep Skills: PLANS_SWEEP_EVERY is unset",
       "off threads resume Skills: THREADS_RESUME_EVERY is unset",
-      "off skills digest: DIGEST_WEEKLY is unset",
+      "off renga digest: DIGEST_WEEKLY is unset",
     ]);
   });
 
-  test("no skills config turns every task off", () => {
+  test("no Renga config turns every task off", () => {
     expect(scheduleLines(skills, config("", { path: "" }))).toEqual([
-      "off skills audit digest: AUDIT_DIGEST is unset",
+      "off renga audit digest: AUDIT_DIGEST is unset",
       "off plans resume Skills: PLANS_RESUME_EVERY is unset",
       "off plans sweep Skills: PLANS_SWEEP_EVERY is unset",
       "off threads resume Skills: THREADS_RESUME_EVERY is unset",
-      "off skills digest: DIGEST_WEEKLY is unset",
+      "off renga digest: DIGEST_WEEKLY is unset",
     ]);
   });
 
@@ -64,11 +64,11 @@ describe("schedule lines", () => {
   test("a repo with no plans project keeps only the tasks that need none", () => {
     const content = "PLANS_RESUME_EVERY=20m\nTHREADS_RESUME_EVERY=1h\n";
     expect(scheduleLines({ plans: undefined, repo: "app" }, config(content))).toEqual([
-      "off skills audit digest: AUDIT_DIGEST is unset",
+      "off renga audit digest: AUDIT_DIGEST is unset",
       "off plans resume: this checkout maps to no plans project",
       "off plans sweep: this checkout maps to no plans project",
       "off threads resume app: /conf: THREADS_RESUME_EVERY=1h is not <minutes>m",
-      "off skills digest: DIGEST_WEEKLY is unset",
+      "off renga digest: DIGEST_WEEKLY is unset",
     ]);
   });
 
@@ -110,36 +110,36 @@ describe("schedule lines", () => {
 
   test("a digest value other than weekly is off", () => {
     expect(scheduleLines(skills, config("AUDIT_DIGEST=daily\n"))[0]).toBe(
-      "off skills audit digest: /conf: AUDIT_DIGEST=daily is not weekly",
+      "off renga audit digest: /conf: AUDIT_DIGEST=daily is not weekly",
     );
   });
 
   test("a weekly digest value other than on is off", () => {
     expect(scheduleLines(skills, config("DIGEST_WEEKLY=yes\n"))[4]).toBe(
-      "off skills digest: /conf: DIGEST_WEEKLY=yes is not on",
+      "off renga digest: /conf: DIGEST_WEEKLY=yes is not on",
     );
   });
 
   test("an invalid config turns every task off with its note", () => {
     const invalid = config("x\n", { invalid: true, notes: ["/conf: line 1: malformed"] });
     expect(scheduleLines(skills, invalid)).toEqual([
-      "off skills audit digest: /conf: line 1: malformed",
+      "off renga audit digest: /conf: line 1: malformed",
       "off plans resume Skills: /conf: line 1: malformed",
       "off plans sweep Skills: /conf: line 1: malformed",
       "off threads resume Skills: /conf: line 1: malformed",
-      "off skills digest: /conf: line 1: malformed",
+      "off renga digest: /conf: line 1: malformed",
     ]);
   });
 });
 
-describe("skills plans schedule", () => {
+describe("renga plans schedule", () => {
   let temporary: string;
   let repo: string;
 
   beforeEach(async () => {
-    temporary = await mkdtemp(join(tmpdir(), "skills-schedule-"));
+    temporary = await mkdtemp(join(tmpdir(), "renga-schedule-"));
     repo = join(temporary, "fixture");
-    await writeFixture(temporary, "skills.conf", "DELIVERY=prs\nPLANS_SWEEP_EVERY=30\n");
+    await writeFixture(temporary, "renga.conf", "DELIVERY=prs\nPLANS_SWEEP_EVERY=30\n");
     await fixtureGit(temporary, ["init", "-q", "-b", "main", repo]);
   });
 
@@ -155,7 +155,7 @@ describe("skills plans schedule", () => {
       env: {
         ...suiteEnvironment(),
         PLANS_DIR: join(temporary, "plans"),
-        SKILLS_CONF: join(temporary, "skills.conf"),
+        RENGA_CONF: join(temporary, "renga.conf"),
       },
       capture: true,
       out: (text: string) => void out.push(text),
@@ -166,15 +166,15 @@ describe("skills plans schedule", () => {
     return { code, out: out.join(""), err: err.join("") };
   }
 
-  test("prints each task from the skills config", async () => {
+  test("prints each task from the Renga config", async () => {
     expect(await pass(["fixture"])).toEqual({
       code: 0,
       out: [
-        "off skills audit digest: AUDIT_DIGEST is unset",
+        "off renga audit digest: AUDIT_DIGEST is unset",
         "off plans resume fixture: PLANS_RESUME_EVERY is unset",
         'task project plans sweep fixture\t{"type":"interval","everyMs":1800000}',
         "off threads resume fixture: THREADS_RESUME_EVERY is unset",
-        "off skills digest: DIGEST_WEEKLY is unset",
+        "off renga digest: DIGEST_WEEKLY is unset",
         "",
       ].join("\n"),
       err: "",
@@ -194,15 +194,15 @@ describe("skills plans schedule", () => {
     expect(unset.out).not.toContain("task ");
     expect(unset.out).toContain("off threads resume fixture: THREADS_RESUME_EVERY is unset\n");
 
-    await writeFixture(temporary, "skills.conf", "DELIVERY=prs\nTHREADS_RESUME_EVERY=15m\n");
+    await writeFixture(temporary, "renga.conf", "DELIVERY=prs\nTHREADS_RESUME_EVERY=15m\n");
     expect(await pass([])).toEqual({
       code: 0,
       out: [
-        "off skills audit digest: AUDIT_DIGEST is unset",
+        "off renga audit digest: AUDIT_DIGEST is unset",
         "off plans resume: this checkout maps to no plans project",
         "off plans sweep: this checkout maps to no plans project",
         'task project threads resume fixture\t{"type":"interval","everyMs":900000}',
-        "off skills digest: DIGEST_WEEKLY is unset",
+        "off renga digest: DIGEST_WEEKLY is unset",
         "",
       ].join("\n"),
       err: "",
@@ -219,7 +219,7 @@ describe("skills plans schedule", () => {
   test("outside a git repository threads resume is off", async () => {
     const outside = join(temporary, "loose");
     await writeFixture(outside, "file", "x\n");
-    await writeFixture(temporary, "skills.conf", "DELIVERY=prs\nTHREADS_RESUME_EVERY=15m\n");
+    await writeFixture(temporary, "renga.conf", "DELIVERY=prs\nTHREADS_RESUME_EVERY=15m\n");
     expect((await pass([], outside)).out).toContain(
       "off threads resume: not inside a git repository\n",
     );

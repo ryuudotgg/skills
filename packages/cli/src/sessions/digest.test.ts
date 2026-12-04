@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Host } from "skills-core";
+import type { Host } from "@renga/core";
 import { digestText, foldDigest, freshDigest, type Digest } from "./digest.ts";
 import type { RecordObject } from "./jsonl.ts";
 

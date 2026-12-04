@@ -1,4 +1,4 @@
-import { AD_HOC_ID, bookkeepingEvents, movingTo, type TrailEntry } from "skills-core";
+import { AD_HOC_ID, bookkeepingEvents, movingTo, type TrailEntry } from "@renga/core";
 import { confValues, lines, readDeliveryConfig, type DeliveryConfig } from "../delivery.ts";
 import { processIo, type Io } from "../io.ts";
 import { checkoutIs, gitOutput } from "../project.ts";

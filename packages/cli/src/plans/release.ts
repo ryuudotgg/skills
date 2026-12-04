@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { type Histories, historiesOf, type IndexRow } from "skills-core";
+import { type Histories, historiesOf, type IndexRow } from "@renga/core";
 import { confValues, lines, readDeliveryConfig } from "../delivery.ts";
 import type { Io } from "../io.ts";
 import { checkoutIs, defaultBranch, gitOutput, gitRead } from "../project.ts";

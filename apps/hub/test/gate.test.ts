@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { once } from "node:events";
 import { connect } from "node:net";
-import { randomId } from "skills-core";
+import { randomId } from "@renga/core";
 import type { HubFixture } from "../../../packages/cli/src/test/hub-fixture.ts";
 import { toBase64 } from "../src/wire.ts";
 import {

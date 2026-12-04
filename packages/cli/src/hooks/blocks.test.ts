@@ -14,7 +14,7 @@ import { guard } from "./pre-tool-use.ts";
 import { verdict as stopVerdict } from "./stop.ts";
 
 const repoRoot = resolve(import.meta.dir, "../../../..");
-const bin = join(repoRoot, "skills/playbook/bin/skills");
+const bin = join(repoRoot, "skills/playbook/bin/renga");
 
 let temporary: string;
 let env: NodeJS.ProcessEnv;
@@ -62,11 +62,11 @@ describe("pre-tool-use rule ids", () => {
   });
 
   async function ruleFor(input: unknown, delivery = "prs"): Promise<string | undefined> {
-    const conf = join(temporary, "skills.conf");
+    const conf = join(temporary, "renga.conf");
     writeFileSync(conf, `DELIVERY=${delivery}\n`);
 
     const text = typeof input === "string" ? input : JSON.stringify(input);
-    return (await guard(text, root, { ...env, SKILLS_CONF: conf })).rule;
+    return (await guard(text, root, { ...env, RENGA_CONF: conf })).rule;
   }
 
   const bash = (command: string) => ({
@@ -76,7 +76,7 @@ describe("pre-tool-use rule ids", () => {
   });
 
   for (const [command, rule, delivery] of [
-    ["git config skills.greptile.mode auto", "commit-guard/setting"],
+    ["git config renga.greptile.mode auto", "commit-guard/setting"],
     ['git add -A && git commit -m "fix"', "commit-guard/commit-shape"],
     ['gh pr comment 12 --body "x" && ls', "commit-guard/comment-shape"],
     ["git push --force origin feat/x", "commit-guard/push"],

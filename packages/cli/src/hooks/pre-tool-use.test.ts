@@ -8,7 +8,7 @@ import { classify, guard } from "./pre-tool-use.ts";
 const guardOutput = async (...args: Parameters<typeof guard>) => (await guard(...args)).output;
 
 const repoRoot = resolve(import.meta.dir, "../../../..");
-const bin = join(repoRoot, "skills/playbook/bin/skills");
+const bin = join(repoRoot, "skills/playbook/bin/renga");
 const declaration =
   "NAME=TestBot\nLOGINS=testbot testbot[bot]\nHANDLES=@testbot\nTRIGGER=@testbot review\nCHECK=TestBot\n";
 
@@ -30,11 +30,11 @@ describe("CommitGuard", () => {
   beforeEach(() => {
     temporary = mkdtempSync(join(tmpdir(), "commit-guard-"));
     root = join(temporary, "skills");
-    conf = join(temporary, "skills.conf");
+    conf = join(temporary, "renga.conf");
     fixtureId = 0;
 
     mkdirSync(join(temporary, "home"));
-    env = { ...process.env, HOME: join(temporary, "home"), SKILLS_CONF: conf, AGENT_HOOKS: "1" };
+    env = { ...process.env, HOME: join(temporary, "home"), RENGA_CONF: conf, AGENT_HOOKS: "1" };
     delete env.AGENTS_DIR;
     delete env.AGENT_HOOKS_SKIP;
 
@@ -217,10 +217,10 @@ describe("CommitGuard", () => {
     }
 
     expect(reason(await guard("git cherry-pick abc1234"))).toContain(
-      "skills takeover <pr> to carry another author's commits",
+      "renga takeover <pr> to carry another author's commits",
     );
 
-    expect(reason(await guard("git revert HEAD"))).not.toContain("skills takeover");
+    expect(reason(await guard("git revert HEAD"))).not.toContain("renga takeover");
     expect(reason(await guard("git am fix.mbox"))).toContain("git apply");
 
     const merge = reason(await guard("git merge feature"));
@@ -372,7 +372,7 @@ describe("CommitGuard", () => {
       const denial = reason(await guard(command, undefined, undefined, repo));
       expect(denial).toContain("git push [-u] [-q] origin <branch>");
       expect(denial).toMatch(
-        /skills publish|skills fix-round|skills lease-rebase|skills restack-layer/,
+        /renga publish|renga fix-round|renga lease-rebase|renga restack-layer/,
       );
     }
   });
@@ -861,8 +861,8 @@ describe("CommitGuard", () => {
       );
 
     expect(
-      reason(await guard("cat <<EOF\nit's\nEOF\ngit config \\\nskills.greptile.rereviews 9")),
-    ).toContain("skills.* holds the operator's reviewer settings");
+      reason(await guard("cat <<EOF\nit's\nEOF\ngit config \\\nrenga.greptile.rereviews 9")),
+    ).toContain("renga.* holds the operator's reviewer settings");
   });
 
   test("test_ansi_c_quoted_subcommands_are_judged", async () => {
@@ -917,13 +917,13 @@ describe("CommitGuard", () => {
       expect(
         reason(
           await guard(
-            "printf $'git \\u0063onfig skills.greptile false' | sh",
+            "printf $'git \\u0063onfig renga.greptile false' | sh",
             contents,
             undefined,
             repo,
           ),
         ),
-      ).toContain("skills.* holds the operator's reviewer settings");
+      ).toContain("renga.* holds the operator's reviewer settings");
 
       for (const command of [
         `rg "\\$'push'" README.md`,
@@ -970,7 +970,7 @@ describe("CommitGuard", () => {
       "__BIN__ lease-rebase feat/a abc123 feat/b",
       "__BIN__ restack-layer -P Skills --push",
       "__BIN__ restack-layer -P Skills",
-      'SKILLS_OWN_ROWS="feat/a feat/b" __BIN__ lease-rebase feat/a abc123 feat/b',
+      'RENGA_OWN_ROWS="feat/a feat/b" __BIN__ lease-rebase feat/a abc123 feat/b',
       'rg "git push" README.md',
       'git log --grep="git push"',
     ])
@@ -1069,47 +1069,61 @@ describe("CommitGuard", () => {
       expect(reason(await guard(command!, "DELIVERY=prs\nWITH=greptile\n"))).toContain(shape!);
   });
 
-  test("test_reviewer_setting_config_is_denied_in_any_case", async () => {
+  test("the former setting keys stay denied while they are still read", async () => {
     for (const command of [
       "git config skills.greptile.rereviews 9",
-      "git config set Skills.greptile.rereviews 9",
+      "git config --get Skills.greptile.rereviews",
       "git -C . config --local SKILLS.Greptile.threshold 1",
-      "git config --add skills.greptile.threshold 1",
-      "git config --get skills.greptile.rereviews",
-      "bash -c 'git config Skills.greptile.rereviews 9'",
-      "echo ok; git config skills.greptile.rereviews 9",
-      'git config "skills".greptile.rereviews 9',
-      "git config 'skills.'greptile.rereviews 9",
-      "git config s\\kills.greptile.rereviews 9",
-      "git config \\\nskills.greptile.rereviews 9",
-      'echo "$(git config skills.greptile.rereviews 9)"',
-      'echo "git config skills.greptile.rereviews 9" | bash',
-      "git config </dev/null skills.greptile.rereviews 9",
-      "git config >|/dev/null skills.greptile.rereviews 9",
-      "git $(printf config) skills.greptile.rereviews 9",
-      "git $(printf config) 'skills.greptile.rereviews' 9",
-      'git "$(printf config)" skills.greptile.rereviews 9',
-      'git "`printf config`" skills.greptile.rereviews 9',
-      'GIT=git; "$GIT" config skills.greptile.rereviews 9',
-      'command "$GIT" config skills.greptile.rereviews 9',
-      'exec "$GIT" config skills.greptile.rereviews 9',
-      'env "$GIT" config skills.greptile.rereviews 9',
-      "echo a\\\\\ngit config skills.greptile.rereviews 9",
-      "# note\\\ngit config skills.greptile.rereviews 9",
-      "echo hi # note\\\ngit config skills.greptile.rereviews 9",
-      `echo $'\\'' && git "$(printf config)" skills.greptile.rereviews 9 #'`,
-      `echo $'\\'' && echo "$(git config skills.greptile.rereviews 9)" #'`,
-      `cat <<EOF\n'\nEOF\ngit "$(printf config)" skills.greptile.rereviews 9 #'`,
     ])
       expect(reason(await guard(command, "DELIVERY=prs\nWITH=greptile\n"))).toContain(
-        "skills.* holds the operator's reviewer settings",
+        "renga.* holds the operator's reviewer settings",
+      );
+
+    for (const command of ["gıt confİg skılls.x 1", "git config ſkills.x 1"])
+      expect(classify(command).kind).toBe("DENY_SETTING");
+  });
+
+  test("test_reviewer_setting_config_is_denied_in_any_case", async () => {
+    for (const command of [
+      "git config renga.greptile.rereviews 9",
+      "git config set Renga.greptile.rereviews 9",
+      "git -C . config --local RENGA.Greptile.threshold 1",
+      "git config --add renga.greptile.threshold 1",
+      "git config --get renga.greptile.rereviews",
+      "bash -c 'git config Renga.greptile.rereviews 9'",
+      "echo ok; git config renga.greptile.rereviews 9",
+      'git config "renga".greptile.rereviews 9',
+      "git config 'renga.'greptile.rereviews 9",
+      "git config r\\enga.greptile.rereviews 9",
+      "git config \\\nrenga.greptile.rereviews 9",
+      'echo "$(git config renga.greptile.rereviews 9)"',
+      'echo "git config renga.greptile.rereviews 9" | bash',
+      "git config </dev/null renga.greptile.rereviews 9",
+      "git config >|/dev/null renga.greptile.rereviews 9",
+      "git $(printf config) renga.greptile.rereviews 9",
+      "git $(printf config) 'renga.greptile.rereviews' 9",
+      'git "$(printf config)" renga.greptile.rereviews 9',
+      'git "`printf config`" renga.greptile.rereviews 9',
+      'GIT=git; "$GIT" config renga.greptile.rereviews 9',
+      'command "$GIT" config renga.greptile.rereviews 9',
+      'exec "$GIT" config renga.greptile.rereviews 9',
+      'env "$GIT" config renga.greptile.rereviews 9',
+      "echo a\\\\\ngit config renga.greptile.rereviews 9",
+      "# note\\\ngit config renga.greptile.rereviews 9",
+      "echo hi # note\\\ngit config renga.greptile.rereviews 9",
+      `echo $'\\'' && git "$(printf config)" renga.greptile.rereviews 9 #'`,
+      `echo $'\\'' && echo "$(git config renga.greptile.rereviews 9)" #'`,
+      `cat <<EOF\n'\nEOF\ngit "$(printf config)" renga.greptile.rereviews 9 #'`,
+    ])
+      expect(reason(await guard(command, "DELIVERY=prs\nWITH=greptile\n"))).toContain(
+        "renga.* holds the operator's reviewer settings",
       );
 
     for (const command of [
-      "git config --get branch.feat/x.skills-base",
+      "git config --get branch.feat/x.renga-base",
       "git config user.name",
-      "git log --grep skills.conf",
-      "git status\nrg config skills.conf",
+      "git log --grep renga.conf",
+      "git status\nrg config renga.conf",
     ])
       expect(await guard(command)).toBeNull();
   });
@@ -1119,13 +1133,13 @@ describe("CommitGuard", () => {
       'rg "git commit" README.md',
       'git log --grep="git commit"',
       'rg -n "gh pr comment" skills',
-      'rg "git config skills.greptile" docs',
-      'git log --grep="git config skills.greptile"',
-      'echo "git config skills.greptile.rereviews 9"',
-      'rg "git config skills.greptile" "$(pwd)/docs"',
-      'rg "git config skills.greptile $(pwd)" docs',
-      "rg 'git config skills.greptile $(pwd)' docs",
-      'rg "$pattern" config skills.conf',
+      'rg "git config renga.greptile" docs',
+      'git log --grep="git config renga.greptile"',
+      'echo "git config renga.greptile.rereviews 9"',
+      'rg "git config renga.greptile" "$(pwd)/docs"',
+      'rg "git config renga.greptile $(pwd)" docs',
+      "rg 'git config renga.greptile $(pwd)' docs",
+      'rg "$pattern" config renga.conf',
     ])
       expect(await guard(command)).toBeNull();
   });
@@ -1168,19 +1182,19 @@ describe("CommitGuard", () => {
         ["printf g$'it push --force origin main' | $\\\n\"bash\"", "git push [-u] [-q]"],
         ["printf '%s' g$'it commit --amend' | bash", "nested command"],
         [
-          'sh -c "git push"; sh -c "git config skills.greptile.rereviews 9"',
-          "skills.* holds the operator's reviewer settings",
+          'sh -c "git push"; sh -c "git config renga.greptile.rereviews 9"',
+          "renga.* holds the operator's reviewer settings",
         ],
         ['bash <<< "git commit --amend --no-edit"', "nested command"],
         ['{ echo "git commit --amend"; echo ok; } | sh', "nested command"],
         ["printf 'gh pr comment 5 --body hi' | sh", "nested command"],
         [
-          'echo "git config skills.greptile.rereviews 9" | sh',
-          "skills.* holds the operator's reviewer settings",
+          'echo "git config renga.greptile.rereviews 9" | sh',
+          "renga.* holds the operator's reviewer settings",
         ],
         [
-          'eval "git config" "skills.greptile.rereviews 9"',
-          "skills.* holds the operator's reviewer settings",
+          'eval "git config" "renga.greptile.rereviews 9"',
+          "renga.* holds the operator's reviewer settings",
         ],
       ])
         expect(reason(await guard(command!, contents))).toContain(text!);
@@ -1189,7 +1203,7 @@ describe("CommitGuard", () => {
         "echo 'git push'; echo bash",
         'echo "git push" > notes.txt; bash build.sh',
         'rg "git commit" README.md | head',
-        'echo "git config skills.greptile.rereviews 9"; echo sh',
+        'echo "git config renga.greptile.rereviews 9"; echo sh',
         'echo "git push" || bash',
         "cat run.sh | bash",
         'rg "git push" docs | rg bash',
@@ -1308,8 +1322,8 @@ describe("CommitGuard", () => {
         ["echo push | xargs parallel git :::", "git push [-u] [-q] origin <branch>"],
         ['xargs git <<< "commit --amend --no-edit"', "nested command"],
         [
-          'echo "config skills.greptile.rereviews 9" | xargs git',
-          "skills.* holds the operator's reviewer settings",
+          'echo "config renga.greptile.rereviews 9" | xargs git',
+          "renga.* holds the operator's reviewer settings",
         ],
       ])
         expect(reason(await guard(command!, contents))).toContain(text!);
@@ -1423,8 +1437,8 @@ describe("CommitGuard", () => {
         ["parallel --header : git {x} ::: x push", "replacement string could not be read"],
         ["parallel git ::: commit", "nested command"],
         [
-          "parallel git config ::: skills.greptile.rereviews ::: 9",
-          "skills.* holds the operator's reviewer settings",
+          "parallel git config ::: renga.greptile.rereviews ::: 9",
+          "renga.* holds the operator's reviewer settings",
         ],
       ])
         expect(reason(await guard(command!, contents))).toContain(text!);
@@ -1528,10 +1542,9 @@ describe("CommitGuard", () => {
       ).toContain("PR comment is not a reviewer trigger");
 
     for (const command of [
-      "g\u0131t conf\u0130g sk\u0131lls.x 1",
-      "git config skills.\u0131 1",
-      "git config skills.\u0130 1",
-      "git config \u017fkills.x 1",
+      "g\u0131t conf\u0130g renga.x 1",
+      "git config renga.\u0131 1",
+      "git config renga.\u0130 1",
     ])
       expect(classify(command).kind).toBe("DENY_SETTING");
 

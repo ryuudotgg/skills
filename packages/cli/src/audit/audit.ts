@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
-import { AD_HOC_ID, type TrailEntry } from "skills-core";
+import { AD_HOC_ID, type TrailEntry } from "@renga/core";
 import { auditUsage } from "../areas/tools.ts";
 import { ghOutput } from "../gh.ts";
 import { processIo } from "../io.ts";
@@ -704,7 +704,7 @@ function usage(): string {
 }
 
 function argumentError(message: string): Output {
-  return { code: 2, stdout: "", stderr: `${usage()}skills audit: error: ${message}\n` };
+  return { code: 2, stdout: "", stderr: `${usage()}renga audit: error: ${message}\n` };
 }
 
 function parseArguments(args: readonly string[]): Arguments | Output {
@@ -769,7 +769,7 @@ function parseArguments(args: readonly string[]): Arguments | Output {
 const savedRun = /^\d{4}-\d{2}-\d{2}\.json$/u;
 
 function failure(message: string): Output {
-  return { code: 1, stdout: "", stderr: `skills audit: ${message}\n` };
+  return { code: 1, stdout: "", stderr: `renga audit: ${message}\n` };
 }
 
 function readRun(path: string): RecordObject | string {

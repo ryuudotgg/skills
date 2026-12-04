@@ -7,7 +7,7 @@ import {
   USAGE_FIELDS,
   type SessionStats,
   type TranscriptRecord,
-} from "skills-core";
+} from "@renga/core";
 import type { Fetch } from "../plans/outbox.ts";
 import type { Database } from "bun:sqlite";
 import { blobBytes, isDeleted, RECORDED_HERE, sha256, type Store } from "../plans/store.ts";

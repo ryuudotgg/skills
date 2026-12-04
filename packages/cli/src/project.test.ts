@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MACHINE_EVENT, TOOLS, type Facts } from "skills-core";
+import { MACHINE_EVENT, TOOLS, type Facts } from "@renga/core";
 import { importStore } from "./plans/import.ts";
 import { appendEvent, openStore, write } from "./plans/store.ts";
 import { checkoutIs, detectProject, learnProject, pinOf, repoKey } from "./project.ts";
@@ -38,10 +38,10 @@ describe("repoKey", () => {
 describe("pinOf", () => {
   test("each value reads as its last, newlines in a value kept", () => {
     const config = [
-      "skills.project\nOld",
-      "skills.repo\nexample.com/acme/old",
-      "skills.project\nDemo\nArchive",
-      "skills.repo\nexample.com/acme/demo",
+      "renga.project\nOld",
+      "renga.repo\nexample.com/acme/old",
+      "renga.project\nDemo\nArchive",
+      "renga.repo\nexample.com/acme/demo",
       "",
     ].join("\0");
 
@@ -49,8 +49,8 @@ describe("pinOf", () => {
   });
 
   test("a pin key with no pin is no pin, a pin with an empty key has none", () => {
-    expect(pinOf("skills.repo\nexample.com/acme/demo\0")).toBeUndefined();
-    expect(pinOf("skills.project\nDemo\0skills.repo\n\0")).toEqual({ name: "Demo" });
+    expect(pinOf("renga.repo\nexample.com/acme/demo\0")).toBeUndefined();
+    expect(pinOf("renga.project\nDemo\0renga.repo\n\0")).toEqual({ name: "Demo" });
   });
 });
 
@@ -105,7 +105,7 @@ describe("the remote rule", () => {
   }
 
   beforeEach(async () => {
-    temporary = await mkdtemp(join(tmpdir(), "skills-remote-"));
+    temporary = await mkdtemp(join(tmpdir(), "renga-remote-"));
     plans = join(temporary, "plans");
     repo = join(temporary, "fresh");
 
@@ -132,22 +132,22 @@ describe("the remote rule", () => {
     await record({ Demo: "git@example.com:Acme/Demo.git" }, "other-machine");
 
     expect(await learnProject(repo, plans, io())).toBe("Demo");
-    expect(await fixtureGit(repo, ["config", "--local", "skills.project"])).toBe("Demo\n");
-    expect(await fixtureGit(repo, ["config", "--local", "skills.repo"])).toBe(
+    expect(await fixtureGit(repo, ["config", "--local", "renga.project"])).toBe("Demo\n");
+    expect(await fixtureGit(repo, ["config", "--local", "renga.repo"])).toBe(
       "example.com/acme/demo\n",
     );
   });
 
   test("a pin with no pin key keeps answering in a checkout that has a key", async () => {
     await project("Demo");
-    await fixtureGit(repo, ["config", "--local", "skills.project", "Demo"]);
+    await fixtureGit(repo, ["config", "--local", "renga.project", "Demo"]);
 
     expect(await detectProject(repo, plans, true, io())).toBe("Demo");
     expect(await checkoutIs(repo, "Demo", io())).toBeUndefined();
 
     expect(await learnProject(repo, plans, io())).toBe("Demo");
-    expect(await fixtureGit(repo, ["config", "--local", "skills.project"])).toBe("Demo\n");
-    expect(await fixtureGit(repo, ["config", "--local", "skills.repo"])).toBe(
+    expect(await fixtureGit(repo, ["config", "--local", "renga.project"])).toBe("Demo\n");
+    expect(await fixtureGit(repo, ["config", "--local", "renga.repo"])).toBe(
       "example.com/acme/demo\n",
     );
   });
@@ -158,12 +158,12 @@ describe("the remote rule", () => {
     await record({ Other: "git@example.com:acme/demo.git" });
     await fixtureGit(repo, ["remote", "add", "fork", "https://example.com/acme/fork"]);
 
-    await fixtureGit(repo, ["config", "--local", "skills.project", "Demo"]);
-    await fixtureGit(repo, ["config", "--local", "skills.repo", "example.com/acme/gone"]);
+    await fixtureGit(repo, ["config", "--local", "renga.project", "Demo"]);
+    await fixtureGit(repo, ["config", "--local", "renga.repo", "example.com/acme/gone"]);
 
     expect(await learnProject(repo, plans, io())).toBe("Other");
-    expect(await fixtureGit(repo, ["config", "--local", "skills.project"])).toBe("Other\n");
-    expect(await fixtureGit(repo, ["config", "--local", "skills.repo"])).toBe(
+    expect(await fixtureGit(repo, ["config", "--local", "renga.project"])).toBe("Other\n");
+    expect(await fixtureGit(repo, ["config", "--local", "renga.repo"])).toBe(
       "example.com/acme/demo\n",
     );
 
@@ -172,8 +172,8 @@ describe("the remote rule", () => {
 
   test("a pin beside the key of another repository does not answer", async () => {
     await project("Demo");
-    await fixtureGit(repo, ["config", "--local", "skills.project", "Demo"]);
-    await fixtureGit(repo, ["config", "--local", "skills.repo", "example.com/acme/other"]);
+    await fixtureGit(repo, ["config", "--local", "renga.project", "Demo"]);
+    await fixtureGit(repo, ["config", "--local", "renga.repo", "example.com/acme/other"]);
 
     expect(await detectProject(repo, plans, true, io())).toBeUndefined();
     expect(await checkoutIs(repo, "Demo", io())).toBe(
@@ -181,7 +181,7 @@ describe("the remote rule", () => {
     );
 
     expect(await learnProject(repo, plans, io())).toBeUndefined();
-    expect(await fixtureGit(repo, ["config", "--local", "skills.repo"])).toBe(
+    expect(await fixtureGit(repo, ["config", "--local", "renga.repo"])).toBe(
       "example.com/acme/other\n",
     );
 
@@ -236,4 +236,15 @@ describe("the remote rule", () => {
     expect(await detectProject(repo, plans, true, io())).toBeUndefined();
     expect(await readdir(plans)).toEqual(before);
   });
+});
+
+test("a pin under the former keys is still read and a current pin replaces it whole", () => {
+  expect(pinOf("skills.project\nDemo\0skills.repo\nexample.com/acme/demo\0")).toEqual({
+    name: "Demo",
+    key: "example.com/acme/demo",
+  });
+
+  expect(
+    pinOf("skills.project\nOld\0renga.project\nDemo\0skills.repo\nexample.com/acme/demo\0"),
+  ).toEqual({ name: "Demo" });
 });

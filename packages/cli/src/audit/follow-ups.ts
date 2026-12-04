@@ -10,7 +10,7 @@ import {
 import { round } from "./numbers.ts";
 import { implementationDelegate, type ArmModel } from "./transcript.ts";
 
-const plansStart = /(?:^|[\s;&|(])(?:\S*\/)?(?:skills|\$\{?\w+\}?)\s+plans\s+start\s/u;
+const plansStart = /(?:^|[\s;&|(])(?:\S*\/)?(?:skills|renga|\$\{?\w+\}?)\s+plans\s+start\s/u;
 
 type Command = (args: readonly string[]) => Promise<string | undefined>;
 type Implementer = { kind: "lead" } | ArmModel;
@@ -56,7 +56,7 @@ export function recordPublishing(published: Publishing, events: readonly Transcr
         pending.set(block.id, {
           arm: implementationArm(block),
           reset: typeof command === "string" && plansStart.test(command),
-          ...(typeof command === "string" && command.includes("skills publish")
+          ...(typeof command === "string" && /(?:skills|renga) publish/.test(command)
             ? { publish: { timestamp: event.timestamp, implementer } }
             : {}),
         });

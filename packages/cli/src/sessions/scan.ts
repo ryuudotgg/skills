@@ -8,7 +8,7 @@ import {
   SESSION_STATS_EVENT,
   type Host,
   type SessionRecord,
-} from "skills-core";
+} from "@renga/core";
 import { tryLock } from "../lock.ts";
 import { openPlansStore } from "../plans/commit.ts";
 import { Refusal } from "../plans/import.ts";

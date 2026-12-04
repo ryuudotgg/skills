@@ -15,7 +15,7 @@ const fixture = join(import.meta.dir, "fixture");
 let temporary: string;
 
 beforeEach(() => {
-  temporary = mkdtempSync(join(tmpdir(), "skills-eval-digest-"));
+  temporary = mkdtempSync(join(tmpdir(), "renga-eval-digest-"));
 });
 
 afterEach(() => {

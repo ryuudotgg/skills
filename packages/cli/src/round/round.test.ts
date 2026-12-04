@@ -19,7 +19,7 @@ import type { ReadResult } from "./types.ts";
 import { parseRound, roundUsage, runRound, validVerdict } from "./round.ts";
 import { readSnapshot } from "./snapshot.ts";
 
-const bin = join(repo, "skills/playbook/bin/skills");
+const bin = join(repo, "skills/playbook/bin/renga");
 const temporary: string[] = [];
 
 afterEach(() => {
@@ -531,7 +531,7 @@ for (const verb of ["round gate 18", "settings greptile"])
         env: {
           ...suiteEnvironment(),
           PATH: `${repo}/scripts/stubs:${process.env.PATH}`,
-          SKILLS_CONF: value.conf,
+          RENGA_CONF: value.conf,
           REVIEW_NOW: now,
           GH_STUB_DIR: stubs,
           GH_STUB_LOG: join(value.temporary, "gh.log"),
@@ -829,7 +829,7 @@ for (const phase of ["gate", "decide"] as const)
         env: {
           ...suiteEnvironment(),
           PATH: `${repo}/scripts/stubs:${process.env.PATH}`,
-          SKILLS_CONF: value.conf,
+          RENGA_CONF: value.conf,
           REVIEW_NOW: now,
           GH_STUB_DIR: stubs,
           GH_STUB_LOG: log,
@@ -848,7 +848,7 @@ test("wrapper end to end settings", async () => {
   const value = setup(["greptile"], []);
   const result = await runCommand([bin, "--root", value.root, "settings", "greptile"], {
     cwd: value.temporary,
-    env: { ...suiteEnvironment(), SKILLS_CONF: value.conf },
+    env: { ...suiteEnvironment(), RENGA_CONF: value.conf },
     timeout: 5000,
   });
 
@@ -879,6 +879,6 @@ for (const [legacy, args] of [
 
     expect(result.code).toBe(2);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toStartWith("usage: skills round ");
+    expect(result.stderr).toStartWith("usage: renga round ");
     expect(value.calls).toHaveLength(0);
   });

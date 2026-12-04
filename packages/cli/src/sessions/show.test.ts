@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, renameSync, rmSync } from "node:fs";
 import { appendFileSync, readFileSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { SESSION_EVENT } from "skills-core";
+import { SESSION_EVENT } from "@renga/core";
 import { appendEvent, write } from "../plans/store.ts";
 import type { Io } from "../io.ts";
 import {
@@ -24,7 +24,7 @@ import { sessionDigest } from "./show.ts";
 import { lines, parsed } from "./transcripts.ts";
 import { showVerb } from "./verbs.ts";
 
-const usage = "skills sessions show <session> [--digest]";
+const usage = "renga sessions show <session> [--digest]";
 const machines: SessionsMachine[] = [];
 
 afterEach(() => {

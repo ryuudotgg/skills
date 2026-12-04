@@ -1,4 +1,4 @@
-import type { Bytes, Id } from "skills-core";
+import type { Bytes, Id } from "@renga/core";
 import type { Chain } from "./chain.ts";
 import type { Refusal } from "./refusal.ts";
 import type { Incarnations, Tx } from "./store.ts";

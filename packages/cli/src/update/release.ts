@@ -2,6 +2,7 @@ import { semver } from "bun";
 import { dirname, join } from "node:path";
 
 export const trustedRepository = "ryuudotgg/skills";
+const renamedRepository = "ryuudotgg/renga";
 
 export type Tag = { tag: string; version: string; sha: string };
 export type Advertisement = { defaultBranch: string; tags: readonly Tag[] };
@@ -15,7 +16,7 @@ export type Outcome =
 const versionTag = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/;
 
 export function trustedOrigin(url: string): boolean {
-  return /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)ryuudotgg\/skills(?:\.git)?\/?$/i.test(
+  return /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)ryuudotgg\/(?:renga|skills)(?:\.git)?\/?$/i.test(
     url,
   );
 }
@@ -62,15 +63,17 @@ function field(json: string, path: readonly string[]): unknown {
   return value;
 }
 
-export const releaseUrl = (tag: string) =>
-  `https://github.com/${trustedRepository}/releases/tag/${tag}`;
+export const releaseUrl = (tag: string, repository = trustedRepository) =>
+  `https://github.com/${repository}/releases/tag/${tag}`;
 
 export function releaseProblem(tag: string, json: string): string | undefined {
   if (field(json, ["tag_name"]) !== tag) return `${tag} has no release`;
   if (field(json, ["draft"]) !== false) return `${tag} is a draft release`;
   if (field(json, ["prerelease"]) !== false) return `${tag} is a prerelease`;
   if (typeof field(json, ["published_at"]) !== "string") return `${tag} release is not published`;
-  if (field(json, ["html_url"]) !== releaseUrl(tag))
+
+  const url = field(json, ["html_url"]);
+  if (url !== releaseUrl(tag) && url !== releaseUrl(tag, renamedRepository))
     return `${tag} release is not at ${releaseUrl(tag)}`;
 
   return undefined;

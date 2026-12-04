@@ -14,7 +14,7 @@ import {
 
 export const root = resolve(import.meta.dir, "../../../../skills");
 export const usage =
-  "skills restack-layer [-P <Project>] [--push] [--onto <parent> <old parent tip>]";
+  "renga restack-layer [-P <Project>] [--push] [--onto <parent> <old parent tip>]";
 
 export const restackLayer: StackVerb = (args, io) => restackLayerVerb(args, usage, root, io);
 
@@ -111,7 +111,7 @@ export async function layerCase(fixture: StackCase, name: string) {
     ...args: string[]
   ): Promise<void> {
     await refusal(
-      `conflict rebasing ${branch} onto ${base}, resolve it here, git add, GIT_EDITOR=true git rebase --continue, run the standing checks, then skills restack-layer --push`,
+      `conflict rebasing ${branch} onto ${base}, resolve it here, git add, GIT_EDITOR=true git rebase --continue, run the standing checks, then renga restack-layer --push`,
       ...args,
     );
 
@@ -120,7 +120,7 @@ export async function layerCase(fixture: StackCase, name: string) {
       true,
     );
 
-    expect(await config(`branch.${branch}.skills-restack-lease`)).toBe(lease);
+    expect(await config(`branch.${branch}.renga-restack-lease`)).toBe(lease);
   }
 
   async function resolveRound(content = "resolved"): Promise<void> {
@@ -140,7 +140,7 @@ export async function layerCase(fixture: StackCase, name: string) {
 
     await git(["merge-base", "--is-ancestor", "feat/a", "feat/b"]);
     await git(["merge-base", "--is-ancestor", "feat/b", "feat/c"]);
-    expect(await config("branch.feat/b.skills-restack-lease")).toBe("");
+    expect(await config("branch.feat/b.renga-restack-lease")).toBe("");
   }
 
   async function race(

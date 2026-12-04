@@ -269,7 +269,7 @@ export function inConflict(issue: Issue): boolean {
 }
 
 export function conflictRefusal(ref: string): string {
-  return `${ref} is filed more than once, run skills issues renumber ${ref} first`;
+  return `${ref} is filed more than once, run renga issues renumber ${ref} first`;
 }
 
 export function inInbox(issue: Issue): boolean {
@@ -281,7 +281,7 @@ export function conflictLine(issue: Issue): string | undefined {
 
   const ref = issueRef(issue);
   const titles = [issue, ...issue.rivals].map((filing) => filing.title).join(" | ");
-  return `${ref} conflict: ${titles}, run skills issues renumber ${ref}`;
+  return `${ref} conflict: ${titles}, run renga issues renumber ${ref}`;
 }
 
 export function inboxLines(issues: Iterable<Issue>): string[] {

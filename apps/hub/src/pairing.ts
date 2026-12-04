@@ -1,4 +1,4 @@
-import { LAYOUT, canonicalJoin, verify, type Id, type JoinRequest } from "skills-core";
+import { LAYOUT, canonicalJoin, verify, type Id, type JoinRequest } from "@renga/core";
 import { Refusal, refusalJson } from "./refusal.ts";
 import { KIB, MEMBER, ok, type Answer, type Context, type Effect, type Route } from "./route.ts";
 import type { Tx } from "./store.ts";

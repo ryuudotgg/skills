@@ -3,6 +3,7 @@ import {
   parseAdvertisement,
   pickCandidate,
   readRelease,
+  releaseProblem,
   trustedOrigin,
   verifiedCommit,
 } from "./release.ts";
@@ -11,12 +12,14 @@ const a = "a".repeat(40);
 const b = "b".repeat(40);
 const c = "c".repeat(40);
 
-test("trusts only ryuudotgg/skills on github.com", () => {
+test("trusts only ryuudotgg/skills and its former name on github.com", () => {
   for (const url of [
     "https://github.com/ryuudotgg/skills",
     "https://github.com/ryuudotgg/skills.git",
     "https://github.com/ryuudotgg/skills/",
+    "https://github.com/Ryuudotgg/Renga.git",
     "https://github.com/Ryuudotgg/Skills.git",
+    "git@github.com:ryuudotgg/skills.git",
     "git@github.com:ryuudotgg/skills.git",
     "ssh://git@github.com/ryuudotgg/skills",
   ])
@@ -24,7 +27,7 @@ test("trusts only ryuudotgg/skills on github.com", () => {
 
   for (const url of [
     "https://github.com/someone/skills.git",
-    "https://github.com/ryuudotgg/skills-fork.git",
+    "https://github.com/ryuudotgg/renga-fork.git",
     "https://github.com.evil.example/ryuudotgg/skills.git",
     "https://gitlab.com/ryuudotgg/skills.git",
     "http://github.com/ryuudotgg/skills.git",
@@ -100,5 +103,22 @@ test("a commit is verified only when GitHub says so for that sha", () => {
   expect(verifiedCommit(a, body(a, "true"))).toBe(false);
   expect(verifiedCommit(a, JSON.stringify({ sha: a, verification: { verified: true } }))).toBe(
     false,
+  );
+});
+
+test("a release is accepted at the repository's current or renamed address", () => {
+  const release = (repository: string) =>
+    JSON.stringify({
+      tag_name: "v2.0.0",
+      draft: false,
+      prerelease: false,
+      published_at: "2026-12-04T00:00:00Z",
+      html_url: `https://github.com/${repository}/releases/tag/v2.0.0`,
+    });
+
+  expect(releaseProblem("v2.0.0", release("ryuudotgg/skills"))).toBeUndefined();
+  expect(releaseProblem("v2.0.0", release("ryuudotgg/renga"))).toBeUndefined();
+  expect(releaseProblem("v2.0.0", release("someone/renga"))).toBe(
+    "v2.0.0 release is not at https://github.com/ryuudotgg/skills/releases/tag/v2.0.0",
   );
 });

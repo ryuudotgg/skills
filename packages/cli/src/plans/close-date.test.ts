@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS } from "skills-core";
+import { COLUMNS } from "@renga/core";
 import { storedRows } from "../test/fixtures.ts";
 import { removeTemporary } from "../test/process.ts";
 import { closeVerb } from "./verbs.ts";
@@ -32,7 +32,7 @@ test.each([
   { zone: "Asia/Dubai", clock: "2026-10-02T03:30:00+04:00", updated: "2026-10-02" },
   { zone: "America/Los_Angeles", clock: "2026-10-02T23:30:00-07:00", updated: "2026-10-02" },
 ])("close stamps the local date in $zone", async ({ zone, clock, updated }) => {
-  directory = await mkdtemp(join(tmpdir(), "skills-close-date-"));
+  directory = await mkdtemp(join(tmpdir(), "renga-close-date-"));
   const project = join(directory, "fixture");
   const index = join(project, "index.tsv");
 

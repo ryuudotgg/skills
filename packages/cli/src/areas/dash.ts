@@ -1,8 +1,8 @@
 import type { Area } from "../registry.ts";
 
-export const dashFetchUsage = "skills dash fetch";
+export const dashFetchUsage = "renga dash fetch";
 
-export const dashUsage = "skills dash [--no-open] [--dist <dir>]";
+export const dashUsage = "renga dash [--no-open] [--dist <dir>]";
 
 export const dash: Area = {
   verbs: [
@@ -25,7 +25,7 @@ export const dash: Area = {
         "http://127.0.0.1:<port>/#token=<token>",
         "dash: no dashboard build for <version>: <reason>",
         "dash: no dashboard build at <dir>: <reason>",
-        "dash: no plans.db at <path>, run skills plans import",
+        "dash: no plans.db at <path>, run renga plans import",
         "dash: <reason>",
         "dash: hub sync failed: <message>",
         "dash: no opener on <platform>, open the URL by hand",
@@ -66,7 +66,7 @@ export const dash: Area = {
         "packages/cli/src/review/threads.ts",
         "packages/cli/src/reviewers/declaration.ts",
         "packages/cli/src/stack/restack.ts",
-        "packages/cli/src/stack/skills-base.ts",
+        "packages/cli/src/stack/renga-base.ts",
         "packages/cli/src/update/auto-update.ts",
         "packages/cli/src/update/dashboard.ts",
         "packages/cli/src/update/notice.ts",
@@ -74,6 +74,7 @@ export const dash: Area = {
         "packages/cli/src/test/hub-live.ts",
         "packages/cli/src/test/process.ts",
         "packages/cli/src/arms.ts",
+        "packages/cli/src/former.ts",
         "packages/cli/src/cli.ts",
         "packages/cli/src/delivery.ts",
         "packages/cli/src/deny-set.ts",
@@ -88,7 +89,7 @@ export const dash: Area = {
         "packages/cli/src/shell.ts",
         "packages/cli/src/write.ts",
         "apps/hub/src/**",
-        "skills/playbook/bin/skills",
+        "skills/playbook/bin/renga",
       ],
       seconds: 39,
     },

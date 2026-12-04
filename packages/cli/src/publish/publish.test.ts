@@ -21,7 +21,7 @@ import {
 
 setDefaultTimeout(60_000);
 
-const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 const sourceSkills = resolve(import.meta.dir, "../../../../skills");
 const stub = resolve(import.meta.dir, "../../../../scripts/stubs/gh");
 
@@ -113,7 +113,7 @@ describe("publish CLI", () => {
   }
 
   beforeEach(async () => {
-    temporary = await realpath(await mkdtemp(join(tmpdir(), "skills-publish-")));
+    temporary = await realpath(await mkdtemp(join(tmpdir(), "renga-publish-")));
     repo = join(temporary, "repo");
     origin = join(temporary, "origin.git");
 
@@ -126,19 +126,19 @@ describe("publish CLI", () => {
       PATH: `${testBin}:${process.env.PATH ?? ""}`,
       GH_STUB_DIR: fixtures,
       GH_STUB_LOG: log,
-      SKILLS_CONF: join(temporary, "skills.conf"),
+      RENGA_CONF: join(temporary, "renga.conf"),
       GIT_CONFIG_GLOBAL: "/dev/null",
       GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "skills test",
+      GIT_AUTHOR_NAME: "renga test",
       GIT_AUTHOR_EMAIL: "test@example.com",
-      GIT_COMMITTER_NAME: "skills test",
+      GIT_COMMITTER_NAME: "renga test",
       GIT_COMMITTER_EMAIL: "test@example.com",
     };
 
     await mkdir(fixtures);
     await mkdir(testBin);
     await writeFile(log, "");
-    await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=prs\n");
+    await writeFile(env.RENGA_CONF ?? "", "DELIVERY=prs\n");
     await writeFile(
       join(testBin, "gh"),
       `#!/usr/bin/env bun
@@ -190,7 +190,7 @@ if (args.join(" ") === "stack submit --auto --open") {
 
   async function plainBranch(): Promise<string[]> {
     await fixtureGit(repo, ["checkout", "--quiet", "-b", "feat/plain", "main"]);
-    await fixtureGit(repo, ["config", "branch.feat/plain.skills-base", "origin/main"]);
+    await fixtureGit(repo, ["config", "branch.feat/plain.renga-base", "origin/main"]);
     await writeFixture(repo, "a", "plain\n");
     await fixture(prArgs("feat/plain"));
 
@@ -323,7 +323,7 @@ if (args.join(" ") === "stack submit --auto --open") {
     await fixture(mergedArgs("feat/parent"), `${head}\n`);
 
     await refuse(
-      `ancestor feat/parent merged, run skills restack-layer --onto origin/main ${head} on ${branch} first`,
+      `ancestor feat/parent merged, run renga restack-layer --onto origin/main ${head} on ${branch} first`,
     );
 
     await nothingWritten();
@@ -350,7 +350,7 @@ if (args.join(" ") === "stack submit --auto --open") {
 
   test("gh stack extension: a parent with an open PR and no recorded base still publishes", async () => {
     const create = await plainLayer();
-    await fixtureGit(repo, ["config", "--unset", "branch.feat/parent.skills-base"]);
+    await fixtureGit(repo, ["config", "--unset", "branch.feat/parent.renga-base"]);
 
     const result = await publish();
     expect([result.code, result.stdout]).toEqual([0, `${url}\n`]);
@@ -410,7 +410,7 @@ if (args.join(" ") === "stack submit --auto --open") {
   });
 
   async function mark(name: string): Promise<string> {
-    const result = await runCommand(["git", "config", "--get", `branch.${name}.skills-owned`], {
+    const result = await runCommand(["git", "config", "--get", `branch.${name}.renga-owned`], {
       cwd: repo,
       env,
     });
@@ -483,7 +483,7 @@ if (args.join(" ") === "stack submit --auto --open") {
   test("a batch branch publishes one commit per plan as one PR", async () => {
     const title = "feat: ship the b batch";
     await fixtureGit(repo, ["checkout", "--quiet", "-b", "feat/batch-b", "main"]);
-    await fixtureGit(repo, ["config", "branch.feat/batch-b.skills-base", "origin/main"]);
+    await fixtureGit(repo, ["config", "branch.feat/batch-b.renga-base", "origin/main"]);
     await fixture(prArgs("feat/batch-b"));
 
     for (const [file, subject] of [
@@ -556,7 +556,7 @@ if (args.join(" ") === "stack submit --auto --open") {
 
   test("hands-off mode refuses before staging, committing or calling gh", async () => {
     await plainBranch();
-    await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=hands-off\n");
+    await writeFile(env.RENGA_CONF ?? "", "DELIVERY=hands-off\n");
 
     const head = await fixtureGit(repo, ["rev-parse", "HEAD"]);
     await refuse("delivery mode is not prs");
@@ -570,7 +570,7 @@ if (args.join(" ") === "stack submit --auto --open") {
   });
 
   const usageLine =
-    'usage: skills publish -m "<message>" [-t "<title>"] [--body <file>] <file>...\n';
+    'usage: renga publish -m "<message>" [-t "<title>"] [--body <file>] <file>...\n';
 
   const agentText = "Readers lost the base. This records it in git config.";
   async function agentBodyFile(text = agentText): Promise<string> {
@@ -579,10 +579,10 @@ if (args.join(" ") === "stack submit --auto --open") {
     return path;
   }
 
-  async function bodyKey(layer: "skills.conf" | "git config"): Promise<void> {
-    if (layer === "skills.conf")
-      await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=prs\nPR_BODY=agent\n");
-    else await fixtureGit(repo, ["config", "--local", "skills.pr-body", "agent"]);
+  async function bodyKey(layer: "renga.conf" | "git config"): Promise<void> {
+    if (layer === "renga.conf")
+      await writeFile(env.RENGA_CONF ?? "", "DELIVERY=prs\nPR_BODY=agent\n");
+    else await fixtureGit(repo, ["config", "--local", "renga.pr-body", "agent"]);
   }
 
   test("--body with the body key unset is a usage error before any gh call", async () => {
@@ -592,14 +592,14 @@ if (args.join(" ") === "stack submit --auto --open") {
   });
 
   test("--body with the body key off is a usage error", async () => {
-    await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=prs\nPR_BODY=off\n");
+    await writeFile(env.RENGA_CONF ?? "", "DELIVERY=prs\nPR_BODY=off\n");
     const result = await publish(["-m", "feat: x", "--body", await agentBodyFile(), "a"]);
     expect([result.code, result.stderr]).toEqual([2, usageLine]);
     expect(await calls()).toEqual([]);
   });
 
   test("PR_BODY=agent opens a new PR with the body file as its description", async () => {
-    await bodyKey("skills.conf");
+    await bodyKey("renga.conf");
     const create = (await plainBranch()).with(-1, agentText);
     await fixture(create, `${url}\n`);
 
@@ -609,7 +609,7 @@ if (args.join(" ") === "stack submit --auto --open") {
   });
 
   test("AGENT_DISCLOSURE=on starts the agent body with the disclosure sentence and a blank line", async () => {
-    await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=prs\nPR_BODY=agent\nAGENT_DISCLOSURE=on\n");
+    await writeFile(env.RENGA_CONF ?? "", "DELIVERY=prs\nPR_BODY=agent\nAGENT_DISCLOSURE=on\n");
     const create = (await plainBranch()).with(-1, `${disclosure}\n\n${agentText}`);
     await fixture(create, `${url}\n`);
 
@@ -626,10 +626,10 @@ if (args.join(" ") === "stack submit --auto --open") {
     const bare = await calls();
 
     await writeFile(log, "");
-    await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=prs\nAGENT_DISCLOSURE=on\n");
+    await writeFile(env.RENGA_CONF ?? "", "DELIVERY=prs\nAGENT_DISCLOSURE=on\n");
 
     await fixtureGit(repo, ["checkout", "--quiet", "-b", "feat/other", "main"]);
-    await fixtureGit(repo, ["config", "branch.feat/other.skills-base", "origin/main"]);
+    await fixtureGit(repo, ["config", "branch.feat/other.renga-base", "origin/main"]);
     await writeFixture(repo, "a", "other\n");
     await fixture(prArgs("feat/other"));
     await fixture(
@@ -644,7 +644,7 @@ if (args.join(" ") === "stack submit --auto --open") {
   });
 
   test("invalid outgoing value: PR_BODY=yes notes the skip on stderr and publishes as off", async () => {
-    await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=prs\nPR_BODY=off\n");
+    await writeFile(env.RENGA_CONF ?? "", "DELIVERY=prs\nPR_BODY=off\n");
     await fixture(await plainBranch(), `${url}\n`);
 
     const valid = await publish();
@@ -653,10 +653,10 @@ if (args.join(" ") === "stack submit --auto --open") {
     expect(valid.stderr).not.toContain("settings: ");
 
     await writeFile(log, "");
-    await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=prs\nPR_BODY=yes\n");
+    await writeFile(env.RENGA_CONF ?? "", "DELIVERY=prs\nPR_BODY=yes\n");
 
     await fixtureGit(repo, ["checkout", "--quiet", "-b", "feat/other", "main"]);
-    await fixtureGit(repo, ["config", "branch.feat/other.skills-base", "origin/main"]);
+    await fixtureGit(repo, ["config", "branch.feat/other.renga-base", "origin/main"]);
     await writeFixture(repo, "a", "other\n");
     await fixture(prArgs("feat/other"));
     await fixture(
@@ -667,7 +667,7 @@ if (args.join(" ") === "stack submit --auto --open") {
     const result = await publish();
     expect([result.code, result.stdout]).toEqual([0, valid.stdout]);
     expect(result.stderr).toContain(
-      `settings: ${env.SKILLS_CONF}: PR_BODY=yes is not valid, skipped\n`,
+      `settings: ${env.RENGA_CONF}: PR_BODY=yes is not valid, skipped\n`,
     );
 
     expect((await calls()).map((call) => call.replaceAll("feat/other", "feat/plain"))).toEqual(
@@ -678,12 +678,12 @@ if (args.join(" ") === "stack submit --auto --open") {
     expect([refused.code, refused.stdout, refused.stderr]).toEqual([
       2,
       "",
-      `settings: ${env.SKILLS_CONF}: PR_BODY=yes is not valid, skipped\n${usageLine}`,
+      `settings: ${env.RENGA_CONF}: PR_BODY=yes is not valid, skipped\n${usageLine}`,
     ]);
   });
 
   test("PR_BODY=agent replaces the body gh stack submit generated on a stacked layer", async () => {
-    await bodyKey("skills.conf");
+    await bodyKey("renga.conf");
     await fixture(["pr", "edit", url, "--title", message, "--body", agentText], "edited\n");
 
     const result = await publish(["-m", message, "--body", await agentBodyFile(), "a"]);
@@ -695,7 +695,7 @@ if (args.join(" ") === "stack submit --auto --open") {
   });
 
   test("PR_BODY=agent without --body refuses naming --body before any gh call", async () => {
-    await bodyKey("skills.conf");
+    await bodyKey("renga.conf");
     const head = await fixtureGit(repo, ["rev-parse", "HEAD"]);
 
     await refuse("the PR body setting is agent, pass --body <file>");
@@ -703,7 +703,7 @@ if (args.join(" ") === "stack submit --auto --open") {
     expect(await calls()).toEqual([]);
   });
 
-  for (const layer of ["skills.conf", "git config"] as const) {
+  for (const layer of ["renga.conf", "git config"] as const) {
     test(`agent body through ${layer} keeps an existing body and says kept`, async () => {
       await bodyKey(layer);
       await plainBranch();
@@ -746,7 +746,7 @@ if (args.join(" ") === "stack submit --auto --open") {
   }
 
   test("a rerun keeps the body the first attempt set and stays quiet about it", async () => {
-    await bodyKey("skills.conf");
+    await bodyKey("renga.conf");
     await plainBranch();
     await fixture(prArgs("feat/plain"), url);
     await fixture(["pr", "view", url, "--json", "body", "--jq", ".body"], `${agentText}\r\n`);
@@ -761,7 +761,7 @@ if (args.join(" ") === "stack submit --auto --open") {
   });
 
   test("an open PR with a blank or template body takes the agent body", async () => {
-    await bodyKey("skills.conf");
+    await bodyKey("renga.conf");
     await plainBranch();
     await fixture(prArgs("feat/plain"), url);
     await fixture(["pr", "view", url, "--json", "body", "--jq", ".body"], "\n");
@@ -897,8 +897,8 @@ if (args.join(" ") === "stack submit --auto --open") {
 
   test("a lower layer in a stack without the parent refuses before init", async () => {
     await fixtureGit(repo, ["branch", "feat/base", "main"]);
-    await fixtureGit(repo, ["config", "branch.feat/base.skills-base", "origin/main"]);
-    await fixtureGit(repo, ["config", "branch.feat/parent.skills-base", "feat/base"]);
+    await fixtureGit(repo, ["config", "branch.feat/base.renga-base", "origin/main"]);
+    await fixtureGit(repo, ["config", "branch.feat/parent.renga-base", "feat/base"]);
     await fixture(prArgs("feat/base"), "https://github.com/test/repo/pull/base");
     await state(["feat/base"]);
 
@@ -927,7 +927,7 @@ if (args.join(" ") === "stack submit --auto --open") {
     await fixture(mergedArgs("feat/parent"), `${head}\n`);
 
     await refuse(
-      `ancestor feat/parent merged, run skills restack-layer --onto origin/main ${head} on ${branch} first`,
+      `ancestor feat/parent merged, run renga restack-layer --onto origin/main ${head} on ${branch} first`,
     );
 
     expect(await onOrigin(branch)).toBe(false);
@@ -944,7 +944,7 @@ if (args.join(" ") === "stack submit --auto --open") {
     await fixture(mergedArgs("feat/parent"), `${later}\n`);
 
     await refuse(
-      `ancestor feat/parent merged, run skills restack-layer --onto origin/main ${inherited} on ${branch} first`,
+      `ancestor feat/parent merged, run renga restack-layer --onto origin/main ${inherited} on ${branch} first`,
     );
   });
 
@@ -954,7 +954,7 @@ if (args.join(" ") === "stack submit --auto --open") {
     await fixture(mergedArgs("feat/parent"), `${head}\n`);
 
     await refuse(
-      `ancestor feat/parent merged, run skills restack-layer --onto origin/main ${head} on ${branch} first`,
+      `ancestor feat/parent merged, run renga restack-layer --onto origin/main ${head} on ${branch} first`,
     );
   });
 
@@ -969,8 +969,8 @@ if (args.join(" ") === "stack submit --auto --open") {
 
   async function baseLayer(): Promise<void> {
     await fixtureGit(repo, ["branch", "feat/base", "main"]);
-    await fixtureGit(repo, ["config", "branch.feat/base.skills-base", "origin/main"]);
-    await fixtureGit(repo, ["config", "branch.feat/parent.skills-base", "feat/base"]);
+    await fixtureGit(repo, ["config", "branch.feat/base.renga-base", "origin/main"]);
+    await fixtureGit(repo, ["config", "branch.feat/parent.renga-base", "feat/base"]);
   }
 
   test("a merged bottom layer under an open parent names the parent", async () => {
@@ -981,7 +981,7 @@ if (args.join(" ") === "stack submit --auto --open") {
     await fixture(mergedArgs("feat/base"), `${head}\n`);
 
     await refuse(
-      `ancestor feat/base merged, run skills restack-layer --onto origin/main ${head} on feat/parent first`,
+      `ancestor feat/base merged, run renga restack-layer --onto origin/main ${head} on feat/parent first`,
     );
 
     expect(await calls()).not.toContain(mergedArgs("feat/parent").join(" "));
@@ -997,7 +997,7 @@ if (args.join(" ") === "stack submit --auto --open") {
     await fixture(mergedArgs("feat/parent"), `${head}\n`);
 
     await refuse(
-      `ancestor feat/parent merged, run skills restack-layer --onto origin/main ${head} on ${branch} first`,
+      `ancestor feat/parent merged, run renga restack-layer --onto origin/main ${head} on ${branch} first`,
     );
 
     expect(await onOrigin(branch)).toBe(false);
@@ -1180,7 +1180,7 @@ if (args.join(" ") === "stack submit --auto --open") {
   });
 
   test("staged outside paths refuse before reading an invalid recorded base", async () => {
-    await fixtureGit(repo, ["config", `branch.${branch}.skills-base`, "missing"]);
+    await fixtureGit(repo, ["config", `branch.${branch}.renga-base`, "missing"]);
     await writeFixture(repo, "unrelated", "changed\n");
     await fixtureGit(repo, ["add", "unrelated"]);
 
@@ -1317,8 +1317,8 @@ describe("publish message rule", () => {
 
 describe("process runner", () => {
   test("a read deadline returns while a grandchild still holds the pipe", async () => {
-    const io = { ...processIo(), env: { ...process.env, SKILLS_READ_FLOOR_MS: undefined } };
-    const held = await mkdtemp(join(tmpdir(), "skills-publish-held-"));
+    const io = { ...processIo(), env: { ...process.env, RENGA_READ_FLOOR_MS: undefined } };
+    const held = await mkdtemp(join(tmpdir(), "renga-publish-held-"));
     const holder = "n=0; while [ -e hold ] && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done";
     try {
       const result = await run(
@@ -1373,11 +1373,11 @@ describe("publish stack and template rules", () => {
   });
 
   test("missing stack state is unregistered", () => {
-    expect(registered(join(tmpdir(), "skills-publish-no-such-directory"), branch)).toBe(false);
+    expect(registered(join(tmpdir(), "renga-publish-no-such-directory"), branch)).toBe(false);
   });
 
   test("a stray file among the worktrees is skipped", async () => {
-    const common = await mkdtemp(join(tmpdir(), "skills-publish-common-"));
+    const common = await mkdtemp(join(tmpdir(), "renga-publish-common-"));
     await writeFixture(common, "worktrees/.DS_Store", "");
     await writeFixture(common, "worktrees/child/gh-stack", JSON.stringify({ stacks: [] }));
 
@@ -1417,7 +1417,7 @@ describe("publish stack and template rules", () => {
   });
 
   test("a CRLF template read through templateBody still takes the agent body", async () => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), "skills-template-")));
+    const root = await realpath(await mkdtemp(join(tmpdir(), "renga-template-")));
     await mkdir(join(root, ".github"));
     await writeFile(join(root, ".github/pull_request_template.md"), "Describe it.\r\nWhy.\r\n");
 

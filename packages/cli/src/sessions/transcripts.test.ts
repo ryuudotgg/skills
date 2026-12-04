@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 function file(content: Buffer): string {
-  const dir = mkdtempSync(join(tmpdir(), "skills-lines-"));
+  const dir = mkdtempSync(join(tmpdir(), "renga-lines-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
 
   const path = join(dir, "transcript.jsonl");

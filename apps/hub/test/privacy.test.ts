@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { canonicalJoin, encodeInvite, joinMac, newInvite, randomId, sign } from "skills-core";
+import { canonicalJoin, encodeInvite, joinMac, newInvite, randomId, sign } from "@renga/core";
 import { toBase64 } from "../src/wire.ts";
 import {
   authored,

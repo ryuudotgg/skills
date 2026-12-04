@@ -40,7 +40,7 @@ import {
   type Pulses,
   type Stamp,
   type TrailEntry,
-} from "skills-core";
+} from "@renga/core";
 import {
   counterparts,
   EVENT_COLUMNS,
@@ -449,7 +449,7 @@ export function openReadOnly(path: string, busyMs = 2000): Database {
 
   db.close();
   throw new Error(
-    `plans.db schema ${version}, this release reads ${MIGRATIONS.length}; run any skills plans verb to migrate it`,
+    `plans.db schema ${version}, this release reads ${MIGRATIONS.length}; run any renga plans verb to migrate it`,
   );
 }
 

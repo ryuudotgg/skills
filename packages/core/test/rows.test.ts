@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isClosed, STATUSES } from "skills-core";
+import { isClosed, STATUSES } from "@renga/core";
 
 test("isClosed holds for DONE and DROPPED only", () => {
   const closed = STATUSES.filter((status) => isClosed(status));

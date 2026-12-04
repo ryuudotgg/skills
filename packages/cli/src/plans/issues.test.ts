@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { COLUMNS } from "skills-core";
+import { COLUMNS } from "@renga/core";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,7 +15,7 @@ import { closeVerb as closeIssueVerb, fileVerb, linkVerb, listVerb, showVerb } f
 import { addVerb, closeVerb, frontierVerb, setRowVerb } from "./verbs.ts";
 
 const skillsRoot = resolve(import.meta.dir, "../../../../skills");
-const bin = join(skillsRoot, "playbook/bin/skills");
+const bin = join(skillsRoot, "playbook/bin/renga");
 const header = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote";
 
 const verbs: Record<string, (args: readonly string[], usage: string, io: Io) => Promise<number>> = {
@@ -34,7 +34,7 @@ const verbs: Record<string, (args: readonly string[], usage: string, io: Io) => 
 let temporary: string;
 let plans: string;
 function environment(): NodeJS.ProcessEnv {
-  return { ...suiteEnvironment(), PLANS_DIR: plans, SKILLS_CONF: join(temporary, "skills.conf") };
+  return { ...suiteEnvironment(), PLANS_DIR: plans, RENGA_CONF: join(temporary, "renga.conf") };
 }
 
 async function skills(args: readonly string[]) {
@@ -73,9 +73,9 @@ function indexText(project: string): Promise<string | null> {
 }
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-issues-"));
+  temporary = await mkdtemp(join(tmpdir(), "renga-issues-"));
   plans = join(temporary, "plans");
-  await writeFixture(temporary, "skills.conf", "DELIVERY=hands-off\n");
+  await writeFixture(temporary, "renga.conf", "DELIVERY=hands-off\n");
   await writeFixture(temporary, "body.md", "Needs a lint rule for refs.\n");
 });
 
@@ -390,8 +390,8 @@ test("the session brief names a non empty inbox", async () => {
       env: {
         ...suiteEnvironment(),
         PLANS_DIR: plans,
-        SKILLS_CONF: join(temporary, "skills.conf"),
-        SKILLS_AUTO_UPDATE: "0",
+        RENGA_CONF: join(temporary, "renga.conf"),
+        RENGA_AUTO_UPDATE: "0",
       },
       timeout: 60_000,
     });
@@ -401,7 +401,7 @@ test("the session brief names a non empty inbox", async () => {
 
   expect(await brief()).not.toContain("Inbox:");
   await ok(["issues", "file", "Alpha", "Brief check"]);
-  expect(await brief()).toEndWith("\nInbox: 1 open, run skills issues list Alpha");
+  expect(await brief()).toEndWith("\nInbox: 1 open, run renga issues list Alpha");
 });
 
 test("the issue verbs are wired into the CLI", async () => {

@@ -7,7 +7,7 @@ import {
   planNeeds,
   proseRefs,
   type World,
-} from "skills-core";
+} from "@renga/core";
 import { isFile } from "../io.ts";
 import { asciiLower } from "../project.ts";
 import { PLAN_FILE } from "./copies.ts";

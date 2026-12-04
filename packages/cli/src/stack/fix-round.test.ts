@@ -17,7 +17,7 @@ setDefaultTimeout(60_000);
 
 describe("fix-round legacy cases", () => {
   test.concurrent("happy", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -50,14 +50,14 @@ describe("fix-round legacy cases", () => {
   });
 
   test.concurrent("hands-off", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
 
     try {
       const { temporary, repo, refusal } = await fixRoundCase(fixture, "hands-off");
-      await writeFile(join(temporary, "skills.conf"), "DELIVERY=hands-off\n");
+      await writeFile(join(temporary, "renga.conf"), "DELIVERY=hands-off\n");
       await appendFile(join(repo, "round"), "change\n");
 
       await refusal("fix-round: delivery mode is not prs");
@@ -71,7 +71,7 @@ describe("fix-round legacy cases", () => {
     ["unowned-layer", "feat/b", "feat/b above feat/a is not an owned branch"],
   ] as const)
     test.concurrent(name, async () => {
-      const fixture = await stackCase("skills-fix-round-", {
+      const fixture = await stackCase("renga-fix-round-", {
         assertNoGhCalls: true,
         views: "deleted",
       });
@@ -95,7 +95,7 @@ describe("fix-round legacy cases", () => {
     });
 
   test.concurrent("two-children", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -113,7 +113,7 @@ describe("fix-round legacy cases", () => {
   });
 
   test.concurrent("a layer that is the default branch", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -140,7 +140,7 @@ describe("fix-round legacy cases", () => {
   });
 
   test.concurrent("nothing", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -154,7 +154,7 @@ describe("fix-round legacy cases", () => {
   });
 
   test.concurrent("staged", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -176,7 +176,7 @@ describe("fix-round legacy cases", () => {
     ["remote-current", "feat/a", "origin/feat/a has commits feat/a lacks"],
   ] as const)
     test.concurrent(name, async () => {
-      const fixture = await stackCase("skills-fix-round-", {
+      const fixture = await stackCase("renga-fix-round-", {
         assertNoGhCalls: true,
         views: "deleted",
       });
@@ -199,7 +199,7 @@ describe("fix-round legacy cases", () => {
 
   for (const name of ["conflict", "upper-conflict"])
     test.concurrent(name, async () => {
-      const fixture = await stackCase("skills-fix-round-", {
+      const fixture = await stackCase("renga-fix-round-", {
         assertNoGhCalls: true,
         views: "deleted",
       });
@@ -239,7 +239,7 @@ describe("fix-round legacy cases", () => {
     });
 
   test.concurrent("deletion", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -261,7 +261,7 @@ describe("fix-round legacy cases", () => {
   });
 
   test.concurrent("unreadable-remote", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -278,7 +278,7 @@ describe("fix-round legacy cases", () => {
   });
 
   test.concurrent("unpublished", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -289,7 +289,7 @@ describe("fix-round legacy cases", () => {
       await branch("feat/d", "feat/a");
       await git(["checkout", "--quiet", "feat/d"]);
 
-      await git(["config", "branch.feat/b.skills-base", "feat/d"]);
+      await git(["config", "branch.feat/b.renga-base", "feat/d"]);
       await editView(fixture.env, index, (text) => `${text}4\t-\t-\t-\t-\t-\t-\tfeat/d\t-\t-\n`);
       await appendFile(join(repo, "round"), "change\n");
 
@@ -300,7 +300,7 @@ describe("fix-round legacy cases", () => {
   });
 
   test.concurrent("a layer named the tail of another origin branch", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -328,7 +328,7 @@ describe("fix-round legacy cases", () => {
   });
 
   test.concurrent("a round commits under log.showSignature with signed commits", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -365,7 +365,7 @@ describe("fix-round legacy cases", () => {
   });
 
   test.concurrent("held-layer", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -396,7 +396,7 @@ describe("fix-round legacy cases", () => {
   });
 
   test.concurrent("doing-layer", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -416,7 +416,7 @@ describe("fix-round legacy cases", () => {
 
   for (const busy of ["tracked", "rebase", "deleted", "doing"])
     test.concurrent(`busy-${busy}`, async () => {
-      const fixture = await stackCase("skills-fix-round-", {
+      const fixture = await stackCase("renga-fix-round-", {
         assertNoGhCalls: true,
         views: "deleted",
       });
@@ -436,7 +436,7 @@ describe("fix-round legacy cases", () => {
         else if (busy === "deleted") await rm(holder, { recursive: true });
         else {
           await doing();
-          env.SKILLS_OWN_ROWS = "feat/c";
+          env.RENGA_OWN_ROWS = "feat/c";
           reason = "row 3 is DOING on feat/c";
         }
 
@@ -453,7 +453,7 @@ describe("fix-round legacy cases", () => {
     });
 
   test.concurrent("lease_race", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -502,7 +502,7 @@ esac
   });
 
   test.concurrent("holder-busy-after-push", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -555,7 +555,7 @@ esac
   });
 
   test.concurrent("no-ref-action", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -574,7 +574,7 @@ esac
   });
 
   test.concurrent("a single layer round needs no ref-action", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -600,7 +600,7 @@ esac
   });
 
   test.concurrent("wrong checkout", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -642,7 +642,7 @@ esac
   });
 
   test.concurrent("matching worktree without index", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -665,7 +665,7 @@ esac
   });
 
   test.concurrent("subdirectory staged deletion", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -700,14 +700,14 @@ esac
   });
 
   test.concurrent("recorded base cycle", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
 
     try {
       const { repo, git, refusal, branches } = await fixRoundCase(fixture, "base-cycle");
-      await git(["config", "branch.feat/a.skills-base", "feat/c"]);
+      await git(["config", "branch.feat/a.renga-base", "feat/c"]);
       await appendFile(join(repo, "round"), "change\n");
       const before = await branches();
 
@@ -719,7 +719,7 @@ esac
   });
 
   test.concurrent("failed branch push", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -753,7 +753,7 @@ esac
   });
 
   test.concurrent("rerun after a failed push", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -792,7 +792,7 @@ esac
   });
 
   test.concurrent("unpushed commit before the round", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -834,7 +834,7 @@ esac
 
   for (const subject of ["wip", ""])
     test.concurrent(`rerun refuses an unpushed subject "${subject}"`, async () => {
-      const fixture = await stackCase("skills-fix-round-", {
+      const fixture = await stackCase("renga-fix-round-", {
         assertNoGhCalls: true,
         views: "deleted",
       });
@@ -861,7 +861,7 @@ esac
     });
 
   test.concurrent("rerun after a failed push of a deletion", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -892,7 +892,7 @@ esac
   });
 
   test.concurrent("a missing path the unpushed commits never touched still refuses", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -916,7 +916,7 @@ esac
 
   for (const collision of ["untracked", "ignored", "ignored-dir"])
     test.concurrent(`holder-${collision}`, async () => {
-      const fixture = await stackCase("skills-fix-round-", {
+      const fixture = await stackCase("renga-fix-round-", {
         assertNoGhCalls: true,
         views: "deleted",
       });
@@ -973,7 +973,7 @@ describe("fix-round without -P", () => {
     );
 
     for (const branch of marked)
-      await state.git(["config", `branch.${branch}.skills-owned`, "true"]);
+      await state.git(["config", `branch.${branch}.renga-owned`, "true"]);
 
     await appendFile(join(state.repo, "round"), "round change\n");
 
@@ -982,7 +982,7 @@ describe("fix-round without -P", () => {
   }
 
   test.concurrent("a marked branch commits, pushes and restacks marked and listed layers", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1014,7 +1014,7 @@ describe("fix-round without -P", () => {
     ["unmarked-layer", ["feat/a"], "fix-round: feat/c above feat/a is not an owned branch"],
   ] as const)
     test.concurrent(name, async () => {
-      const fixture = await stackCase("skills-fix-round-", {
+      const fixture = await stackCase("renga-fix-round-", {
         assertNoGhCalls: true,
         views: "deleted",
       });
@@ -1033,7 +1033,7 @@ describe("fix-round without -P", () => {
     });
 
   test.concurrent("a row in another project owns nothing", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1061,7 +1061,7 @@ describe("fix-round without -P", () => {
   });
 
   test.concurrent("-P ignores the mark", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1080,7 +1080,7 @@ describe("fix-round without -P", () => {
   });
 
   test.concurrent("an unreadable project directory refuses", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });
@@ -1107,7 +1107,7 @@ describe("fix-round without -P", () => {
   });
 
   test.concurrent("a DOING row on a layer still refuses", async () => {
-    const fixture = await stackCase("skills-fix-round-", {
+    const fixture = await stackCase("renga-fix-round-", {
       assertNoGhCalls: true,
       views: "deleted",
     });

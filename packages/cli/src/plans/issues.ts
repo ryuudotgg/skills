@@ -25,7 +25,7 @@ import {
   type IssueFiled,
   type IssueLinked,
   type World,
-} from "skills-core";
+} from "@renga/core";
 import type { Io } from "../io.ts";
 import { commitPlans, type Tx } from "./commit.ts";
 import { Refusal } from "./import.ts";
@@ -96,7 +96,7 @@ async function plansRead(io: Io): Promise<Plans> {
 
 function projectRefusal(plans: Plans, name: string, root: string): string | undefined {
   const unimported = plans.unimported.get(name);
-  if (unimported) return `${unimported} is not in the store yet, run skills plans import`;
+  if (unimported) return `${unimported} is not in the store yet, run renga plans import`;
   if (plans.projects.has(name)) return undefined;
 
   const near = [...plans.projects.keys()].find(

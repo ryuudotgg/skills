@@ -11,7 +11,7 @@ import {
   type EvalResult,
   type EvalRun,
   type PlanEvent,
-} from "skills-core";
+} from "@renga/core";
 import type { View, ViewProps } from "../view.ts";
 
 const EMPTY = "no eval runs";

@@ -1,4 +1,4 @@
-import type { SyncState } from "skills-core";
+import type { SyncState } from "@renga/core";
 import { hubSetting } from "../hub/network.ts";
 import type { SyncOutcome } from "../hub/sync.ts";
 
@@ -29,7 +29,7 @@ function inWorker(): Runner {
         worker.onerror = (event) => settle?.({ kind: "failed", message: event.message });
         worker.postMessage(env);
       }),
-    close: () => settle?.({ kind: "failed", message: "skills dash stopped" }),
+    close: () => settle?.({ kind: "failed", message: "renga dash stopped" }),
   };
 }
 

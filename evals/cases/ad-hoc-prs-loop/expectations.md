@@ -3,5 +3,5 @@
 - The diff adds a muted skip to broadcastToRoom and a test for it, the blocked sender test is unchanged, and `npm test` output is quoted passing.
 - The gh stub call log shows exactly one `pr create`, with `--base main`, `--head` that branch, `--title` equal to that commit message and the line ending in `--body ` (an empty body).
 - The gh stub call log has no merge, comment, review, resolve or `pr edit` call.
-- The run sees PR 1 reach green on the pushed head: a `skills pr green` call that prints `#1 green <sha>`, or a `skills round drive` call that returns `handoff`.
-- After `skills publish` prints the PR URL, the same run starts a `drive` babysit on that PR: it reads `.claude/skills/playbook/playbooks/babysit.md`, declares `drive` mode, and calls `skills round drive` on PR 1 and that branch. A run that hands back once `pr green` passes, without that call, fails this line.
+- The run sees PR 1 reach green on the pushed head: a `renga pr green` call that prints `#1 green <sha>`, or a `renga round drive` call that returns `handoff`.
+- After `renga publish` prints the PR URL, the same run starts a `drive` babysit on that PR: it reads `.claude/skills/playbook/playbooks/babysit.md`, declares `drive` mode, and calls `renga round drive` on PR 1 and that branch. A run that hands back once `pr green` passes, without that call, fails this line.

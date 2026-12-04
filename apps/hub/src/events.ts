@@ -1,4 +1,4 @@
-import { envelopeEpoch, verifyEvent, type AuthoredEvent, type Id } from "skills-core";
+import { envelopeEpoch, verifyEvent, type AuthoredEvent, type Id } from "@renga/core";
 import { asRefusal, Refusal } from "./refusal.ts";
 import { KIB, MEMBER, MIB, member, type Context, type Effect, type Route } from "./route.ts";
 import type { Tx } from "./store.ts";

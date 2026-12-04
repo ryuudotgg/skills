@@ -90,7 +90,7 @@ async function prompts(): Promise<Clack> {
   }
 
   throw new Error(
-    `skills install: the prompts need @clack, which is not installed in ${repo}; run ./install.sh there`,
+    `renga install: the prompts need @clack, which is not installed in ${repo}; run ./install.sh there`,
   );
 }
 
@@ -384,7 +384,7 @@ async function promptRules(
     if (removal.claude.length || removal.codex.length || removal.opencode.length) {
       const files = [
         ...(removal.claude.length ? ["settings.json"] : []),
-        ...(removal.codex.length ? ["skills.rules"] : []),
+        ...(removal.codex.length ? ["renga.rules"] : []),
         ...(removal.opencode.length ? ["OpenCode global config"] : []),
       ];
 
@@ -728,7 +728,7 @@ async function askHub(clack: Clack): Promise<HubSetup | "later" | undefined> {
           : "Hub URL",
       placeholder: {
         public: "https://hub.example.net",
-        tailscale: "https://skills-hub.your-tailnet.ts.net",
+        tailscale: "https://renga.your-tailnet.ts.net",
         local: "http://192.168.1.10:8080",
       }[network],
       initialValue: kind === "new" && tailnet ? newHubUrl(tailnet) : undefined,
@@ -741,7 +741,7 @@ async function askHub(clack: Clack): Promise<HubSetup | "later" | undefined> {
   if (kind === "new") return { kind, target };
 
   const line = await clack.text({
-    message: "Invite line, from skills hub invite on an enrolled machine",
+    message: "Invite line, from renga hub invite on an enrolled machine",
     placeholder: JOIN_USAGE,
     validate: (value) => problem(() => inviteOf(value ?? "", target)),
   });

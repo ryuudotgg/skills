@@ -9,9 +9,9 @@ type Handler = (
 ) => Promise<CommandOutput>;
 
 const usages = {
-  read: "skills review read <pr number>",
-  reply: "skills review reply <pr> <inline comment url> <body file>",
-  resolve: "skills review resolve <pr> <inline comment url>...",
+  read: "renga review read <pr number>",
+  reply: "renga review reply <pr> <inline comment url> <body file>",
+  resolve: "renga review resolve <pr> <inline comment url>...",
 } as const;
 
 export function usage(verb: keyof typeof usages): string {

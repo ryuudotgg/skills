@@ -68,13 +68,13 @@ Never write to the git remote, its history or the code host beyond what `referen
 
 **A tool that writes to production data needs an approved plan first**, one paragraph naming what it touches, the blast radius and how to reverse it. MCP tools that mutate production state count. When a name does not give the direction, read the description first.
 
-Never stop, restart or take over a process you did not start this session. Say so and ask. The one exception is `skills reap`, which stops and deletes only what a closed plan or a task handing back owns, never anything with no owner.
+Never stop, restart or take over a process you did not start this session. Say so and ask. The one exception is `renga reap`, which stops and deletes only what a closed plan or a task handing back owns, never anything with no owner.
 
 No is an acceptable answer. Push back when that is your real judgment. A recommendation is a judgment, not a validation, and agreement is not the default.
 
 ## Subagents and Codex arms
 
-Delegate when parallel or isolated workstreams can proceed independently, or when bulk output would swamp this context. Work directly when the work is sequential, when it lands in a single file, when a few tool calls would settle the investigation, or when the context that matters lives only in this session. The recurring miss is an arm sent to explore what a direct search would answer sooner. The lead writes the code, and `references/codex-arms.md` **Implementation** names the only cases an arm writes it instead. Run `bin/skills arms` by its absolute path before the first edit of any task, test files included, because its `implementation=` line can hand every implementation edit to an arm.
+Delegate when parallel or isolated workstreams can proceed independently, or when bulk output would swamp this context. Work directly when the work is sequential, when it lands in a single file, when a few tool calls would settle the investigation, or when the context that matters lives only in this session. The recurring miss is an arm sent to explore what a direct search would answer sooner. The lead writes the code, and `references/codex-arms.md` **Implementation** names the only cases an arm writes it instead. Run `bin/renga arms` by its absolute path before the first edit of any task, test files included, because its `implementation=` line can hand every implementation edit to an arm.
 
 Any subagent you spawn inside a playbook step is `subagent_type: "playbook-agent"`. Routed skills (how, interrogate, architect, blast-radius, no-comments) set their own; do not override those.
 
@@ -88,11 +88,11 @@ Every Task call: `run_in_background: true` and file pointers, not inlined contex
 
 Codex tiers (luna, terra, sol, astra) are not Task models. When the harness can run a Codex model as a child task itself, such as T3 Code's `delegate_task`, a Codex arm is that child task. Otherwise it is one background Bash call to the Codex CLI, then a Read of its output file. Read `references/codex-arms.md` before firing one. It picks the transport once per task and holds the tier table, the invocations and the rules.
 
-The operator's roster, read with `bin/skills arms` per `references/codex-arms.md` **Roster**, decides which families an arm may use, and a panel's seats follow its **Panels** subsection.
+The operator's roster, read with `bin/renga arms` per `references/codex-arms.md` **Roster**, decides which families an arm may use, and a panel's seats follow its **Panels** subsection.
 
 ### Fast mode
 
-Run `bin/skills fast-mode` by its absolute path once per task. Its `codex=` line is for Codex arms, per `references/codex-arms.md`. Its `claude=` line is for Claude arms, and the Task tool has no switch for it: a Task subagent runs however the session runs.
+Run `bin/renga fast-mode` by its absolute path once per task. Its `codex=` line is for Codex arms, per `references/codex-arms.md`. Its `claude=` line is for Claude arms, and the Task tool has no switch for it: a Task subagent runs however the session runs.
 
 With `claude=yes`, a Claude arm whose model the harness can run in fast mode goes through harness delegation instead of Task. T3 Code qualifies under the conditions `references/codex-arms.md` gives for **T3 Code**, with a provider of `driverKind: "claudeAgent"` and `canRunChildTask: true` that lists the arm's model with a `fastMode` option. `opus` means the newest Opus it lists, and `inherit` means the lead's own model. Fire it with `delegate_task`, `target` `{"providerInstanceId": "<that provider's id>", "model": "<model>", "options": {"effort": "<the agent's effort>", "fastMode": true}}`, and every other field and rule the **T3 Code** subsection sets for an arm. The prompt opens with the body of the agent's file under `agents/`, then the brief. An arm whose model lists no `fastMode`, such as `fable-judgment`, stays a Task spawn. Where no harness qualifies, spawn it with Task and say in the reply that fast mode did not reach it.
 
@@ -116,7 +116,7 @@ The hooks name every comment line you add. Keep one only where it names an exter
 
 Open the matched playbook and copy its steps into the todolist verbatim, before any task-specific todos and before reasoning about the task. The failure mode is a bespoke plan that drops named steps (architect, the throughput checkpoint). A skipped step stays in the list as `skip: <reason>`. Large or cross-cutting work routes to the **figure-it-out** skill even when a narrower playbook fits, and so does anything no playbook fits.
 
-- **Backlog item** (`/plans do <id>`). Probes the repo to re-derive current state from the plan's intent, then routes below through `bin/skills brief`, which prints the routed playbook and Handing back, so neither file is opened. `playbooks/backlog-item.md`.
+- **Backlog item** (`/plans do <id>`). Probes the repo to re-derive current state from the plan's intent, then routes below through `bin/renga brief`, which prints the routed playbook and Handing back, so neither file is opened. `playbooks/backlog-item.md`.
 - **Investigation.** How does X work, are we sure about Z. `playbooks/investigation.md`.
 - **Bug fix.** A defect, runtime evidence. `playbooks/bug-fix.md`.
 - **Perf issue.** Measured slowness, a baseline. `playbooks/perf-issue.md`.

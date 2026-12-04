@@ -469,7 +469,7 @@ describe("envSecrets", () => {
   let directory: string;
 
   beforeEach(async () => {
-    directory = await mkdtemp(join(tmpdir(), "skills-redact-"));
+    directory = await mkdtemp(join(tmpdir(), "renga-redact-"));
   });
 
   afterEach(async () => {

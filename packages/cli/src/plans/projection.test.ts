@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, type IndexRow } from "skills-core";
+import { COLUMNS, type IndexRow } from "@renga/core";
 import { removeTemporary } from "../test/process.ts";
 import { importRoot } from "./import.ts";
 import { fileIssue } from "./issues.ts";
@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 async function directory(): Promise<string> {
-  const path = await mkdtemp(join(tmpdir(), "skills-projection-"));
+  const path = await mkdtemp(join(tmpdir(), "renga-projection-"));
   temporary.push(path);
   return path;
 }
@@ -145,7 +145,7 @@ test("a checked read refuses a view edited outside the store, a plain read does 
   expect((await readPlans({ PLANS_DIR: root })).kind).toBe("plans");
   expect(await readPlans({ PLANS_DIR: root }, true)).toEqual({
     kind: "failed",
-    reason: `${join(root, "fixture/index.tsv")} changed outside the store, run skills plans import to take the edit in`,
+    reason: `${join(root, "fixture/index.tsv")} changed outside the store, run renga plans import to take the edit in`,
     refused: true,
   });
 });
@@ -158,7 +158,7 @@ test("a checked read refuses an index that is not UTF-8, a plain read does not",
   expect((await readPlans({ PLANS_DIR: root })).kind).toBe("plans");
   expect(await readPlans({ PLANS_DIR: root }, true)).toEqual({
     kind: "failed",
-    reason: `${join(root, "fixture/index.tsv")} changed outside the store, run skills plans import to take the edit in`,
+    reason: `${join(root, "fixture/index.tsv")} changed outside the store, run renga plans import to take the edit in`,
     refused: true,
   });
 });
@@ -174,7 +174,7 @@ test("an index with rows the store has not seen names the import, and a checked 
 
   const refusal = {
     kind: "failed",
-    reason: `${join(root, "copied/index.tsv")} is not in the store yet, run skills plans import`,
+    reason: `${join(root, "copied/index.tsv")} is not in the store yet, run renga plans import`,
     refused: true,
   } as const;
 

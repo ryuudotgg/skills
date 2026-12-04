@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, LOG_HEADER, renderTrail } from "skills-core";
+import { COLUMNS, LOG_HEADER, renderTrail } from "@renga/core";
 import { chainOf, trailRecord, trusting } from "../test/authored.ts";
 import { appendLog, commitPlans, updateIndex } from "./commit.ts";
 import { importStore, Refusal } from "./import.ts";
@@ -45,7 +45,7 @@ function row(id: string, slug: string, note = "-"): string {
 }
 
 function plans(): { root: string; env: NodeJS.ProcessEnv; index: string; log: string } {
-  const root = mkdtempSync(join(tmpdir(), "skills-commit-"));
+  const root = mkdtempSync(join(tmpdir(), "renga-commit-"));
   temporary.push(root);
 
   mkdirSync(join(root, "Skills"));
@@ -109,7 +109,7 @@ test("a hand edit refuses the next write until import takes it in", async () => 
 
   const touch = () => updateIndex(index, (rows) => rows.length);
   expect(await touch().catch((error: Error) => error.message)).toBe(
-    `${index} changed outside the store, run skills plans import to take the edit in`,
+    `${index} changed outside the store, run renga plans import to take the edit in`,
   );
 
   expect(readFileSync(index, "utf8")).toBe(edited);
@@ -213,7 +213,7 @@ test("a close refused by a hand edited trail leaves the plan file where it was",
 
   expect(result).toEqual({
     kind: "refused",
-    reason: `${log} changed outside the store, run skills plans import to take the edit in`,
+    reason: `${log} changed outside the store, run renga plans import to take the edit in`,
     draftless: undefined,
   });
 
@@ -237,7 +237,7 @@ test("an index the store never saw refuses unless it holds only the header", asy
   writeFileSync(full, [COLUMNS.join("\t"), row("001", "kept"), ""].join("\n"));
 
   await expect(updateIndex(full, () => undefined)).rejects.toThrow(
-    `${full} is not in the store yet, run skills plans import`,
+    `${full} is not in the store yet, run renga plans import`,
   );
 });
 
@@ -258,13 +258,13 @@ test("a view that is not UTF-8 refuses like a hand edit", async () => {
   appendFileSync(index, new Uint8Array([0xff]));
   const indexBytes = readFileSync(index);
   expect(await refusal(updateIndex(index, (rows) => rows.length))).toBe(
-    `${index} changed outside the store, run skills plans import to take the edit in`,
+    `${index} changed outside the store, run renga plans import to take the edit in`,
   );
 
   appendFileSync(log, new Uint8Array([0xff]));
   const logBytes = readFileSync(log);
   expect(await refusal(appendLog("Skills", "001", "thread", "t2", env))).toBe(
-    `${log} changed outside the store, run skills plans import to take the edit in`,
+    `${log} changed outside the store, run renga plans import to take the edit in`,
   );
 
   mkdirSync(join(root, "Other"));
@@ -273,7 +273,7 @@ test("a view that is not UTF-8 refuses like a hand edit", async () => {
   appendFileSync(other, new Uint8Array([0xff]));
   const otherBytes = readFileSync(other);
   expect(await refusal(updateIndex(other, () => undefined))).toBe(
-    `${other} is not in the store yet, run skills plans import`,
+    `${other} is not in the store yet, run renga plans import`,
   );
 
   expect(readFileSync(index)).toEqual(indexBytes);
@@ -338,7 +338,7 @@ test("an index edited while its write was unfinished keeps the committed write",
 
   writeFileSync(index, readFileSync(index, "utf8").replace("\t-\n", "\thand note\n"));
   await expect(importStore(env)).rejects.toThrow(
-    "changed while a write to it was unfinished, so import cannot take the edit in without undoing that write; save the edit, move the file aside and run skills plans import again",
+    "changed while a write to it was unfinished, so import cannot take the edit in without undoing that write; save the edit, move the file aside and run renga plans import again",
   );
 
   rmSync(index);
@@ -353,7 +353,7 @@ test("a trail edited while its write was unfinished names the way out", async ()
   writeFileSync(log, `${readFileSync(log, "utf8")}hand\tline\n`);
 
   await expect(importStore(env)).rejects.toThrow(
-    "move the file aside and run skills plans import again, which writes the store's copy back",
+    "move the file aside and run renga plans import again, which writes the store's copy back",
   );
 
   rmSync(log);
@@ -452,7 +452,7 @@ test("a view saved while its write stages keeps the saved bytes", async () => {
   const staged = saveWhileStaging(index, edited);
 
   expect(await refusedWhileStaging(env, index)).toBe(
-    `the write is in the store, but ${index} changed outside the store, run skills plans import to take the edit in`,
+    `the write is in the store, but ${index} changed outside the store, run renga plans import to take the edit in`,
   );
 
   expect(staged()).toBe(true);
@@ -468,7 +468,7 @@ test("a missing view saved while its write stages keeps the created bytes", asyn
   const staged = saveWhileStaging(index, created);
 
   expect(await refusedWhileStaging(env, index)).toBe(
-    `the write is in the store, but ${index} changed outside the store, run skills plans import to take the edit in`,
+    `the write is in the store, but ${index} changed outside the store, run renga plans import to take the edit in`,
   );
 
   expect(staged()).toBe(true);
@@ -509,7 +509,7 @@ test("a missing index saved just before its write links refuses like a hand edit
   createBeforeLink(index, created);
 
   expect(await refusedWhileStaging(env, index)).toBe(
-    `the write is in the store, but ${index} changed outside the store, run skills plans import to take the edit in`,
+    `the write is in the store, but ${index} changed outside the store, run renga plans import to take the edit in`,
   );
 
   expect(readFileSync(index, "utf8")).toBe(created);

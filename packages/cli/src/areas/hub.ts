@@ -26,25 +26,25 @@ const FOUNDING = "vault founded by <label>";
 const RECOVERY_WARNING =
   "This recovery code is never shown again. It is full vault authority: whoever holds it reads every plan and can enroll devices.";
 
-export const JOIN_USAGE = "skills hub join <url> <invite>";
+export const JOIN_USAGE = "renga hub join <url> <invite>";
 
 const JOIN_REFUSED = "join refused for invite <label>: <reason>";
 
 const LOST_ROTATION =
-  "a recovery rotation landed without its code being shown, run skills hub recovery rotate again";
+  "a recovery rotation landed without its code being shown, run renga hub recovery rotate again";
 
 const REFUSAL = "hub <verb>: <reason>";
 
 export const hub: Area = {
   verbs: [
-    verb("init", false, "skills hub init <url> [--code <code>] [--label <label>]", [
+    verb("init", false, "renga hub init <url> [--code <code>] [--label <label>]", [
       RECOVERY_WARNING,
       "recovery code <XXXX> <XXXX> ... (20 groups)",
       "device <label> <id> enrolled",
       "chain 1 entry pushed",
       "chain <n> entries pushed",
       "reseeded, <n> events, <n> blobs",
-      "if no recovery code was printed, run skills hub recovery rotate",
+      "if no recovery code was printed, run renga hub recovery rotate",
       ...ENTRIES,
       LOST_ROTATION,
       REFUSAL,
@@ -52,7 +52,7 @@ export const hub: Area = {
     verb(
       "invite",
       false,
-      "skills hub invite [--label <label>] [--for <hours>h|<days>d] [--no-wait]",
+      "renga hub invite [--label <label>] [--for <hours>h|<days>d] [--no-wait]",
       [...ENTRIES, JOIN_USAGE, JOIN_REFUSED, "invite expired", LOST_ROTATION, REFUSAL],
     ),
     verb("join", true, JOIN_USAGE, [
@@ -63,17 +63,17 @@ export const hub: Area = {
       "enrolled",
       REFUSAL,
     ]),
-    verb("devices", true, "skills hub devices", [
+    verb("devices", true, "renga hub devices", [
       "<id> <label> enrolled|revoked <first>..<last>",
       REFUSAL,
     ]),
-    verb("revoke", false, "skills hub revoke <device id or label>", [
+    verb("revoke", false, "renga hub revoke <device id or label>", [
       ...ENTRIES,
       "revoked <label>, epoch <n>, cutoff <sequence>",
       LOST_ROTATION,
       REFUSAL,
     ]),
-    verb("recover", false, "skills hub recover <url> [--label <label>]", [
+    verb("recover", false, "renga hub recover <url> [--label <label>]", [
       FOUNDING,
       ...ENTRIES,
       "head <hash>",
@@ -81,26 +81,26 @@ export const hub: Area = {
       "device <label> <id> enrolled",
       REFUSAL,
     ]),
-    verb("recovery rotate", false, "skills hub recovery rotate", [
+    verb("recovery rotate", false, "renga hub recovery rotate", [
       ...ENTRIES,
       RECOVERY_WARNING,
       "recovery code <XXXX> <XXXX> ... (20 groups)",
       "epoch <n>",
-      "if the hub took the rotation, the old code no longer works: run skills hub recovery rotate again",
+      "if the hub took the rotation, the old code no longer works: run renga hub recovery rotate again",
       LOST_ROTATION,
       REFUSAL,
     ]),
-    verb("sync", true, "skills hub sync [--publish-quarantine]", [
+    verb("sync", true, "renga hub sync [--publish-quarantine]", [
       ...ENTRIES,
       LOST_ROTATION,
       JOIN_REFUSED,
       "landed <path> from <label>",
       "skipped symlink <path>",
       "skipped <path>, larger than <n> MiB",
-      "conflict <path>, run skills plans show --conflict <Project> <id>",
+      "conflict <path>, run renga plans show --conflict <Project> <id>",
       "conflict <path>, kept the local file",
-      "conflict <Project> <id> lease held by <label>, run skills plans lease break <Project> <id>",
-      "quarantined <n> events wait, run skills hub sync --publish-quarantine to publish them",
+      "conflict <Project> <id> lease held by <label>, run renga plans lease break <Project> <id>",
+      "quarantined <n> events wait, run renga hub sync --publish-quarantine to publish them",
       "refused path <path>: <reason>",
       "refused <n> events that do not verify",
       "published <n> quarantined events",
@@ -111,7 +111,7 @@ export const hub: Area = {
       "reconciled",
       REFUSAL,
     ]),
-    verb("status", true, "skills hub status", [
+    verb("status", true, "renga hub status", [
       ...ENTRIES,
       "hub <url> (<mode>)",
       "tailnet <name>",
@@ -128,7 +128,7 @@ export const hub: Area = {
       "fetching <n>",
       "history <n>",
       "conflicts <n>",
-      "conflict <path>, run skills plans show --conflict <Project> <id>",
+      "conflict <path>, run renga plans show --conflict <Project> <id>",
       "conflict <path>, kept the local file",
       "leases <n>",
       "transcripts: <n> chunks pending, <n> withheld",
@@ -136,8 +136,8 @@ export const hub: Area = {
       "reconciled <time>",
       "offline: <reason>",
       "the hub refuses this device as revoked, enroll this machine again with an invite from another machine",
-      "the hub does not know this device, so it was restored from a backup older than this enrollment: run skills hub sync on a machine enrolled before that backup, which repairs the hub's chain, then sync here again",
-      "the hub holds other events under this device's sequence numbers, so this store was restored or copied from another machine: revoke device <label> from another machine, then run skills hub join here",
+      "the hub does not know this device, so it was restored from a backup older than this enrollment: run renga hub sync on a machine enrolled before that backup, which repairs the hub's chain, then sync here again",
+      "the hub holds other events under this device's sequence numbers, so this store was restored or copied from another machine: revoke device <label> from another machine, then run renga hub join here",
       "fork detected",
       "no hub configured",
       "not enrolled",

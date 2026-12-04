@@ -9,7 +9,7 @@ import {
   secondStamp,
   trailEntry,
   type World,
-} from "skills-core";
+} from "@renga/core";
 import { createView, importRoot, Refusal } from "./import.ts";
 import {
   decodeUtf8,
@@ -103,7 +103,7 @@ function viewAt(root: string, relative: string): View {
 
 function outside(view: View): Refusal {
   return new Refusal(
-    `${view.absolute} changed outside the store, run skills plans import to take the edit in`,
+    `${view.absolute} changed outside the store, run renga plans import to take the edit in`,
   );
 }
 
@@ -126,7 +126,7 @@ function verify(store: Store, view: View): Uint8Array | undefined {
 
   const fresh = !readView(store, view.relative);
   if (fresh && (view.relative === TRAIL_FILE || holdsRows(disk)))
-    throw new Refusal(`${view.absolute} is not in the store yet, run skills plans import`);
+    throw new Refusal(`${view.absolute} is not in the store yet, run renga plans import`);
 
   if (!fresh && !isOwn(store, view, disk)) throw outside(view);
 
@@ -232,7 +232,7 @@ export async function openPlansStore(root: string): Promise<Store> {
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
     throw new Refusal(
-      `the first import refused: ${error.message}; fix it, then run skills plans import`,
+      `the first import refused: ${error.message}; fix it, then run renga plans import`,
     );
   }
 

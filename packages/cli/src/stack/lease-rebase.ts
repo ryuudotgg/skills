@@ -24,7 +24,7 @@ async function leaseRebase(args: readonly string[], root: string, io: Io): Promi
   const s: Session = {
     ...io,
     indexes: await readPlans(io.env),
-    ownRows: new Set((io.env.SKILLS_OWN_ROWS ?? "").split(" ").filter(Boolean)),
+    ownRows: new Set((io.env.RENGA_OWN_ROWS ?? "").split(" ").filter(Boolean)),
     facts: new Map(),
   };
 

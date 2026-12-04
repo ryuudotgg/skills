@@ -1,11 +1,12 @@
+import { formerKey } from "../former.ts";
 import { join } from "node:path";
-import { AD_HOC_ID, bookkeepingEvents, trailVerbs, type TrailEntry } from "skills-core";
+import { AD_HOC_ID, bookkeepingEvents, trailVerbs, type TrailEntry } from "@renga/core";
 import { readDeliveryConfig } from "../delivery.ts";
 import { ghOutput } from "../gh.ts";
 import { processIo, type Io } from "../io.ts";
 import { gitRead } from "../project.ts";
 import { describe } from "../read.ts";
-import { ownedKey } from "../stack/skills-base.ts";
+import { ownedKey } from "../stack/renga-base.ts";
 import { indexIn, plansDir } from "./index-tsv.ts";
 import { trailProject } from "./owner.ts";
 import { readPlans, type Plans } from "./projection.ts";
@@ -79,8 +80,13 @@ async function readMark(branch: string, io: Io): Promise<"marked" | "unmarked" |
   const mark = await gitRead(io.cwd, ["config", "--get", key], {}, io);
   if (!mark.ok) return `cannot read ${key} (${describe(mark.failure)})`;
   if (mark.code > 1) return `cannot read ${key} (git config exited ${mark.code})`;
+  if (mark.code === 0) return mark.stdout.trim() === "true" ? "marked" : "unmarked";
 
-  return mark.stdout.trim() === "true" ? "marked" : "unmarked";
+  const former = await gitRead(io.cwd, ["config", "--get", formerKey(key)], {}, io);
+  if (!former.ok) return `cannot read ${formerKey(key)} (${describe(former.failure)})`;
+  if (former.code > 1) return `cannot read ${formerKey(key)} (git config exited ${former.code})`;
+
+  return former.stdout.trim() === "true" ? "marked" : "unmarked";
 }
 
 function adHocTrail(project: string, trail: readonly TrailEntry[]): Owned[] {

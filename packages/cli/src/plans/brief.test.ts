@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync }
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { COLUMNS, LOG_HEADER } from "skills-core";
+import { COLUMNS, LOG_HEADER } from "@renga/core";
 import { defaultRoster } from "../arms.ts";
 import { writeFixture } from "../test/fixtures.ts";
 import { settleViews } from "../test/plans-views.ts";
@@ -21,7 +21,7 @@ import { probeCommands } from "./wave.ts";
 
 const repo = resolve(import.meta.dir, "../../../..");
 const skills = join(repo, "skills");
-const bin = join(skills, "playbook/bin/skills");
+const bin = join(skills, "playbook/bin/renga");
 function setup(mode: "prs" | "hands-off" = "hands-off", active: string[] = []): Setup {
   return {
     skills,
@@ -340,12 +340,12 @@ describe("brief verb", () => {
       const env = {
         ...suiteEnvironment(),
         PLANS_DIR: join(temporary, "plans"),
-        SKILLS_CONF: join(temporary, "skills.conf"),
+        RENGA_CONF: join(temporary, "renga.conf"),
       };
 
       const bare = await runCommand([bin, "brief", "Widgets", "003"], { cwd: temporary, env });
       expect(bare.code).toBe(2);
-      expect(bare.stderr).toBe("usage: skills brief <Project> <id> <route>\n");
+      expect(bare.stderr).toBe("usage: renga brief <Project> <id> <route>\n");
 
       const routed = await runCommand([bin, "brief", "Widgets", "003", "bug-fix"], {
         cwd: temporary,

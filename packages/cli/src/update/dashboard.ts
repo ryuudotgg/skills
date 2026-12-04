@@ -18,7 +18,7 @@ export type Fetched =
   | { kind: "present" }
   | { kind: "refused"; reason: string };
 
-export const dashboardAsset = (version: string) => `skills-dashboard-${version}.tar.gz`;
+export const dashboardAsset = (version: string) => `renga-dashboard-${version}.tar.gz`;
 export const sumsAsset = "SHA256SUMS";
 
 export function dashboardDir(env: NodeJS.ProcessEnv, version: string): string | undefined {

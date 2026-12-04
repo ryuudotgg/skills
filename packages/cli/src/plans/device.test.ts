@@ -14,7 +14,7 @@ import { fixtureGit, writeFixture } from "../test/fixtures.ts";
 import { removeTemporary } from "../test/process.ts";
 import { type DeviceOptions, deviceVerb } from "./device.ts";
 
-const usage = "skills device ios|android [--type <type>]";
+const usage = "renga device ios|android [--type <type>]";
 const avdName = "plans_Skills_007_pixel_9";
 const abi = process.arch === "arm64" ? "arm64-v8a" : "x86_64";
 
@@ -116,7 +116,7 @@ const RUNTIMES = {
 
 async function createTree(): Promise<Tree> {
   const base = await artifactTree({
-    prefix: "skills-device-",
+    prefix: "renga-device-",
     stubs: STUBS,
     temporary,
     env: (directory) => ({ ANDROID_HOME: join(directory, "sdk") }),
@@ -197,7 +197,7 @@ afterEach(async () => {
   temporary.length = 0;
 });
 
-describe("skills device ios", () => {
+describe("renga device ios", () => {
   test("creates and boots the owner's newest plain iPhone once, then reuses it", async () => {
     const tree = await createTree();
 
@@ -340,7 +340,7 @@ describe("skills device ios", () => {
   });
 });
 
-describe("skills device android", () => {
+describe("renga device android", () => {
   test("creates the AVD, boots it headless and waits for boot completed", async () => {
     const tree = await createTree();
 

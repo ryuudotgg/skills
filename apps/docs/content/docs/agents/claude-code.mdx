@@ -3,33 +3,33 @@ title: "Claude Code"
 description: "Wire the hooks, agents and deny rules into Claude Code."
 ---
 
-`install.sh` copies `agents/` into `~/.claude` and writes the four skills hooks into Claude Code's `settings.json` (in `CLAUDE_CONFIG_DIR`, else `~/.claude`). With [AGENT_RULES](/reference/configuration#rule-levels) set in `skills.conf`, it also manages permission rules in that file. The agents need nothing more.
+`install.sh` copies `agents/` into `~/.claude` and writes the four Renga hooks into Claude Code's `settings.json` (in `CLAUDE_CONFIG_DIR`, else `~/.claude`). With [AGENT_RULES](/reference/configuration#rule-levels) set in `renga.conf`, it also manages permission rules in that file. The agents need nothing more.
 
 ## Hooks
 
-The installer adds missing skills hooks and leaves personal entries alone. Rerunning it with no changes leaves the file untouched. If it refuses the file, it prints the reason and a block containing only hooks still missing for you to merge into `hooks` yourself. Declined and unwired targets are excluded. When none are missing, it prints no block. The complete block below uses the default `AGENTS_DIR`, `~/.agents/skills`. With `AGENTS_DIR` set, the installer writes absolute commands for that directory ([Configuration](/reference/configuration#installer)).
+The installer adds missing Renga hooks and leaves personal entries alone. Rerunning it with no changes leaves the file untouched. If it refuses the file, it prints the reason and a block containing only hooks still missing for you to merge into `hooks` yourself. Declined and unwired targets are excluded. When none are missing, it prints no block. The complete block below uses the default `AGENTS_DIR`, `~/.agents/skills`. With `AGENTS_DIR` set, the installer writes absolute commands for that directory ([Configuration](/reference/configuration#installer)).
 
 ```json
 {
   "hooks": {
-    "SessionStart": [{ "matcher": "startup|resume|clear|compact", "hooks": [{ "type": "command", "command": "~/.agents/skills/playbook/bin/skills hook session-start" }] }],
-    "PreToolUse": [{ "matcher": "^Bash$", "hooks": [{ "type": "command", "command": "~/.agents/skills/playbook/bin/skills hook pre-tool-use" }] }],
+    "SessionStart": [{ "matcher": "startup|resume|clear|compact", "hooks": [{ "type": "command", "command": "~/.agents/skills/playbook/bin/renga hook session-start" }] }],
+    "PreToolUse": [{ "matcher": "^Bash$", "hooks": [{ "type": "command", "command": "~/.agents/skills/playbook/bin/renga hook pre-tool-use" }] }],
     "PostToolUse": [{ "matcher": "^(Edit|MultiEdit|Write)$", "hooks": [
-      { "type": "command", "command": "~/.agents/skills/playbook/bin/skills hook post-tool-use" } ] }],
-    "Stop": [{ "hooks": [{ "type": "command", "command": "~/.agents/skills/playbook/bin/skills hook stop" }] }]
+      { "type": "command", "command": "~/.agents/skills/playbook/bin/renga hook post-tool-use" } ] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "~/.agents/skills/playbook/bin/renga hook stop" }] }]
   }
 }
 ```
 
 What each hook does, and when it stays silent, is on the [Hooks](/hooks) pages, along with the switches that turn them off.
 
-All four hook commands run the skills CLI from the checkout through the `AGENTS_DIR` link. Both the default `~/` spelling and its absolute spelling count as present, so neither is duplicated.
+All four hook commands run the renga CLI from the checkout through the `AGENTS_DIR` link. Both the default `~/` spelling and its absolute spelling count as present, so neither is duplicated.
 
-The installer replaces retired shell hooks whose copies match a version this repository committed. A missing copy also gets replaced. It replaces `session-brief.sh` on `SessionStart`, `commit-guard.sh` on `PreToolUse`, and `reply-guard.sh` on `Stop` with their skills commands.
+The installer replaces retired shell hooks whose copies match a version this repository committed. A missing copy also gets replaced. It replaces `session-brief.sh` on `SessionStart`, `commit-guard.sh` on `PreToolUse`, and `reply-guard.sh` on `Stop` with their renga commands.
 
-On `PostToolUse`, it replaces `no-comments.sh` and `no-em-dash.sh` with one `skills hook post-tool-use` command. A copy you edited stays wired and gets a `skip` line rather than a second hook beside it. A retired hook path outside the configured hooks home also gets a `skip` line, even if it names the default `~/.claude/hooks` directory.
+On `PostToolUse`, it replaces `no-comments.sh` and `no-em-dash.sh` with one `renga hook post-tool-use` command. A copy you edited stays wired and gets a `skip` line rather than a second hook beside it. A retired hook path outside the configured hooks home also gets a `skip` line, even if it names the default `~/.claude/hooks` directory.
 
-Hook changes appear under Add or Update in the terminal drift prompt. Unticking a hook saves `CLAUDE_HOOK_<TARGET>=off` in `skills.conf`, for example `CLAUDE_HOOK_PRE_TOOL_USE=off`. This prevents later installs from adding or replacing that target. Delete the line to re-enable it. It does not remove an already wired skills command or affect Codex.
+Hook changes appear under Add or Update in the terminal drift prompt. Unticking a hook saves `CLAUDE_HOOK_<TARGET>=off` in `renga.conf`, for example `CLAUDE_HOOK_PRE_TOOL_USE=off`. This prevents later installs from adding or replacing that target. Delete the line to re-enable it. It does not remove an already wired renga command or affect Codex.
 
 If the playbook link does not run this checkout, the installer skips its hooks. Without Bun, it skips all but `pre-tool-use`, which denies shell commands until Bun is installed.
 
@@ -49,7 +49,7 @@ With `AGENT_RULES` set, the installer allows these verbs through the Claude skil
 
 <CliAllow />
 
-Set `AGENT_RULES_SKILLS_CLI=off` in skills.conf to stop the installer adding these entries. Off leaves the group unmanaged, so entries an earlier run wrote stay until you remove them from `permissions.allow` in settings.json.
+Set `AGENT_RULES_RENGA_CLI=off` in renga.conf to stop the installer adding these entries. Off leaves the group unmanaged, so entries an earlier run wrote stay until you remove them from `permissions.allow` in settings.json.
 
 ## Agents
 

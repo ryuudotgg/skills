@@ -18,7 +18,7 @@ let plans: string;
 let env: NodeJS.ProcessEnv;
 
 beforeEach(() => {
-  temporary = mkdtempSync(join(tmpdir(), "skills-record-"));
+  temporary = mkdtempSync(join(tmpdir(), "renga-record-"));
   plans = join(temporary, "plans");
   mkdirSync(join(plans, "Alpha"), { recursive: true });
   writeFileSync(

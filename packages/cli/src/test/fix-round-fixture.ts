@@ -12,7 +12,7 @@ import {
 } from "./stack-fixture.ts";
 
 const root = resolve(import.meta.dir, "../../../../skills");
-const usage = 'skills fix-round [-P <Project>] -m "<message>" <file>...';
+const usage = 'renga fix-round [-P <Project>] -m "<message>" <file>...';
 export const fixRound: StackVerb = (args, io) => fixRoundVerb(args, usage, root, io);
 
 export async function fixRoundCase(fixture: StackCase, name: string) {

@@ -1,3 +1,4 @@
+import { formerKey } from "../former.ts";
 import { gitRead } from "../project.ts";
 import { processIo, type Io } from "../io.ts";
 import { git } from "../run.ts";
@@ -8,31 +9,31 @@ type BasesRead = { ok: true; bases: ReadonlyMap<string, string> } | { ok: false;
 type ChainRead = { ok: true; stack: string[] } | { ok: false; reason: string };
 
 export function baseKey(branch: string): string {
-  return `branch.${branch}.skills-base`;
+  return `branch.${branch}.renga-base`;
 }
 
 export function leaseKey(branch: string): string {
-  return `branch.${branch}.skills-restack-lease`;
+  return `branch.${branch}.renga-restack-lease`;
 }
 
 export function ontoKey(branch: string): string {
-  return `branch.${branch}.skills-restack-onto`;
+  return `branch.${branch}.renga-restack-onto`;
 }
 
 export function moveKey(branch: string): string {
-  return `branch.${branch}.skills-restack-move`;
+  return `branch.${branch}.renga-restack-move`;
 }
 
 export function ownedKey(branch: string): string {
-  return `branch.${branch}.skills-owned`;
+  return `branch.${branch}.renga-owned`;
 }
 
 export function noBase(branch: string): string {
-  return `no skills-base for ${branch}`;
+  return `no renga-base for ${branch}`;
 }
 
 export function baseUnresolved(ref: string): string {
-  return `skills-base ${ref} does not resolve, using origin/main`;
+  return `renga-base ${ref} does not resolve, using origin/main`;
 }
 
 export function parseBase(branch: string, code: number, stdout: string): BaseRead {
@@ -54,33 +55,49 @@ export async function recordedBase(
   io: Io = processIo(),
 ): Promise<BaseRead> {
   const result = await gitRead(cwd, ["config", "--get", baseKey(branch)], {}, io);
-  return baseFrom(branch, result);
+  const read = baseFrom(branch, result);
+  if (!read.ok || read.base !== undefined) return read;
+
+  const former = await gitRead(cwd, ["config", "--get", formerKey(baseKey(branch))], {}, io);
+  return baseFrom(branch, former);
 }
 
 export async function recordedBases(cwd: string, io: Io = processIo()): Promise<BasesRead> {
   const suffix = baseKey("").slice("branch.".length);
+  const former = formerKey(baseKey("")).slice("branch.".length);
   const result = await gitRead(
     cwd,
-    ["config", "-z", "--get-regexp", `^branch\\..*\\${suffix}$`],
+    ["config", "-z", "--get-regexp", `^branch\\..*(\\${suffix}|\\${former})$`],
     {},
     io,
   );
 
-  const reason = "cannot read recorded skills-base keys";
+  const reason = "cannot read recorded renga-base keys";
   if (!result.ok) return { ok: false, reason: `${reason} (${describe(result.failure)})` };
   if (result.code === 1) return { ok: true, bases: new Map() };
   if (result.code !== 0)
     return { ok: false, reason: `${reason} (git config exited ${result.code})` };
 
-  const bases = new Map(
-    result.stdout
-      .split("\0")
-      .filter(Boolean)
-      .map((record) => {
-        const split = record.indexOf("\n");
-        return [record.slice(7, split - suffix.length), record.slice(split + 1).trim()];
-      }),
-  );
+  const records = result.stdout
+    .split("\0")
+    .filter(Boolean)
+    .map((record) => {
+      const split = record.indexOf("\n");
+      const key = record.slice(0, split);
+      const current = key.endsWith(suffix);
+      const branch = key.slice(7, key.length - (current ? suffix : former).length);
+      return { current, branch, base: record.slice(split + 1).trim() };
+    });
+
+  const set = new Map<string, string>();
+  const recorded = new Map<string, string>();
+  for (const { current, branch, base } of records) (current ? set : recorded).set(branch, base);
+
+  const bases = new Map<string, string>();
+  for (const branch of new Set([...recorded.keys(), ...set.keys()])) {
+    const base = set.get(branch) || recorded.get(branch) || set.get(branch);
+    if (base !== undefined) bases.set(branch, base);
+  }
 
   return { ok: true, bases };
 }

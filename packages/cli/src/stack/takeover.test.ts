@@ -19,7 +19,7 @@ test.concurrent("takeover stops on a conflict and --continue carries the rest", 
 
     expect(await c.state()).toBe(true);
     expect((await c.run(["7"])).stderr).toContain(
-      "is stopped on feat/mine, run skills takeover --continue",
+      "is stopped on feat/mine, run renga takeover --continue",
     );
 
     await writeFixture(c.repo, "a", "one\n");
@@ -281,7 +281,7 @@ test.concurrent("takeover refuses and moves no ref", () =>
     expect((await c.run(["9"])).stderr).toContain("no user.email is set");
     await c.git(["config", "user.email", "op@example.com"], c.repo);
 
-    await writeFile(c.fixture.env.SKILLS_CONF!, "DELIVERY=hands-off\n");
+    await writeFile(c.fixture.env.RENGA_CONF!, "DELIVERY=hands-off\n");
     const handsOff = await c.run(["7"]);
     expect([handsOff.code, handsOff.stderr]).toEqual([1, "takeover: delivery mode is not prs\n"]);
     expect(await c.refs()).toBe(before);
@@ -297,9 +297,9 @@ test.concurrent("takeover refuses tracked changes and a git operation in progres
     expect((await c.run(["7"])).stderr).toBe("takeover: MERGE_HEAD in progress on feat/mine\n");
 
     rmSync(join(c.repo, ".git/MERGE_HEAD"));
-    const held = await tryLock(join(c.repo, ".git/skills-takeover.lock"), () => c.run(["7"]));
+    const held = await tryLock(join(c.repo, ".git/renga-takeover.lock"), () => c.run(["7"]));
     expect(held.held ? "" : held.value.stderr).toBe(
-      "takeover: another skills takeover runs in this checkout\n",
+      "takeover: another renga takeover runs in this checkout\n",
     );
 
     await c.git(["switch", "--quiet", "main"], c.repo);
@@ -322,7 +322,7 @@ test.concurrent("a run that dies after a pick onto a renamed path recovers", () 
     const stopped = await c.run(["7"]);
     expect(stopped.stderr).toContain(`cannot commit ${c.first.slice(0, 7)} feat(theirs): write a`);
 
-    const path = join(c.repo, ".git/skills-takeover");
+    const path = join(c.repo, ".git/renga-takeover");
     const saved = JSON.parse(await readFile(path, "utf8"));
     expect(saved.stop).toEqual({ sha: c.first, kind: "conflict", paths: ["renamed"] });
     await writeFile(path, JSON.stringify({ ...saved, stop: { ...saved.stop, kind: "picked" } }));

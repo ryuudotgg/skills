@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { instantText, parseTime, type SyncState } from "skills-core";
+import { instantText, parseTime, type SyncState } from "@renga/core";
 import {
   authorized,
   initialSnapshot,

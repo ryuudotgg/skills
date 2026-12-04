@@ -6,7 +6,7 @@ import {
   type LeaseHeld,
   localIds,
   type World,
-} from "skills-core";
+} from "@renga/core";
 import { readDelivery } from "../delivery.ts";
 import { ghOutput } from "../gh.ts";
 import type { LeaseSession } from "../hub/plan-leases.ts";
@@ -15,7 +15,7 @@ import { readDeclarations, type Declaration } from "../reviewers/declaration.ts"
 import { checkoutIs, defaultBranch, gitOutput, learnProject } from "../project.ts";
 import { describe } from "../read.ts";
 import { git } from "../run.ts";
-import { chain, recordBase, recordedBase } from "../stack/skills-base.ts";
+import { chain, recordBase, recordedBase } from "../stack/renga-base.ts";
 import { indexPath, missingIndex, plansDir } from "./index-tsv.ts";
 import { readProject, readStore } from "./projection.ts";
 import {

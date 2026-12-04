@@ -21,14 +21,14 @@ import {
   secondStamp,
   TOOLS,
   type Tool,
-} from "skills-core";
+} from "@renga/core";
 import { commitBaseline } from "../evals/baseline.ts";
 import { appendEvent, openStore, write } from "../plans/store.ts";
 import { runCommand, suiteEnvironment } from "./process.ts";
 
 const MARKER = ".machine-fixture";
 const repo = resolve(import.meta.dir, "../../../..");
-const bin = join(repo, "skills/playbook/bin/skills");
+const bin = join(repo, "skills/playbook/bin/renga");
 const usage =
   "usage: bun packages/cli/src/test/machine-fixture.ts <dir> [--rows <slug>,<slug>] [--two-stores] | <dir> --age-facts <hours> | <dir> --device <label> --caps <cap>,<cap> | <dir> --backdate-heartbeats <id> <minutes> | <dir> --hold <seconds> | <dir> --pack <eval case> <Project> <id>";
 
@@ -45,10 +45,10 @@ function fixtureEnv(dir: string, plans: string): NodeJS.ProcessEnv {
   return {
     ...suiteEnvironment(),
     PLANS_DIR: plans,
-    SKILLS_CONF: join(dir, "conf"),
+    RENGA_CONF: join(dir, "conf"),
     HOME: join(dir, "home"),
-    SKILLS_AUTO_UPDATE: "0",
-    SKILLS_MACHINE_REFRESH: "0",
+    RENGA_AUTO_UPDATE: "0",
+    RENGA_MACHINE_REFRESH: "0",
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_AUTHOR_NAME: "fixture",
@@ -143,7 +143,7 @@ async function build(dir: string, slugs: readonly string[], twoStores: boolean):
   process.stdout.write(
     [
       `export PLANS_DIR=${quoted(join(dir, "plans-a"))}`,
-      `export SKILLS_CONF=${quoted(join(dir, "conf"))}`,
+      `export RENGA_CONF=${quoted(join(dir, "conf"))}`,
       `export HOME=${quoted(join(dir, "home"))}`,
       `export PATH=${quoted(join(repo, "skills/playbook/bin"))}:"$PATH"`,
       "",
@@ -175,7 +175,7 @@ function ageFacts(dir: string, hours: number): void {
       )
       .get(MACHINE_EVENT, machine) as { seq: number; payload: string } | null;
 
-    if (!newest) fail("this device has no machine facts yet, run skills machine refresh");
+    if (!newest) fail("this device has no machine facts yet, run renga machine refresh");
 
     const at = Date.now() - hours * 60 * 60 * 1000;
     const captured = new Date(at).toISOString();
@@ -328,7 +328,7 @@ async function buildCasePack(dir: string, evalCase: string, project: string, id:
   await run(["git", "remote", "add", "origin", origin], checkout, env);
   await run(["git", "push", "-q", "-u", "origin", "main"], checkout, env);
   await run(["git", "switch", "-q", "--no-track", "-c", branch, "origin/main"], checkout, env);
-  await run(["git", "config", `branch.${branch}.skills-base`, "origin/main"], checkout, env);
+  await run(["git", "config", `branch.${branch}.renga-base`, "origin/main"], checkout, env);
 
   cpSync(join(source, "commit"), checkout, { recursive: true });
   await run(["git", "add", "-A"], checkout, env);

@@ -21,10 +21,10 @@ let home: string;
 let conf: string;
 
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), "skills-delivery-"));
+  temporary = await mkdtemp(join(tmpdir(), "renga-delivery-"));
   root = join(temporary, "skills");
   home = join(temporary, "home");
-  conf = join(temporary, "skills.conf");
+  conf = join(temporary, "renga.conf");
   await mkdir(home);
 
   for (const [name, frontmatter] of Object.entries({
@@ -44,7 +44,7 @@ afterEach(async () => {
 
 async function delivery(content: string) {
   await writeFile(conf, content);
-  return readDelivery(root, { HOME: home, SKILLS_CONF: conf });
+  return readDelivery(root, { HOME: home, RENGA_CONF: conf });
 }
 
 describe("rewriting rule levels", () => {
@@ -55,7 +55,7 @@ describe("rewriting rule levels", () => {
     );
 
     expect(
-      rewriteDelivery(readDeliveryConfig({ SKILLS_CONF: conf }), "prs", ["greptile"], {
+      rewriteDelivery(readDeliveryConfig({ RENGA_CONF: conf }), "prs", ["greptile"], {
         global: "ask",
         groups: { merge: "deny", "force-push": "off" },
       }),
@@ -80,7 +80,7 @@ describe("rewriting rule levels", () => {
     );
 
     expect(
-      rewriteDelivery(readDeliveryConfig({ SKILLS_CONF: conf }), "prs", [], {
+      rewriteDelivery(readDeliveryConfig({ RENGA_CONF: conf }), "prs", [], {
         global,
         groups: {},
       }),
@@ -90,29 +90,29 @@ describe("rewriting rule levels", () => {
   test("without a rules choice keeps the saved rule lines", async () => {
     await writeFile(conf, "AGENT_RULES=ask\nAGENT_RULES_MERGE=deny\nDELIVERY=prs\nWITH=\n");
 
-    expect(rewriteDelivery(readDeliveryConfig({ SKILLS_CONF: conf }), "hands-off", [])).toBe(
+    expect(rewriteDelivery(readDeliveryConfig({ RENGA_CONF: conf }), "hands-off", [])).toBe(
       "AGENT_RULES=ask\nAGENT_RULES_MERGE=deny\nDELIVERY=hands-off\nWITH=\n",
     );
   });
 });
 
 describe("delivery-mode case ledger", () => {
-  test("no config and missing SKILLS_CONF are quiet hands-off", () => {
-    for (const env of [{ HOME: home }, { SKILLS_CONF: conf }, { HOME: "", SKILLS_CONF: "" }, {}])
+  test("no config and missing RENGA_CONF are quiet hands-off", () => {
+    for (const env of [{ HOME: home }, { RENGA_CONF: conf }, { HOME: "", RENGA_CONF: "" }, {}])
       expect(readDelivery(root, env)).toEqual({ mode: "hands-off", active: [], notes: [] });
   });
 
-  test("empty SKILLS_CONF uses HOME and empty HOME has no fallback", async () => {
-    await writeFixture(home, ".agents/skills.conf", "DELIVERY=prs\n");
-    expect(readDelivery(root, { HOME: home, SKILLS_CONF: "" }).mode).toBe("prs");
-    expect(readDelivery(root, { HOME: "", SKILLS_CONF: "" }).mode).toBe("hands-off");
+  test("empty RENGA_CONF uses HOME and empty HOME has no fallback", async () => {
+    await writeFixture(home, ".agents/renga.conf", "DELIVERY=prs\n");
+    expect(readDelivery(root, { HOME: home, RENGA_CONF: "" }).mode).toBe("prs");
+    expect(readDelivery(root, { HOME: "", RENGA_CONF: "" }).mode).toBe("hands-off");
   });
 
-  test("relative SKILLS_CONF is noted without reading it", () => {
-    expect(readDelivery(root, { SKILLS_CONF: "skills.conf" })).toEqual({
+  test("relative RENGA_CONF is noted without reading it", () => {
+    expect(readDelivery(root, { RENGA_CONF: "renga.conf" })).toEqual({
       mode: "hands-off",
       active: [],
-      notes: ["config path is not absolute: skills.conf"],
+      notes: ["config path is not absolute: renga.conf"],
     });
   });
 
@@ -122,7 +122,7 @@ describe("delivery-mode case ledger", () => {
     await symlink(join(temporary, "missing"), dangling);
 
     for (const path of [conf, dangling])
-      expect(readDelivery(root, { SKILLS_CONF: path }).notes).toEqual([
+      expect(readDelivery(root, { RENGA_CONF: path }).notes).toEqual([
         `${path}: not a readable regular file`,
       ]);
   });
@@ -131,7 +131,7 @@ describe("delivery-mode case ledger", () => {
     await writeFile(conf, "DELIVERY=prs\n");
     await chmod(conf, 0);
 
-    expect(readDelivery(root, { SKILLS_CONF: conf }).notes).toEqual([
+    expect(readDelivery(root, { RENGA_CONF: conf }).notes).toEqual([
       `${conf}: not a readable regular file`,
     ]);
   });
@@ -234,7 +234,7 @@ describe("delivery-mode case ledger", () => {
     await symlink(root, linked);
     await writeFile(conf, "DELIVERY=prs\nWITH=greptile\n");
 
-    expect(readDelivery(linked, { SKILLS_CONF: conf })).toEqual({
+    expect(readDelivery(linked, { RENGA_CONF: conf })).toEqual({
       mode: "prs",
       active: ["greptile"],
       notes: [],
@@ -343,4 +343,26 @@ test("isActiveReviewer needs prs mode and the name in active", () => {
   expect(isActiveReviewer("greptile", { mode: "prs", active, notes: [] })).toBe(true);
   expect(isActiveReviewer("macroscope", { mode: "prs", active, notes: [] })).toBe(false);
   expect(isActiveReviewer("greptile", { mode: "hands-off", active, notes: [] })).toBe(false);
+});
+
+test("the former config file is read until the installer moves it", async () => {
+  const home = await mkdtemp(join(tmpdir(), "renga-delivery-former-"));
+  try {
+    await mkdir(join(home, ".agents"));
+    await writeFile(join(home, ".agents/skills.conf"), "DELIVERY=prs\n");
+
+    expect(readDeliveryConfig({ HOME: home })).toMatchObject({
+      mode: "prs",
+      path: join(home, ".agents/skills.conf"),
+    });
+
+    await writeFile(join(home, ".agents/renga.conf"), "");
+
+    expect(readDeliveryConfig({ HOME: home })).toMatchObject({
+      mode: "hands-off",
+      path: join(home, ".agents/renga.conf"),
+    });
+  } finally {
+    await removeTemporary(home);
+  }
 });

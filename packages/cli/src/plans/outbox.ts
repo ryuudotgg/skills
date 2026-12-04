@@ -1,4 +1,4 @@
-import { hex, ISSUE_CLOSED, ISSUE_FILED, ISSUE_LINK, type Membership } from "skills-core";
+import { hex, ISSUE_CLOSED, ISSUE_FILED, ISSUE_LINK, type Membership } from "@renga/core";
 import { appendEvent, metaValue, RECORDED_HERE, setMeta, write, type Store } from "./store.ts";
 import { commitEvents } from "./commit.ts";
 import { EVENT_COLUMNS, eventRecord, type EventRow } from "./copies.ts";

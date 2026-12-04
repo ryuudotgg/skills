@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { factsStale, type Facts } from "skills-core";
+import { factsStale, type Facts } from "@renga/core";
 import { writeJsonAtomic } from "../io.ts";
 import { tryLock } from "../lock.ts";
 import { learnInto, machineLock, type Learned } from "../plans/machine.ts";
@@ -57,7 +57,7 @@ export async function machineLine(
   now = Date.now(),
 ): Promise<string | undefined> {
   const read = readFacts(root, learned);
-  if (needsRefresh(read, now) && process.env.SKILLS_MACHINE_REFRESH !== "0")
+  if (needsRefresh(read, now) && process.env.RENGA_MACHINE_REFRESH !== "0")
     await tryLock(machineLock(root), () => {
       if (launchedWithin(root, now) || !needsRefresh(readFacts(root, undefined), now)) return;
       writeJsonAtomic(markerPath(root), { started: new Date(now).toISOString() });

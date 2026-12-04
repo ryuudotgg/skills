@@ -13,9 +13,9 @@ The installer picks one config directory, using the first nonempty value:
 2. `XDG_CONFIG_HOME` with `/opencode` appended.
 3. `~/.config/opencode`.
 
-It writes `plugins/skills.ts` there and records the file's SHA256 hash in `.skills-install.json`. It never uses `~/.opencode`, which OpenCode treats as a project directory. A session started with a different `OPENCODE_CONFIG_DIR` does not get this plugin.
+It writes `plugins/renga.ts` there and records the file's SHA256 hash in `.renga-install.json`. It never uses `~/.opencode`, which OpenCode treats as a project directory. A session started with a different `OPENCODE_CONFIG_DIR` does not get this plugin.
 
-The plugin entry is a small written stub. It imports `playbook/opencode/plugin.ts` through the absolute `AGENTS_DIR` path, so changes in the linked checkout take effect without copying the plugin again. If that import fails or does not yield a plugin, the stub refuses every shell call with a message naming the path and the cause. The plugin's id is `skills-guard`; a config that disables that id turns the guards off.
+The plugin entry is a small written stub. It imports `playbook/opencode/plugin.ts` through the absolute `AGENTS_DIR` path, so changes in the linked checkout take effect without copying the plugin again. If that import fails or does not yield a plugin, the stub refuses every shell call with a message naming the path and the cause. The plugin's id is `renga-guard`; a config that disables that id turns the guards off.
 
 The manifest records the bytes this installer wrote. An existing file is owned only if its hash still matches that record. An edited or unrecorded file, a symlink or a directory is personal and stays untouched, with a skip line in the install output. Missing files are created and recorded. An unchanged install leaves the plugin and manifest byte identical and prints nothing for them. An invalid or unreadable manifest is left alone, and writes that need it are skipped.
 
@@ -32,13 +32,13 @@ Each keeps its description and body and gets `mode: subagent`. No `model` is wri
 
 A Claude `tools` list becomes `permissions`: deny all, then allow each mapped action. `comment-sicko` can read and grep, never edit. Agents without a `tools` list get no permission rules. Unknown source keys or tool names cause a skip line instead of an agent file.
 
-Ownership uses the same `.skills-install.json` manifest as the plugin. Personal files stay untouched. An agent dropped from the checkout is removed when still owned. An edited copy stays, and its manifest entry is removed so a later install cannot prune it.
+Ownership uses the same `.renga-install.json` manifest as the plugin. Personal files stay untouched. An agent dropped from the checkout is removed when still owned. An edited copy stays, and its manifest entry is removed so a later install cannot prune it.
 
 ## Slash commands
 
 Claude Code offers these skills by slash name. OpenCode only offers slash commands, so the installer writes one `commands/<name>.md` for each linked skill with `disable-model-invocation: true`. Each command loads the skill with the skill tool and passes `$ARGUMENTS` through. For example, `/plans do 12` loads `plans` with `do 12`.
 
-Commands use the same `.skills-install.json` ownership rules as the plugin. Edited and handwritten files stay untouched. When a skill is no longer linked or drops the flag, the installer prunes its command only if the recorded hash still matches, then removes its manifest entry.
+Commands use the same `.renga-install.json` ownership rules as the plugin. Edited and handwritten files stay untouched. When a skill is no longer linked or drops the flag, the installer prunes its command only if the recorded hash still matches, then removes its manifest entry.
 
 - `/architect`
 - `/blast-radius`
@@ -81,11 +81,11 @@ Commands use the same `.skills-install.json` ownership rules as the plugin. Edit
 
 The plugin maps OpenCode tool inputs and session events to the existing CLI payloads and forwards their verdicts. It decides no policy itself.
 
-- Before `shell`, it runs `skills hook pre-tool-use`. A refusal throws the [commit guard](/hooks/commit-guard)'s exact reason into the tool result. A renamed tool with a string `command` input gets the same check.
-- After a completed `edit`, `write` or `patch`, it runs `skills hook post-tool-use`. A [comment](/hooks/no-comments) or [dash](/hooks/no-em-dash) finding goes first in the tool's content, before the original output.
+- Before `shell`, it runs `renga hook pre-tool-use`. A refusal throws the [commit guard](/hooks/commit-guard)'s exact reason into the tool result. A renamed tool with a string `command` input gets the same check.
+- After a completed `edit`, `write` or `patch`, it runs `renga hook post-tool-use`. A [comment](/hooks/no-comments) or [dash](/hooks/no-em-dash) finding goes first in the tool's content, before the original output.
 - Other tools, including `read`, run no hook. Failed edits run no post hook.
-- On a top level session's first model request, it runs `skills hook session-start` once and adds the [session brief](/hooks/session-brief) to the system prompt of every request in that session. Subagent sessions get no brief, and a brief that fails is not retried for that session.
-- After a top level session's execution succeeds with a finished reply, it runs `skills hook stop` on that reply. A [reply guard](/hooks/reply-guard) block is sent to the session as a follow up prompt, and the rewrite is checked again until the guard's own limit of two rewrites. Failed or interrupted executions, subagent sessions, and a reply a newer message has already followed get no check and no prompt.
+- On a top level session's first model request, it runs `renga hook session-start` once and adds the [session brief](/hooks/session-brief) to the system prompt of every request in that session. Subagent sessions get no brief, and a brief that fails is not retried for that session.
+- After a top level session's execution succeeds with a finished reply, it runs `renga hook stop` on that reply. A [reply guard](/hooks/reply-guard) block is sent to the session as a follow up prompt, and the rewrite is checked again until the guard's own limit of two rewrites. Failed or interrupted executions, subagent sessions, and a reply a newer message has already followed get no check and no prompt.
 
 The CLI needs Bun. Without it, every shell call is refused, and the installer prints a note saying so. An unreadable pre-hook result, a failed launch or a timeout also blocks the shell call. Each CLI invocation has a 30 second timeout, the brief 10 seconds. A post-hook failure leaves the original result untouched and never fails the tool call. A brief or reply guard failure adds nothing and sends no prompt.
 
@@ -93,7 +93,7 @@ Subagent permission rules live in the agent files, not the plugin.
 
 ## Rule groups
 
-With `AGENT_RULES` set in `skills.conf`, the installer also manages the [rule groups](/delivery/deny-rules) in the global config. It reads both `opencode.json` and `opencode.jsonc` in the selected config directory. New asks go into the last existing file, or a new `opencode.jsonc` when neither exists. New denies go into `opencode.json` when it exists, since OpenCode lets that file's policies win; otherwise they go where the asks go. Owned entries in the other file move to their list's target. OpenCode reloads config changes without a restart.
+With `AGENT_RULES` set in `renga.conf`, the installer also manages the [rule groups](/delivery/deny-rules) in the global config. It reads both `opencode.json` and `opencode.jsonc` in the selected config directory. New asks go into the last existing file, or a new `opencode.jsonc` when neither exists. New denies go into `opencode.json` when it exists, since OpenCode lets that file's policies win; otherwise they go where the asks go. Owned entries in the other file move to their list's target. OpenCode reloads config changes without a restart.
 
 Denies go at the end of the top level `policies` array as `tool.use` statements. Asks go at the end of the top level `permissions` array, with action `shell` or `edit`:
 
@@ -108,13 +108,13 @@ Denies go at the end of the top level `policies` array as `tool.use` statements.
 }
 ```
 
-A project permission or saved approval can override a global permission rule. Configuration policy denies run before those permissions, so they still hold with project rules, saved "always" approvals and `--auto`. Asks do not hold against saved "always" approvals or `--auto`. Allow groups such as `skills-cli` have no OpenCode effect: writing an allow could override a personal ask or deny.
+A project permission or saved approval can override a global permission rule. Configuration policy denies run before those permissions, so they still hold with project rules, saved "always" approvals and `--auto`. Asks do not hold against saved "always" approvals or `--auto`. Allow groups such as `renga-cli` have no OpenCode effect: writing an allow could override a personal ask or deny.
 
-An owned entry has exactly `action`, `resource` and `effect`, matches a current or default rendering of a deny or retired group, and has effect ask or deny. A policy entry must also use `tool.use` and deny. Even an entry you wrote yourself is owned if it matches this definition, so the installer may move or remove it. An allow effect, extra fields and every `skills-cli` rendering are personal. Only entries that match no owned rendering stay untouched. Comments and surrounding formatting stay byte for byte. Malformed or unsafe config files are refused with a reason and a JSON set to paste into the two arrays.
+An owned entry has exactly `action`, `resource` and `effect`, matches a current or default rendering of a deny or retired group, and has effect ask or deny. A policy entry must also use `tool.use` and deny. Even an entry you wrote yourself is owned if it matches this definition, so the installer may move or remove it. An allow effect, extra fields and every `renga-cli` rendering are personal. Only entries that match no owned rendering stay untouched. Comments and surrounding formatting stay byte for byte. Malformed or unsafe config files are refused with a reason and a JSON set to paste into the two arrays.
 
 Strengthening and neutral changes apply without a prompt. Weakening changes need a terminal confirmation, including removal of publishing denies when switching from `--without prs` to `--with prs`. A non-terminal run leaves them and prints the command to rerun at a terminal. A group set to off keeps its entries but stops managing them. Each applied change gets an `opencode` line; personal rules that never apply or block the mode's work get a note, not an edit.
 
-The `pr-comment` deny stays until the installer-owned plugin, Bun and CLI are available and neither global config disables `skills-guard`. The plugin takes over once that guard is wired.
+The `pr-comment` deny stays until the installer-owned plugin, Bun and CLI are available and neither global config disables `renga-guard`. The plugin takes over once that guard is wired.
 
 Edit rules cover absolute, home-relative and nested relative paths. They miss a session started in the guarded file's own directory, where OpenCode asks about only the basename. Shell redirects do not request edit permission either. These rules catch mistakes, not deliberate attempts to bypass them.
 

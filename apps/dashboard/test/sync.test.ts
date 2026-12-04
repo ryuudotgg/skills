@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
-import { parseSync } from "skills-core";
+import { parseSync } from "@renga/core";
 import { buildDashboard } from "../build.ts";
 import { startDash, stopDash, type Dash } from "./dash.ts";
 
@@ -62,7 +62,7 @@ async function machine(name: string, plans: "fixture" | "empty"): Promise<Machin
 }
 
 function skills(on: Machine, ...args: string[]): Bun.Subprocess<"ignore", "pipe", "pipe"> {
-  return Bun.spawn([join(bin, "skills"), ...args], {
+  return Bun.spawn([join(bin, "renga"), ...args], {
     cwd: on.cwd,
     env: on.env,
     stdin: "ignore",
@@ -101,7 +101,7 @@ async function enroll(): Promise<void> {
   await run(a, "hub", "init", hubUrl, "--code", code, "--label", "a");
 
   const invite = skills(a, "hub", "invite", "--label", "b");
-  const line = await lineMatching(invite.stdout, /^skills hub join \S+ (\S+)$/m);
+  const line = await lineMatching(invite.stdout, /^renga hub join \S+ (\S+)$/m);
   await run(b, "hub", "join", hubUrl, line[1] ?? "");
   expect(await invite.exited).toBe(0);
 
@@ -166,7 +166,7 @@ afterAll(async () => {
   rmSync(temporary, { recursive: true, force: true });
 });
 
-test("skills dash serves the sync state of its last hub sync", async () => {
+test("renga dash serves the sync state of its last hub sync", async () => {
   let answer = await get(dash, "/sync");
   for (let waited = 0; answer.status === 503 && waited < 10_000; waited += 200) {
     await Bun.sleep(200);
@@ -224,7 +224,7 @@ test("with the hub down the shell reads offline with the status reason, and back
   const status = await run(a, "hub", "status");
   const offline = status.split("\n").find((line) => line.startsWith("offline: "));
   if (offline === undefined)
-    throw new Error(`skills hub status printed no offline line:\n${status}`);
+    throw new Error(`renga hub status printed no offline line:\n${status}`);
 
   const exactly = new RegExp(`^${offline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
   expect(await syncReads(page, exactly)).toBe(offline);

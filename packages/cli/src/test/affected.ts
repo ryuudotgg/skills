@@ -12,7 +12,7 @@ type Scan = { importers: Map<string, Set<string>>; texts: Map<string, string> };
 const importLine =
   /^(?:import|export)\s+(?:type\s+)?(?:[\w$]+\s*,?\s*)?(?:\{[^{}]*\}|\*(?:\s+as\s+[\w$]+)?)?\s*from\s*["'][^"']+["'];?[ \t]*$|^import\s*["'][^"']+["'];?[ \t]*$/gm;
 
-const startedPath = /(?:\.ts|\.sh|bin\/skills)["'`]/;
+const startedPath = /(?:\.ts|\.sh|bin\/renga)["'`]/;
 const relativeModule = /(?<!\b(?:from|import)\s*\(?\s*)["'`](\.{1,2}\/[^"'`\s]+\.tsx?)["'`]/g;
 
 const scanners: Record<string, Bun.Transpiler | undefined> = {

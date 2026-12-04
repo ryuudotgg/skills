@@ -10,6 +10,7 @@ const allWatch = [
   "bunfig.toml",
   "tsconfig.json",
   "packages/*/package.json",
+  "skills/playbook/bin/renga",
   "skills/playbook/bin/skills",
 ];
 

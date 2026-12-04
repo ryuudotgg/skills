@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOG_HEADER } from "skills-core";
+import { LOG_HEADER } from "@renga/core";
 import { importStore } from "./import.ts";
 import {
   dropPending,
@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 function scratch(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "skills-relocations-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "renga-relocations-")));
   temporary.push(root);
   return root;
 }
@@ -142,7 +142,7 @@ test("a malformed line is skipped", () => {
   expect(readRelocations(root)).toEqual([{ source: "/c", target: "/d", at: 7 }]);
 });
 
-test("skills plans import leaves relocations.tsv byte identical", async () => {
+test("renga plans import leaves relocations.tsv byte identical", async () => {
   const root = scratch();
   mkdirSync(join(root, "Skills"));
   writeFileSync(

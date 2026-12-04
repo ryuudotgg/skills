@@ -81,7 +81,7 @@ export function renderTable(states: readonly SuiteState[], options: ViewOptions)
 
   return [
     "",
-    `${paint.bold("skills test")}${paint.dim(" · ")}${tilde(options.home)(options.repo)}`,
+    `${paint.bold("renga test")}${paint.dim(" · ")}${tilde(options.home)(options.repo)}`,
     "",
     ...states.map((state) => `  ${state.name.padEnd(width)}  ${status(state, options, paint)}`),
   ];

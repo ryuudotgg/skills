@@ -1,5 +1,5 @@
 import { basename, isAbsolute, join, relative, sep } from "node:path";
-import type { EventRecord } from "skills-core";
+import type { EventRecord } from "@renga/core";
 
 export const PLAN_FILE = /^\d{3}-.*\.md$/;
 export const CTX_FILE = /^ctx-.*\.md$/;

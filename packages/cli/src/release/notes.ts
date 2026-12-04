@@ -2,8 +2,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ChangelogEntry } from "tegami";
 
-export const packageName = "skills-cli";
-export const lockstep = ["skills-cli", "skills-hub", "skills-dashboard"] as const;
+export const packageName = "@renga/cli";
+export const lockstep = ["@renga/cli", "@renga/hub", "@renga/dashboard"] as const;
 export const repoUrl = "https://github.com/ryuudotgg/skills";
 export const versionBranch = "tegami/version-packages";
 export const changelogPath = "packages/cli/CHANGELOG.md";

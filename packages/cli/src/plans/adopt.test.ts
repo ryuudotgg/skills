@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { leasePlan } from "skills-core";
+import { leasePlan } from "@renga/core";
 import { leaseSession } from "../hub/plan-leases.ts";
 import {
   capture,
@@ -36,8 +36,8 @@ import { appendEvent, locatorOf, openStore, projectMoves, sha256, write } from "
 
 setDefaultTimeout(180_000);
 
-const bin = join(repo, "skills/playbook/bin/skills");
-const usage = "skills plans adopt <Project> <id> [--file <path>]";
+const bin = join(repo, "skills/playbook/bin/renga");
+const usage = "renga plans adopt <Project> <id> [--file <path>]";
 
 afterEach(runCleanup);
 
@@ -152,7 +152,7 @@ test("a file pack lands on its branch in the recorded checkout, and every refusa
     base,
   );
 
-  const common = { ...base, SKILLS_CONF: join(dir, "conf") };
+  const common = { ...base, RENGA_CONF: join(dir, "conf") };
   const envA = { ...common, PLANS_DIR: join(dir, "plans-a") };
   const envB = { ...common, PLANS_DIR: join(dir, "plans-b") };
   const a = join(dir, "a/Demo");
@@ -172,7 +172,7 @@ test("a file pack lands on its branch in the recorded checkout, and every refusa
 
   const unrecorded = await adopt(pack);
   expect(unrecorded.stderr).toBe(
-    "adopt: no checkout of Demo recorded on this machine, run skills machine refresh from it\n",
+    "adopt: no checkout of Demo recorded on this machine, run renga machine refresh from it\n",
   );
 
   await must([bin, "machine", "refresh"], b, envB);
@@ -269,7 +269,7 @@ test("a file pack lands on its branch in the recorded checkout, and every refusa
     await must(["git", "status", "--porcelain"], a, envA),
   );
 
-  const recorded = ["config", "branch.feat/adopt.skills-base"];
+  const recorded = ["config", "branch.feat/adopt.renga-base"];
   expect(await must(["git", ...recorded], b, envB)).toBe(await must(["git", ...recorded], a, envA));
   expect(readFileSync(join(envB.PLANS_DIR, "Demo/.resume-001.md"), "utf8")).toBe("note\n");
 
@@ -305,7 +305,7 @@ test("a file named like pathspec magic adopts, and still collides with an ignore
     base,
   );
 
-  const common = { ...base, SKILLS_CONF: join(dir, "conf") };
+  const common = { ...base, RENGA_CONF: join(dir, "conf") };
   const envA = { ...common, PLANS_DIR: join(dir, "plans-a") };
   const envB = { ...common, PLANS_DIR: join(dir, "plans-b") };
   const a = join(dir, "a/Demo");
@@ -432,7 +432,7 @@ async function movedToB(edit?: (source: string, env: NodeJS.ProcessEnv) => Promi
   await must(["git", "clone", "-q", source, target], repo, envB);
 
   await must(["git", "checkout", "-q", "-b", "feat/one"], source, envA);
-  await must(["git", "config", "branch.feat/one.skills-base", "main"], source, envA);
+  await must(["git", "config", "branch.feat/one.renga-base", "main"], source, envA);
   await halfDone(source, envA);
 
   await must(["git", "rm", "-rq", "dir"], source, envA);
@@ -465,7 +465,7 @@ async function movedToB(edit?: (source: string, env: NodeJS.ProcessEnv) => Promi
   write(a.store, () => recordHeld(a.store, Date.now(), "Skills", "001", taken.held));
 
   const moving = capture(source, envA);
-  const moveUsage = "skills plans move <Project> <id> [--to <label | device id> | --file <path>]";
+  const moveUsage = "renga plans move <Project> <id> [--to <label | device id> | --file <path>]";
   expect(await moveVerb(["Skills", "001", "--to", "B"], moveUsage, moving.io)).toBe(0);
 
   await sync(a, fixture.url);

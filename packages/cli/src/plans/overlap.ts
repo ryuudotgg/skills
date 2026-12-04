@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { localIds } from "skills-core";
+import { localIds } from "@renga/core";
 import { join } from "node:path";
 import type { Io } from "../io.ts";
 import { checkoutIs } from "../project.ts";

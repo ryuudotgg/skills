@@ -7,7 +7,7 @@ import mixed from "./mixed-fixtures.json";
 import { runRound } from "./round.ts";
 import type { PullRequest } from "./types.ts";
 
-const bin = join(repo, "skills/playbook/bin/skills");
+const bin = join(repo, "skills/playbook/bin/renga");
 const temporary: string[] = [];
 
 afterEach(() => {
@@ -175,7 +175,7 @@ test("PATH stub Greptile and CodeRabbit round", async () => {
     env: {
       ...suiteEnvironment(),
       PATH: `${repo}/scripts/stubs:${process.env.PATH}`,
-      SKILLS_CONF: value.conf,
+      RENGA_CONF: value.conf,
       REVIEW_NOW: "2026-09-27T17:11:01Z",
       GH_STUB_DIR: stubs,
     },

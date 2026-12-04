@@ -8,7 +8,7 @@ import {
   secondStamp,
   sessionList,
   type FeedEvent,
-} from "skills-core";
+} from "@renga/core";
 import {
   readDigest,
   SessionDetail,

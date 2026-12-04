@@ -10,7 +10,7 @@ import {
   TRANSCRIPT_EVENT,
   type Id,
   type TranscriptRecord,
-} from "skills-core";
+} from "@renga/core";
 import { tryLock } from "../lock.ts";
 import { MISSING, type Tailnet } from "./tailscale.ts";
 import { Refusal } from "../plans/import.ts";
@@ -138,11 +138,11 @@ export type SyncOptions = {
 };
 
 export function stopMessage(label: string): string {
-  return `the hub holds other events under this device's sequence numbers, so this store was restored or copied from another machine: revoke device ${label} from another machine, then run skills hub join here`;
+  return `the hub holds other events under this device's sequence numbers, so this store was restored or copied from another machine: revoke device ${label} from another machine, then run renga hub join here`;
 }
 
 const FORGOTTEN =
-  "the hub does not know this device, so it was restored from a backup older than this enrollment: run skills hub sync on a machine enrolled before that backup, which repairs the hub's chain, then sync here again";
+  "the hub does not know this device, so it was restored from a backup older than this enrollment: run renga hub sync on a machine enrolled before that backup, which repairs the hub's chain, then sync here again";
 
 const REVOKED =
   "the hub refuses this device as revoked, enroll this machine again with an invite from another machine";
@@ -543,7 +543,7 @@ async function publishHeld(run: Run, options: SyncOptions): Promise<void> {
   if (!yes) {
     if (waiting > 0)
       run.deps.out(
-        `quarantined ${waiting} events wait, run skills hub sync --publish-quarantine to publish them`,
+        `quarantined ${waiting} events wait, run renga hub sync --publish-quarantine to publish them`,
       );
 
     return;
@@ -704,7 +704,7 @@ export function summary(report: SyncReport): string {
 
 function conflictLine(conflict: OpenConflict): string {
   return isCopyKey(conflict.path)
-    ? `conflict ${conflict.path}, run skills plans show --conflict ${conflict.project} ${conflict.plan}`
+    ? `conflict ${conflict.path}, run renga plans show --conflict ${conflict.project} ${conflict.plan}`
     : `conflict ${conflict.path}, kept the local file`;
 }
 
@@ -732,7 +732,7 @@ export async function syncVerb(deps: Deps, url: string, options: SyncOptions): P
 
   for (const conflict of report.leaseConflicts)
     deps.out(
-      `conflict ${conflict.project} ${conflict.plan} lease held by ${conflict.label}, run skills plans lease break ${conflict.project} ${conflict.plan}`,
+      `conflict ${conflict.project} ${conflict.plan} lease held by ${conflict.label}, run renga plans lease break ${conflict.project} ${conflict.plan}`,
     );
 
   for (const refused of report.refusedPaths)
@@ -843,7 +843,7 @@ export async function statusVerb(
   const local = readLocal(store);
   const membership = await verifiedLocal(local);
   if (membership === undefined || local.device === undefined)
-    throw new EnrollRefusal("this store is not enrolled, run skills hub init, join or recover");
+    throw new EnrollRefusal("this store is not enrolled, run renga hub init, join or recover");
 
   const view = await announce(deps, membership);
   const { checkpoint } = membership;

@@ -363,14 +363,14 @@ async function watch(
 
 export function createPlugin(options: Partial<Options> = {}) {
   const settings = {
-    cli: resolve(dirname(realpathSync(fileURLToPath(import.meta.url))), "../bin/skills"),
+    cli: resolve(dirname(realpathSync(fileURLToPath(import.meta.url))), "../bin/renga"),
     env: process.env,
     timeout: 30_000,
     ...options,
   };
 
   return {
-    id: "skills-guard",
+    id: "renga-guard",
     async setup(ctx: Context): Promise<() => void> {
       await ctx.tool.hook("execute.before", (event) =>
         before(event, ctx.location.directory, settings),

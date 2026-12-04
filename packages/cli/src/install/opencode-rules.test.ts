@@ -36,11 +36,11 @@ afterEach(() => {
 });
 
 function fixture(content = "AGENT_RULES=deny\n") {
-  const home = mkdtempSync(join(tmpdir(), "skills-opencode-rules-"));
+  const home = mkdtempSync(join(tmpdir(), "renga-opencode-rules-"));
   directories.push(home);
 
   const opencode = join(home, "opencode");
-  const conf = join(home, "skills.conf");
+  const conf = join(home, "renga.conf");
   mkdirSync(opencode);
   writeFileSync(conf, content);
 
@@ -56,7 +56,7 @@ function fixture(content = "AGENT_RULES=deny\n") {
       codex: join(home, ".codex"),
       checkout: "/checkout",
     },
-    config: readDeliveryConfig({ SKILLS_CONF: conf }),
+    config: readDeliveryConfig({ RENGA_CONF: conf }),
     env: {},
     stdin: {},
     stdout: {},
@@ -278,9 +278,9 @@ test("legacy permission denies migrate to policy and duplicate owned entries dis
   ).toHaveLength(1);
 });
 
-test("allow effects, extra keys and skills-cli renderings stay personal", () => {
+test("allow effects, extra keys and renga-cli renderings stay personal", () => {
   const { input, path } = fixture();
-  const cli = readRuleGroups(root).find((group) => group.id === "skills-cli")!;
+  const cli = readRuleGroups(root).find((group) => group.id === "renga-cli")!;
   const cliResource = openCodeKeys(cli.entries[0]!, input.current, input.home)[0]!.resource;
   const personal = [
     permission("gh pr merge *", "allow"),
@@ -500,7 +500,7 @@ test("changing merge to ask reports only merge and reruns byte identically", () 
   writeFileSync(input.current.conf, "AGENT_RULES=deny\nAGENT_RULES_MERGE=ask\n");
   const terminal = {
     ...input,
-    config: readDeliveryConfig({ SKILLS_CONF: input.current.conf }),
+    config: readDeliveryConfig({ RENGA_CONF: input.current.conf }),
     stdin: { isTTY: true },
     stdout: { isTTY: true },
   };
@@ -523,7 +523,7 @@ test("changing merge to ask reports only merge and reruns byte identically", () 
 
 test("default spellings skip another group's current key", () => {
   const { input, path } = fixture();
-  const fixed = join(input.home, ".agents/skills.conf");
+  const fixed = join(input.home, ".agents/renga.conf");
   const value = synthetic(input, [
     "| `config` | Config | `Edit({conf})` | deny | deny |",
     `| \`fixed\` | Fixed | \`Edit(${fixed})\` | deny | deny |`,
@@ -536,7 +536,7 @@ test("default spellings skip another group's current key", () => {
   expect(plan(value).changes).toEqual([]);
 });
 
-test.each(["file", "directory"])("an invalid skills.conf prints one skip line (%s)", (state) => {
+test.each(["file", "directory"])("an invalid renga.conf prints one skip line (%s)", (state) => {
   const { input, path } = fixture("DELIVERY=garbage\n");
   const conf = input.current.conf;
   if (state === "directory") {
@@ -544,7 +544,7 @@ test.each(["file", "directory"])("an invalid skills.conf prints one skip line (%
     mkdirSync(conf);
   }
 
-  const config = readDeliveryConfig({ SKILLS_CONF: conf });
+  const config = readDeliveryConfig({ RENGA_CONF: conf });
   expect(config.invalid).toBe(true);
   expect(applyOpenCodeRules({ ...input, config })).toEqual([`skip   ${path} (${conf} is invalid)`]);
 });
@@ -990,7 +990,7 @@ test("removing a retired item reports no rewrite for groups whose indices shift"
   expect(plan(value).changes).toEqual([]);
 });
 
-test("OpenCode does not repeat shared skills.conf parse notes", () => {
+test("OpenCode does not repeat shared renga.conf parse notes", () => {
   const { input } = fixture("AGENT_RULES=deny\nAGENT_RULES_UNKNOWN=deny\n");
   expect(applyOpenCodeRules(input).join("\n")).not.toContain("AGENT_RULES_UNKNOWN");
 });
@@ -1031,8 +1031,8 @@ test("edit renderings include absolute and relative paths, with tilde and defaul
   const { input, path } = fixture();
   expect(openCodeKeys("Edit({conf})", input.current, input.home)).toEqual([
     { action: "edit", resource: input.current.conf },
-    { action: "edit", resource: "skills.conf" },
-    { action: "edit", resource: "*/skills.conf" },
+    { action: "edit", resource: "renga.conf" },
+    { action: "edit", resource: "*/renga.conf" },
   ]);
 
   expect(openCodeKeys("Edit({checkout}/a)", input.current, input.home)).toEqual([
@@ -1042,9 +1042,9 @@ test("edit renderings include absolute and relative paths, with tilde and defaul
   const value = synthetic(input, ["| `config` | Config | `Edit({conf})` | deny | deny |"]);
   seed(path, {
     permissions: [
-      { action: "edit", resource: "~/skills.conf", effect: "ask" },
-      { action: "edit", resource: "$HOME/skills.conf", effect: "deny" },
-      { action: "edit", resource: "~/.agents/skills.conf", effect: "deny" },
+      { action: "edit", resource: "~/renga.conf", effect: "ask" },
+      { action: "edit", resource: "$HOME/renga.conf", effect: "deny" },
+      { action: "edit", resource: "~/.agents/renga.conf", effect: "deny" },
     ],
   });
 
@@ -1059,9 +1059,9 @@ test("edit renderings include absolute and relative paths, with tilde and defaul
 
 test("shell keys include canonical, absolute and tilde spellings", () => {
   const { input } = fixture();
-  expect(openCodeKeys("Bash({agents}/playbook/bin/skills:*)", input.current, input.home)).toEqual([
-    { action: "shell", resource: `${input.current.agents}/playbook/bin/skills *` },
-    { action: "shell", resource: "~/.agents/skills/playbook/bin/skills *" },
+  expect(openCodeKeys("Bash({agents}/playbook/bin/renga:*)", input.current, input.home)).toEqual([
+    { action: "shell", resource: `${input.current.agents}/playbook/bin/renga *` },
+    { action: "shell", resource: "~/.agents/skills/playbook/bin/renga *" },
   ]);
 
   expect(openCodeKeys("Write({conf})", input.current, input.home)).toEqual([]);
@@ -1079,8 +1079,8 @@ test("lease pushes and the relative installer match a force-push or installer ke
   for (const command of [
     "git push --force-with-lease origin feat/x",
     "git push origin feat/x --force-with-lease=feat/x",
-    "skills/playbook/bin/skills install",
-    "skills/playbook/bin/skills --root . update",
+    "skills/playbook/bin/renga install",
+    "skills/playbook/bin/renga --root . update",
   ])
     expect({ command, matched: matched(command) }).toEqual({ command, matched: true });
 
@@ -1110,14 +1110,14 @@ test.each(["missing", "owned", "personal", "noCli", "noBun", "disabled", "previe
   (state) => {
     const { input, path } = fixture();
     if (["owned", "noCli", "noBun", "disabled"].includes(state))
-      writeOwned(input.opencode, "plugins/skills.ts", "owned");
+      writeOwned(input.opencode, "plugins/renga.ts", "owned");
 
     if (state === "personal") {
       mkdirSync(join(input.opencode, "plugins"));
-      writeFileSync(join(input.opencode, "plugins/skills.ts"), "mine");
+      writeFileSync(join(input.opencode, "plugins/renga.ts"), "mine");
     }
 
-    if (state === "disabled") seed(path, { plugins: ["-skills-guard"] });
+    if (state === "disabled") seed(path, { plugins: ["-renga-guard"] });
     const result = plan(input, {
       noCli: state === "noCli",
       noBun: state === "noBun",
@@ -1134,15 +1134,15 @@ test.each(["plugin", "plugins"])(
   "commit guard removal reads %s using OpenCode selectors",
   (key) => {
     const { input, path } = fixture();
-    writeOwned(input.opencode, "plugins/skills.ts", "owned");
+    writeOwned(input.opencode, "plugins/renga.ts", "owned");
 
     for (const [selector, removed] of [
       ["*", true],
-      ["skills-guard", true],
-      ["skills.*", false],
-      ["skills-guard.*", false],
+      ["renga-guard", true],
+      ["renga.*", false],
+      ["renga-guard.*", false],
       ["skills-*", false],
-      ["skills-guar?", false],
+      ["renga-guar?", false],
     ] as const) {
       seed(path, { [key]: [`-${selector}`] });
       const slot = plan(input).slots.find((slot) => slot.group.id === "pr-comment")!;

@@ -38,6 +38,7 @@ import {
   type DeliveryMode,
 } from "../delivery.ts";
 import { readRuleGroups } from "../deny-set.ts";
+import { formerConfIn, isFormerCliLink, renamedConfKeys, respelledCodexRules } from "../former.ts";
 import type { Context } from "../registry.ts";
 import { environment, normalizePath } from "./environment.ts";
 import { JOIN_USAGE } from "../areas/hub.ts";
@@ -71,6 +72,7 @@ import {
 import {
   applyCodexRules,
   planCodexRules,
+  rulesHeader,
   type CodexChange,
   type CodexRulesInput,
 } from "./codex-rules.ts";
@@ -84,6 +86,7 @@ import {
 import { declinedHooks, type ClaudeHooksInput } from "./claude-hooks.ts";
 import type { HookChange } from "./hooks-file.ts";
 import {
+  adoptFormer,
   history,
   ownedLink,
   placeAgent,
@@ -91,7 +94,9 @@ import {
   removeOwned,
   runsCheckout,
   sameFile,
+  settleAdopted,
   snapshot,
+  type Adopted,
 } from "./files.ts";
 import { pruneHooks } from "./prune-hooks.ts";
 import {
@@ -139,7 +144,7 @@ const valued: Record<string, Valued> = {
   "hub-network": "hubNetworkValue",
 };
 
-const usage = `usage: ${installUsage.replace("skills install", "install.sh")}\n`;
+const usage = `usage: ${installUsage.replace("renga install", "install.sh")}\n`;
 
 function parseChoices(args: readonly string[]): Parsed | undefined {
   const result: Parsed = { with: [], without: [] };
@@ -327,7 +332,7 @@ function link(target: string, path: string, agents: string, output: Output): boo
 function placeCli(path: string, target: string): "same" | "linked" | "foreign" {
   const entry = lstatSync(path, { throwIfNoEntry: false });
   const current = entry?.isSymbolicLink() ? readlinkSync(path) : undefined;
-  if (entry && !current?.endsWith("/playbook/bin/skills")) return "foreign";
+  if (entry && !current?.endsWith("/playbook/bin/renga")) return "foreign";
   if (current === target) return "same";
 
   mkdirSync(dirname(path), { recursive: true });
@@ -346,30 +351,84 @@ function placeCli(path: string, target: string): "same" | "linked" | "foreign" {
   return "linked";
 }
 
+function adoptFormerFiles(): Adopted[] {
+  const env = environment(process.env);
+  if (!env.conf.startsWith("/")) return [];
+
+  const conf = process.env.RENGA_CONF
+    ? undefined
+    : adoptFormer(formerConfIn(env.home), env.conf, renamedConfKeys, true);
+
+  const managed =
+    isFile(env.conf) && /^AGENT_RULES(_[A-Z0-9_]+)?=/m.test(readFileSync(env.conf, "utf8"));
+
+  const opencode = opencodeConfigDir(process.env, env.home);
+  const candidates: [string, string, ((content: string) => string | undefined)?][] = [
+    [join(opencode, ".skills-install.json"), join(opencode, ".renga-install.json")],
+  ];
+
+  if (managed)
+    candidates.unshift([
+      join(env.codex, "rules/skills.rules"),
+      join(env.codex, "rules/renga.rules"),
+      respelledRules,
+    ]);
+
+  const others = candidates.flatMap(([former, path, rewrite]) => {
+    try {
+      return adoptFormer(former, path, rewrite) ?? [];
+    } catch {
+      return [];
+    }
+  });
+
+  return [...(conf ? [conf] : []), ...others];
+}
+
+function respelledRules(content: string): string | undefined {
+  return respelledCodexRules(content, rulesHeader);
+}
+
+function dropFormerCli(directory: string, output: Output): void {
+  const path = join(directory, "skills");
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  if (!entry?.isSymbolicLink() || !isFormerCliLink(readlinkSync(path))) return;
+
+  try {
+    rmSync(path);
+  } catch (error) {
+    output(`skip   cli (${path} could not be removed: ${(error as Error).message})`);
+    return;
+  }
+
+  output(`unlink ${path}`);
+}
+
 function linkCli(home: string, agents: string, output: Output): void {
   const directory = join(home, ".local/bin");
-  const path = join(directory, "skills");
+  const path = join(directory, "renga");
 
   let placed: ReturnType<typeof placeCli>;
   try {
-    placed = placeCli(path, join(resolve(agents), "playbook/bin/skills"));
+    placed = placeCli(path, join(resolve(agents), "playbook/bin/renga"));
   } catch (error) {
     output(`skip   cli (${path} could not be linked: ${(error as Error).message})`);
     return;
   }
 
   if (placed === "foreign") {
-    output(`skip   cli (${path} is not a link to a skills CLI, left in place)`);
+    output(`skip   cli (${path} is not a link to a renga CLI, left in place)`);
     return;
   }
 
   output(`cli    ${path}`, placed === "same");
+  dropFormerCli(directory, output);
 
   const onPath = (process.env.PATH ?? "")
     .split(":")
     .some((part) => normalizePath(part) === directory);
 
-  if (!onPath) output(`note   ${directory} is not on PATH, add it to run skills by name`);
+  if (!onPath) output(`note   ${directory} is not on PATH, add it to run renga by name`);
 }
 
 async function installAgents(
@@ -458,7 +517,7 @@ async function staleHooks(
       (await versions.shipped(`hooks/${name}`, join(claude, "hooks", name)))
     )
       output(
-        `stale  ${name} still runs from ${settings}. Replace it with its skills hook command: ${command ? `${command} ` : ""}https://skills.ryuu.gg/agents/claude-code`,
+        `stale  ${name} still runs from ${settings}. Replace it with its renga hook command: ${command ? `${command} ` : ""}https://renga.ryuu.gg/agents/claude-code`,
       );
   }
 }
@@ -478,6 +537,26 @@ export async function installVerb(args: readonly string[], ctx: Context): Promis
 
   const pending: Pending = { lines: [] };
 
+  const adopted = adoptFormerFiles();
+
+  let outcome = 1;
+  try {
+    outcome = await installAndJoin(args, ctx, report, pending, pretty);
+  } finally {
+    for (const { former, path } of settleAdopted(adopted, outcome === 0))
+      process.stdout.write(`moved  ${former} to ${path}\n`);
+  }
+
+  return outcome;
+}
+
+async function installAndJoin(
+  args: readonly string[],
+  ctx: Context,
+  report: ReturnType<typeof installReport>,
+  pending: Pending,
+  pretty: boolean,
+): Promise<number> {
   let code: number;
   try {
     code = await install(
@@ -522,11 +601,11 @@ async function install(
 
   const env = environment(process.env);
   if (!env.conf.startsWith("/"))
-    throw new Error(`install.sh: SKILLS_CONF must be an absolute path, got ${env.conf}`);
+    throw new Error(`install.sh: RENGA_CONF must be an absolute path, got ${env.conf}`);
 
   validateChoices(choices);
 
-  const config = readDeliveryConfig({ ...process.env, SKILLS_CONF: env.conf });
+  const config = readDeliveryConfig({ ...process.env, RENGA_CONF: env.conf });
   const interactive =
     !args.length && process.stdin.isTTY && process.stdout.isTTY && process.env.CI === undefined;
 
@@ -557,7 +636,7 @@ async function install(
   }
 
   choices.hub = await hubFlags(choices, config);
-  const confEnv = { ...process.env, SKILLS_CONF: env.conf };
+  const confEnv = { ...process.env, RENGA_CONF: env.conf };
   const hubConfigured = hubSetting(confEnv, "HUB_URL") !== undefined;
 
   const root = ctx.root;
@@ -574,7 +653,7 @@ async function install(
   const relinksPlaybook =
     !lstatSync(playbook, { throwIfNoEntry: false }) || ownedLink(playbook, env.agents);
 
-  const versions = await history(repo, process.env.SKILLS_INSTALL_SHIPPED_TO);
+  const versions = await history(repo, process.env.RENGA_INSTALL_SHIPPED_TO);
   const personal: string[] = [];
   for (const [name] of retired)
     if (
@@ -610,7 +689,7 @@ async function install(
     env: process.env,
     stdin: process.stdin,
     stdout: process.stdout,
-    store: relinksPlaybook ? join(playbook, "bin/skills") : undefined,
+    store: relinksPlaybook ? join(playbook, "bin/renga") : undefined,
     hooks,
   };
 
@@ -812,7 +891,7 @@ async function install(
     output(`config ${env.conf}`);
   }
 
-  let deliveryConfig = readDeliveryConfig({ ...process.env, SKILLS_CONF: env.conf });
+  let deliveryConfig = readDeliveryConfig({ ...process.env, RENGA_CONF: env.conf });
   const delivery = deliveryFrom(root, deliveryConfig);
   for (const note of delivery.notes) process.stderr.write(`delivery-mode: ${note}\n`);
 
@@ -852,7 +931,7 @@ async function install(
 
       if (code !== 0)
         process.stdout.write(
-          `next   skills hub join ${hub.target.url} <invite> retries it, with a fresh invite from skills hub invite once this one expires\n`,
+          `next   renga hub join ${hub.target.url} <invite> retries it, with a fresh invite from renga hub invite once this one expires\n`,
         );
 
       return code;
@@ -1000,7 +1079,7 @@ async function install(
           if (!release) levels = withOverrides(plan.rules.levels, answer.overrides);
 
           try {
-            const current = readDeliveryConfig({ ...process.env, SKILLS_CONF: env.conf });
+            const current = readDeliveryConfig({ ...process.env, RENGA_CONF: env.conf });
             const content = setConfigValues(
               setRuleOverrides(current.content, release ? {} : answer.overrides),
               hookOverrides(answer.hooksDeclined),
@@ -1011,7 +1090,7 @@ async function install(
               output(`config ${env.conf}`);
             }
 
-            deliveryConfig = readDeliveryConfig({ ...process.env, SKILLS_CONF: env.conf });
+            deliveryConfig = readDeliveryConfig({ ...process.env, RENGA_CONF: env.conf });
           } catch (error) {
             output(`note   ${error instanceof Error ? error.message : String(error)}`);
           }

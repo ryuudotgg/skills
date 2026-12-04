@@ -8,7 +8,7 @@ import { removeTemporary, runCommand, suiteEnvironment } from "../test/process.t
 
 setDefaultTimeout(60_000);
 
-const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 const sourceSkills = resolve(import.meta.dir, "../../../../skills");
 const stub = resolve(import.meta.dir, "../../../../scripts/stubs/gh");
 
@@ -64,7 +64,7 @@ describe("pr retitle CLI", () => {
   }
 
   beforeEach(async () => {
-    temporary = await realpath(await mkdtemp(join(tmpdir(), "skills-retitle-")));
+    temporary = await realpath(await mkdtemp(join(tmpdir(), "renga-retitle-")));
     repo = join(temporary, "repo");
     fixtures = join(temporary, "gh");
     log = join(temporary, "gh.log");
@@ -76,7 +76,7 @@ describe("pr retitle CLI", () => {
       GH_STUB_DIR: fixtures,
       GH_STUB_LOG: log,
       PLANS_DIR: join(temporary, "plans"),
-      SKILLS_CONF: join(temporary, "skills.conf"),
+      RENGA_CONF: join(temporary, "renga.conf"),
       GIT_CONFIG_GLOBAL: "/dev/null",
       GIT_CONFIG_NOSYSTEM: "1",
     };
@@ -85,10 +85,10 @@ describe("pr retitle CLI", () => {
     await mkdir(testBin);
     await symlink(stub, join(testBin, "gh"));
     await writeFile(log, "");
-    await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=prs\n");
+    await writeFile(env.RENGA_CONF ?? "", "DELIVERY=prs\n");
 
     await fixtureGit(temporary, ["init", "--quiet", "-b", "main", repo]);
-    await fixtureGit(repo, ["config", `branch.${branch}.skills-owned`, "true"]);
+    await fixtureGit(repo, ["config", `branch.${branch}.renga-owned`, "true"]);
     await pr();
     await fixture(["pr", "edit", "7", "--title", fresh], "https://github.com/test/repo/pull/7\n");
   });
@@ -104,7 +104,7 @@ describe("pr retitle CLI", () => {
   });
 
   test("a branch with a plans row is owned without the publish mark", async () => {
-    await fixtureGit(repo, ["config", "--unset", `branch.${branch}.skills-owned`]);
+    await fixtureGit(repo, ["config", "--unset", `branch.${branch}.renga-owned`]);
     await editView(
       env,
       join(temporary, "plans", "repo", "index.tsv"),
@@ -140,12 +140,12 @@ describe("pr retitle CLI", () => {
   });
 
   test("refuses outside prs delivery", async () => {
-    await writeFile(env.SKILLS_CONF ?? "", "DELIVERY=hands-off\n");
+    await writeFile(env.RENGA_CONF ?? "", "DELIVERY=hands-off\n");
     await refuse("delivery mode is not prs");
   });
 
   test("refuses a branch that is not owned", async () => {
-    await fixtureGit(repo, ["config", "--unset", `branch.${branch}.skills-owned`]);
+    await fixtureGit(repo, ["config", "--unset", `branch.${branch}.renga-owned`]);
     await refuse(`${branch} is not an owned branch`);
   });
 
@@ -177,7 +177,7 @@ describe("pr retitle CLI", () => {
     for (const args of [[], ["7"], ["#7", fresh], ["7", fresh, "extra"]]) {
       const result = await retitle(args);
       expect([result.code, result.stdout]).toEqual([2, ""]);
-      expect(result.stderr).toBe('usage: skills pr retitle <n> "<title>"\n');
+      expect(result.stderr).toBe('usage: renga pr retitle <n> "<title>"\n');
     }
   });
 });

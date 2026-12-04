@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { TRAIL_COLUMNS } from "skills-core";
+import { TRAIL_COLUMNS } from "@renga/core";
 import { parseTrailText } from "./trail.ts";
 
 test.each(["\r\n", "\r", "\n"])("trail text splits %j and fills short rows", (separator) => {

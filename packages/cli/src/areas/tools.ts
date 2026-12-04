@@ -1,18 +1,18 @@
 import type { Area } from "../registry.ts";
 
-export const evalUsage = "skills eval <case> [--grade] [--without <skills>]";
+export const evalUsage = "renga eval <case> [--grade] [--without <skills>]";
 
-export const logUsage = "skills log <file> <project> <plan> <branch> <evidence> <result>";
+export const logUsage = "renga log <file> <project> <plan> <branch> <evidence> <result>";
 
 export const auditUsage =
-  "skills audit [-h] [--days DAYS] [--json] [--prs] [--project-dir PROJECT_DIR] [--compare OLD [NEW] | --digest]";
+  "renga audit [-h] [--days DAYS] [--json] [--prs] [--project-dir PROJECT_DIR] [--compare OLD [NEW] | --digest]";
 
 export const tools: Area = {
   verbs: [
     {
       name: ["check"],
       allow: true,
-      usage: "skills check [<root>]",
+      usage: "renga check [<root>]",
       grammar: ["<file>:<line>: <message>", "<file>: <message>", "<n> error(s)", "ok"],
       async run(args, ctx) {
         if (args.length > 1 || args[0]?.startsWith("-")) {

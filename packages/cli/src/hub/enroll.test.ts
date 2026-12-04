@@ -17,7 +17,7 @@ import {
   signingKeys,
   verifyChain,
   wrappingKeys,
-} from "skills-core";
+} from "@renga/core";
 import { tryLock, withLock } from "../lock.ts";
 import { held } from "../plans/outbox.ts";
 import { openStore } from "../plans/store.ts";
@@ -783,7 +783,7 @@ function hubLock(m: Machine): string {
 type Waiting = { readonly deps: Deps; readonly b: Machine; readonly joined: () => Promise<void> };
 
 function joinText(a: Machine): string {
-  const line = a.lines.find((text) => text.startsWith("skills hub join "));
+  const line = a.lines.find((text) => text.startsWith("renga hub join "));
   return line?.split(" ").at(-1) ?? "";
 }
 
@@ -848,7 +848,7 @@ function envOf(m: Machine, url: string): NodeJS.ProcessEnv {
     HUB_NETWORK: "local",
     HUB_URL: url,
     PLANS_DIR: home,
-    SKILLS_CONF: joinPath(home, "skills.conf"),
+    RENGA_CONF: joinPath(home, "renga.conf"),
   };
 }
 
@@ -1035,14 +1035,14 @@ test("an invite started under a held hub.lock refuses", async () => {
 
   expect(held).toEqual({
     held: false,
-    value: "another skills hub verb is changing this store, run this once it ends",
+    value: "another renga hub verb is changing this store, run this once it ends",
   });
 
   expect(a.deps.store.db.query("SELECT COUNT(*) AS n FROM invites").get()).toEqual({ n: 0 });
 });
 
 const LOST_ROTATION =
-  "a recovery rotation landed without its code being shown, run skills hub recovery rotate again";
+  "a recovery rotation landed without its code being shown, run renga hub recovery rotate again";
 
 function isMembershipPost(target: string, init: RequestInit): boolean {
   return init.method === "POST" && new URL(target).pathname.endsWith("/v1/membership");
@@ -1164,7 +1164,7 @@ test("a join whose store changed while it waited", async () => {
   });
 
   expect(await refusal(join(c.deps, fixture.url, await invited(a, fixture.url, "C")))).toBe(
-    "another skills hub verb is changing this store, run this once it ends",
+    "another renga hub verb is changing this store, run this once it ends",
   );
 
   expect(readLocal(c.deps.store).checkpoint).toBeUndefined();

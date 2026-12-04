@@ -1,7 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { leasePlan, leaseTime } from "skills-core";
+import { leasePlan, leaseTime } from "@renga/core";
 import { plans } from "../areas/plans.ts";
 import { capture, envOf, holderOf, must, repo, scratch } from "../test/hub-checkout.ts";
 import { cleanup, hub, runCleanup, syncedPair, type Machine } from "../test/hub-machines.ts";
@@ -131,7 +131,7 @@ test("a start that fails after taking its lease leaves none on the hub", async (
 
 test("a batch leaves a member another device holds and starts the rest", async () => {
   const { fixture, a, b, start } = await setup();
-  writeFileSync(join(a.root, "skills.conf"), "DELIVERY=prs\n");
+  writeFileSync(join(a.root, "renga.conf"), "DELIVERY=prs\n");
   await updateIndex(join(a.root, "Skills", "index.tsv"), (rows) => {
     for (const row of rows) row.ctx = "ctx-x";
   });

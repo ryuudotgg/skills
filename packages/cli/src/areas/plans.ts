@@ -86,18 +86,18 @@ const issuesVerbs = [
   {
     ...issuesVerb(
       "file",
-      "skills issues file <Target> <title> [--body <file>] [--from <Project>/<id>] [--blocks <Project>/<id>]",
+      "renga issues file <Target> <title> [--body <file>] [--from <Project>/<id>] [--blocks <Project>/<id>]",
       ["<Project>#<n>"],
       "fileVerb",
     ),
     sync: true,
   },
-  issuesVerb("list", "skills issues list [Project] [--all]", [issueLine], "listVerb"),
+  issuesVerb("list", "renga issues list [Project] [--all]", [issueLine], "listVerb"),
   issuesVerb(
     "show",
-    "skills issues show <Project>#<n>",
+    "renga issues show <Project>#<n>",
     [
-      "<Project>#<n> conflict: <title> | <title>, run skills issues renumber <Project>#<n>",
+      "<Project>#<n> conflict: <title> | <title>, run renga issues renumber <Project>#<n>",
       "<title>",
       "from <Project>/<id> | -",
       "filed <iso>",
@@ -110,17 +110,17 @@ const issuesVerbs = [
     "showVerb",
   ),
   {
-    ...issuesVerb("close", "skills issues close <Project>#<n> <reason>", [issueLine], "closeVerb"),
+    ...issuesVerb("close", "renga issues close <Project>#<n> <reason>", [issueLine], "closeVerb"),
     sync: true,
   },
   {
-    ...issuesVerb("link", "skills issues link <Project>#<n> <id>", [issueLine], "linkVerb"),
+    ...issuesVerb("link", "renga issues link <Project>#<n> <id>", [issueLine], "linkVerb"),
     sync: true,
   },
   {
     ...issuesVerb(
       "renumber",
-      "skills issues renumber <Project>#<n>",
+      "renga issues renumber <Project>#<n>",
       ["<Project>#<n>"],
       "renumberVerb",
     ),
@@ -129,10 +129,10 @@ const issuesVerbs = [
 ];
 
 const machineVerbs = [
-  machineVerb("show", "skills machine show [--json]", [...facts, "<JSON object>"], "showVerb"),
-  { ...machineVerb("label", "skills machine label <name>", facts, "labelVerb"), sync: true },
+  machineVerb("show", "renga machine show [--json]", [...facts, "<JSON object>"], "showVerb"),
+  { ...machineVerb("label", "renga machine label <name>", facts, "labelVerb"), sync: true },
   {
-    ...machineVerb("refresh", "skills machine refresh [--environment <id>]", facts, "refreshVerb"),
+    ...machineVerb("refresh", "renga machine refresh [--environment <id>]", facts, "refreshVerb"),
     sync: true,
   },
 ];
@@ -142,7 +142,7 @@ export const plans: Area = {
     {
       name: ["plans", "wave"],
       allow: true,
-      usage: "skills plans wave <Project> [--dry-run]",
+      usage: "renga plans wave <Project> [--dry-run]",
       grammar: [
         "model <instance>/<model> | inherit",
         "effort <effort> | inherit",
@@ -151,7 +151,7 @@ export const plans: Area = {
         "held <id>: <id> is unprobed",
         "held <id>: pinned by <label>",
         "held <id>: conflict with <label>",
-        "held <id>: needs <cap>,<cap>, [this machine has no facts yet, run skills machine refresh; ]run on <labels> | no known machine has it",
+        "held <id>: needs <cap>,<cap>, [this machine has no facts yet, run renga machine refresh; ]run on <labels> | no known machine has it",
         "unprobed <id>: <reason>",
       ],
       sync: true,
@@ -163,7 +163,7 @@ export const plans: Area = {
     {
       name: ["plans", "resume"],
       allow: true,
-      usage: "skills plans resume <Project> [--facts]",
+      usage: "renga plans resume <Project> [--facts]",
       grammar: [
         "off",
         "every <n>m",
@@ -179,7 +179,7 @@ export const plans: Area = {
     {
       name: ["plans", "schedule"],
       allow: true,
-      usage: "skills plans schedule [Project]",
+      usage: "renga plans schedule [Project]",
       grammar: ["task machine|project <title>\t<schedule JSON>", "off <title>: <reason>"],
       async run(args) {
         const { scheduleVerb } = await import("../plans/schedule.ts");
@@ -188,7 +188,7 @@ export const plans: Area = {
     },
     verb(
       "frontier",
-      "skills plans frontier [--next | --stacks-on <id>] [--at <time>] [Project]",
+      "renga plans frontier [--next | --stacks-on <id>] [--at <time>] [Project]",
       [
         "READY <n>",
         "<id> <pri> <effort> <slug> <note | stacks on <id> (<branch>)>[  needs <cap>,<cap>][  pinned by <label> | conflict with <label>]",
@@ -200,7 +200,7 @@ export const plans: Area = {
         "DOING <id> <slug> <branch>[ on <label> | conflict with <label>][ (<label>, stale <n> min)][, ...]",
         "INBOX <n>",
         "<Project>#<n> <title> from <Project>/<id> | -",
-        "<Project>#<n> conflict: <title> | <title>, run skills issues renumber <Project>#<n>",
+        "<Project>#<n> conflict: <title> | <title>, run renga issues renumber <Project>#<n>",
         "<id>",
       ],
       "frontierVerb",
@@ -209,7 +209,7 @@ export const plans: Area = {
     {
       name: ["plans", "set-row"],
       allow: true,
-      usage: "skills plans set-row <Project> <id>[,<id>...] <STATUS> [branch|-] [note|-]",
+      usage: "renga plans set-row <Project> <id>[,<id>...] <STATUS> [branch|-] [note|-]",
       grammar: [row],
       sync: true,
       async run(args, ctx) {
@@ -220,7 +220,7 @@ export const plans: Area = {
     {
       ...verb(
         "add",
-        "skills plans add <Project> <slug> <pri> <effort> [blocked_by|-] [ctx|-] [note|-] [--resolves <Project>#<n>]",
+        "renga plans add <Project> <slug> <pri> <effort> [blocked_by|-] [ctx|-] [note|-] [--resolves <Project>#<n>]",
         [row],
         "addVerb",
         true,
@@ -228,13 +228,13 @@ export const plans: Area = {
       sync: true,
     },
     {
-      ...verb("log", "skills plans log <Project> <id> <event> [detail]", [], "logVerb", true),
+      ...verb("log", "renga plans log <Project> <id> <event> [detail]", [], "logVerb", true),
       sync: true,
     },
     {
       name: ["plans", "import"],
       allow: true,
-      usage: "skills plans import",
+      usage: "renga plans import",
       grammar: ["imported <n> rows, <n> events, <n> files"],
       sync: true,
       async run(args) {
@@ -246,7 +246,7 @@ export const plans: Area = {
       name: ["plans", "show"],
       allow: true,
       usage:
-        "skills plans show <Project> <id | ctx-slug> [--at <time>] | --conflict <Project> <id | ctx-slug>",
+        "renga plans show <Project> <id | ctx-slug> [--at <time>] | --conflict <Project> <id | ctx-slug>",
       grammar: ["<line copied from a plan or ctx file>"],
       async run(args) {
         const { showVerb } = await import("../plans/revisions.ts");
@@ -256,7 +256,7 @@ export const plans: Area = {
     {
       name: ["plans", "history"],
       allow: true,
-      usage: "skills plans history <Project> <id | ctx-slug>",
+      usage: "renga plans history <Project> <id | ctx-slug>",
       grammar: ["<recorded>\t<sha256>\t<machine>\t<bytes>[\t(fetching)]"],
       async run(args) {
         const { historyVerb } = await import("../plans/revisions.ts");
@@ -266,7 +266,7 @@ export const plans: Area = {
     {
       name: ["plans", "checkout"],
       allow: true,
-      usage: "skills plans checkout <Project> <id | ctx-slug>",
+      usage: "renga plans checkout <Project> <id | ctx-slug>",
       grammar: ["<path> written", "<path> current"],
       sync: true,
       async run(args) {
@@ -277,7 +277,7 @@ export const plans: Area = {
     {
       name: ["recall"],
       allow: true,
-      usage: "skills recall <query> [--project <Project>] [--limit <n>] [--json]",
+      usage: "renga recall <query> [--project <Project>] [--limit <n>] [--json]",
       grammar: [
         "<Project>\t<ref>\t<section>\t<status>\t<snippet>\t<path>",
         '{"project", "ref", "section", "status", "snippet", "path", "recorded", "rank"}',
@@ -290,7 +290,7 @@ export const plans: Area = {
     {
       name: ["digest"],
       allow: true,
-      usage: "skills digest [--week <YYYY-MM-DD>]",
+      usage: "renga digest [--week <YYYY-MM-DD>]",
       grammar: ["digest <year>-W<nn> written", "digest <year>-W<nn> exists"],
       sync: true,
       async run(args) {
@@ -303,7 +303,7 @@ export const plans: Area = {
     {
       name: ["threads", "resume"],
       allow: true,
-      usage: "skills threads resume [--facts]",
+      usage: "renga threads resume [--facts]",
       grammar: [
         "off",
         "every <n>m",
@@ -319,7 +319,7 @@ export const plans: Area = {
     {
       name: ["threads", "log"],
       allow: true,
-      usage: "skills threads log <branch> <start|handback|nudge> [detail]",
+      usage: "renga threads log <branch> <start|handback|nudge> [detail]",
       grammar: [],
       sync: true,
       async run(args) {
@@ -330,7 +330,7 @@ export const plans: Area = {
     {
       ...verb(
         "close",
-        "skills plans close [--dry-run] <Project> <id> <DONE|DROPPED> <note> [--sha <sha> | --no-merge]",
+        "renga plans close [--dry-run] <Project> <id> <DONE|DROPPED> <note> [--sha <sha> | --no-merge]",
         [row, "landed: <landed line>", "<id> is already closed"],
         "closeVerb",
         true,
@@ -340,7 +340,7 @@ export const plans: Area = {
     {
       name: ["plans", "sweep"],
       allow: true,
-      usage: "skills plans sweep <Project> [--dry-run] [--json]",
+      usage: "renga plans sweep <Project> [--dry-run] [--json]",
       grammar: [
         "closed <id> #<pr> <slug>",
         "would close <id> #<pr> <slug>",
@@ -376,7 +376,7 @@ export const plans: Area = {
     {
       name: ["plans", "release"],
       allow: false,
-      usage: "skills plans release <Project> [--dry-run] [--facts]",
+      usage: "renga plans release <Project> [--dry-run] [--facts]",
       grammar: [
         "released <id> <path>",
         "would release <id> <path>",
@@ -392,7 +392,7 @@ export const plans: Area = {
     {
       name: ["reap"],
       allow: false,
-      usage: "skills reap (<Project> | --mine) [--dry-run]",
+      usage: "renga reap (<Project> | --mine) [--dry-run]",
       grammar: [
         "reaped <kind> <name> <owner>",
         "would reap <kind> <name> <owner>",
@@ -409,7 +409,7 @@ export const plans: Area = {
     {
       name: ["relocate"],
       allow: false,
-      usage: "skills relocate <from> <to> [--dry-run]",
+      usage: "renga relocate <from> <to> [--dry-run]",
       grammar: [
         "moved <from> to <to>",
         "recorded <Project> at <to>",
@@ -426,7 +426,7 @@ export const plans: Area = {
     {
       name: ["device"],
       allow: true,
-      usage: "skills device ios|android [--type <type>]",
+      usage: "renga device ios|android [--type <type>]",
       grammar: ["<udid>", "emulator-<port>"],
       async run(args) {
         const { deviceVerb } = await import("../plans/device.ts");
@@ -436,7 +436,7 @@ export const plans: Area = {
     {
       name: ["plans", "start"],
       allow: true,
-      usage: "skills plans start <Project> <id | ctx-slug>",
+      usage: "renga plans start <Project> <id | ctx-slug>",
       grammar: [
         "<base>",
         row,
@@ -444,7 +444,7 @@ export const plans: Area = {
         "left <id> waits on <id> <status>",
         "left <id> in or behind a blocker cycle",
         "left <id> held by <label> since <time>",
-        "left <id> needs <cap>,<cap>, [this machine has no facts yet, run skills machine refresh; ]run on <labels> | no known machine has it",
+        "left <id> needs <cap>,<cap>, [this machine has no facts yet, run renga machine refresh; ]run on <labels> | no known machine has it",
       ],
       sync: true,
       async run(args, ctx) {
@@ -455,7 +455,7 @@ export const plans: Area = {
     {
       name: ["plans", "pin"],
       allow: true,
-      usage: "skills plans pin <Project> <id>... [--for <duration>]",
+      usage: "renga plans pin <Project> <id>... [--for <duration>]",
       grammar: ["pinned <id> until <time>", "pin <id> refused: <reason>"],
       sync: true,
       async run(args) {
@@ -466,7 +466,7 @@ export const plans: Area = {
     {
       name: ["plans", "bind"],
       allow: true,
-      usage: "skills plans bind <Project> | --clear",
+      usage: "renga plans bind <Project> | --clear",
       grammar: ["bound <path> to <Project>", "unbound <path>"],
       async run(args) {
         const { bindVerb } = await import("../plans/bind.ts");
@@ -476,7 +476,7 @@ export const plans: Area = {
     {
       name: ["plans", "lease", "break"],
       allow: false,
-      usage: "skills plans lease break <Project> <id>",
+      usage: "renga plans lease break <Project> <id>",
       grammar: ["broke lease of <label>"],
       sync: true,
       async run(args) {
@@ -487,11 +487,11 @@ export const plans: Area = {
     {
       name: ["plans", "move"],
       allow: false,
-      usage: "skills plans move <Project> <id> [--to <label | device id> | --file <path>]",
+      usage: "renga plans move <Project> <id> [--to <label | device id> | --file <path>]",
       grammar: [
         "moved <Project> <id> to <target>, <n> commits, <m> changed files, <k> untracked",
         "/plans do <id>",
-        "move: the move waits to reach the hub, run skills hub sync",
+        "move: the move waits to reach the hub, run renga hub sync",
       ],
       sync: true,
       async run(args) {
@@ -502,7 +502,7 @@ export const plans: Area = {
     {
       name: ["plans", "adopt"],
       allow: false,
-      usage: "skills plans adopt <Project> <id> [--file <path>]",
+      usage: "renga plans adopt <Project> <id> [--file <path>]",
       grammar: ["adopted <Project> <id> into <checkout> on <branch>", "/plans do <id>"],
       sync: true,
       async run(args) {
@@ -512,7 +512,7 @@ export const plans: Area = {
     },
     verb(
       "lint",
-      "skills plans lint <Project> [id | --overlap]",
+      "renga plans lint <Project> [id | --overlap]",
       [
         "<file>: <problem>",
         "<n> error(s)",
@@ -525,16 +525,16 @@ export const plans: Area = {
     ),
     verb(
       "handoff",
-      "skills plans handoff <Project> <id>",
+      "renga plans handoff <Project> <id>",
       ["babysit <branch> ...", "next <id>"],
       "handoffVerb",
       true,
     ),
-    verb("chain", "skills plans chain <branch>", ["<branch>"], "chainVerb", true),
+    verb("chain", "renga plans chain <branch>", ["<branch>"], "chainVerb", true),
     {
       name: ["brief"],
       allow: true,
-      usage: "skills brief <Project> <id> <route>",
+      usage: "renga brief <Project> <id> <route>",
       grammar: ["<key>: <value>", "<line copied from a skill file>"],
       sync: true,
       async run(args, ctx) {
@@ -551,7 +551,7 @@ export const plans: Area = {
     {
       name: ["plans", "stack-base"],
       allow: true,
-      usage: "skills plans stack-base [--cut] <Project> <id>",
+      usage: "renga plans stack-base [--cut] <Project> <id>",
       grammar: ["<base>"],
       async run(args, ctx) {
         const { stackBaseVerb } = await import("../plans/stack-verbs.ts");
@@ -561,7 +561,7 @@ export const plans: Area = {
     {
       name: ["plans", "below"],
       allow: true,
-      usage: "skills plans below <Project> <base>",
+      usage: "renga plans below <Project> <base>",
       grammar: ["open\t<id>\t<branch>\t<number>\t<url>"],
       async run(args, ctx) {
         const { belowVerb } = await import("../plans/stack-verbs.ts");

@@ -89,7 +89,7 @@ export function parseArgs(
       if (separator >= 0) throw new UsageError(`option '--${name}' does not take a value`);
       if (name === "help") {
         io.stdout(
-          "Usage: skills pr watch [options]\nWatch one pull request, a connected stack, or an immutable queued stack.\nJSON (NDJSON while polling) is the default; --pretty renders human text.\n" +
+          "Usage: renga pr watch [options]\nWatch one pull request, a connected stack, or an immutable queued stack.\nJSON (NDJSON while polling) is the default; --pretty renders human text.\n" +
             valueFlags.map((flag) => `  --${flag} <value>`).join("\n") +
             "\n" +
             booleanFlags.map((flag) => `  --${flag}`).join("\n") +

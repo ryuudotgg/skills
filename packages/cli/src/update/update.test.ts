@@ -48,7 +48,7 @@ function installer(version: string, filter: string): string {
     `${JSON.stringify(process.execPath)} install --frozen-lockfile --ignore-scripts --production${filter} >&2 || exit 1`,
     `if [ "\${UPDATE_INSTALL_KILL-}" = ${version} ]; then exec perl -e 'setpgrp(0,0); kill "KILL", getppid(); select(undef, undef, undef, 0.1) while -e $ENV{UPDATE_INSTALL_HOLD}'; fi`,
     `if [ -t 0 ]; then terminal=tty; else terminal=notty; fi`,
-    `printf '%s %s %s%s\\n' ${version} "$#" "$terminal" "\${SKILLS_INSTALL_SHIPPED_TO:+ shipped $SKILLS_INSTALL_SHIPPED_TO}" >> "$UPDATE_INSTALL_LOG"`,
+    `printf '%s %s %s%s\\n' ${version} "$#" "$terminal" "\${RENGA_INSTALL_SHIPPED_TO:+ shipped $RENGA_INSTALL_SHIPPED_TO}" >> "$UPDATE_INSTALL_LOG"`,
     `echo "installer ${version} ran"`,
     `if [ "\${UPDATE_INSTALL_DIRTY-}" = ${version} ]; then echo edited >> package.json; exit 1; fi`,
     `if [ "\${UPDATE_INSTALL_UNMERGED-}" = ${version} ]; then echo edited >> package.json; blob=$(git hash-object -w package.json); printf '100644 %s %s\\tunmerged\\n' "$blob" 1 "$blob" 2 "$blob" 3 | git update-index --index-info; exit 1; fi`,
@@ -63,8 +63,8 @@ async function commitVersion(
   broken: boolean,
   workspace: boolean,
 ): Promise<string> {
-  const dependencies = broken ? { dependencies: { "skills-update-missing": "1.0.0" } } : {};
-  const cli = { name: "skills-cli", version, ...dependencies };
+  const dependencies = broken ? { dependencies: { "renga-update-missing": "1.0.0" } } : {};
+  const cli = { name: "@renga/cli", version, ...dependencies };
   const root = workspace
     ? { name: "skills", version, private: true, workspaces: ["packages/*"] }
     : cli;
@@ -80,7 +80,7 @@ async function commitVersion(
   await writeFixture(
     seed,
     "install.sh",
-    installer(version, workspace ? " --filter skills-cli" : ""),
+    installer(version, workspace ? " --filter @renga/cli" : ""),
   );
 
   chmodSync(join(seed, "install.sh"), 0o755);
@@ -107,7 +107,7 @@ async function releaseAssets(root: string, tag: string, sums?: "match" | "mismat
 }
 
 async function fixture(spec: Spec = {}) {
-  const root = mkdtempSync(join(tmpdir(), "skills-update-"));
+  const root = mkdtempSync(join(tmpdir(), "renga-update-"));
   scratch.push(root);
 
   const seed = join(root, "seed");
@@ -188,7 +188,7 @@ async function fixture(spec: Spec = {}) {
   };
 
   delete env.CI;
-  delete env.SKILLS_AUTO_UPDATE;
+  delete env.RENGA_AUTO_UPDATE;
 
   const head = async () => (await fixtureGit(clone, ["rev-parse", "HEAD"])).trim();
   const state = async () => ({
@@ -279,13 +279,13 @@ test("a tracked file rewritten with the same content still fast forwards", async
   expect((await fx.state()).status).toBe("");
 });
 
-test("crosses the move from a root src to the skills-cli workspace", async () => {
+test("crosses the move from a root src to the @renga/cli workspace", async () => {
   const fx = await fixture({ workspaceFrom: "v1.1.0" });
   expect(existsSync(join(fx.clone, "src/cli.ts"))).toBe(true);
 
   const applied = await fx.update();
   expect(applied).toMatchObject({ code: 0, out: `updated v1.0.0 -> v1.1.0 ${url("v1.1.0")}\n` });
-  expect(fx.installs()).toBe("deps 1.1.0 --filter skills-cli\n1.1.0 0 notty\n");
+  expect(fx.installs()).toBe("deps 1.1.0 --filter @renga/cli\n1.1.0 0 notty\n");
 
   expect(existsSync(join(fx.clone, "src"))).toBe(false);
   expect(readFileSync(join(fx.clone, "packages/cli/src/cli.ts"), "utf8")).toContain("1.1.0");
@@ -413,7 +413,7 @@ const refusals: [
     "cannot read the release of v1.1.0",
   ],
   ["CI", {}, async () => {}, { CI: "1" }, "CI is set"],
-  ["auto updates off", {}, async () => {}, { SKILLS_AUTO_UPDATE: "0" }, "SKILLS_AUTO_UPDATE=0"],
+  ["auto updates off", {}, async () => {}, { RENGA_AUTO_UPDATE: "0" }, "RENGA_AUTO_UPDATE=0"],
   [
     "an unverified newest tag",
     { tags: ["v1.1.0", "v1.2.0"], unverified: ["v1.2.0"] },
@@ -657,7 +657,7 @@ test("the CLI prints only the update line on stdout", async () => {
   expect([usage.code, usage.stdout, usage.stderr]).toEqual([
     2,
     "",
-    "usage: skills update [--check]\n",
+    "usage: renga update [--check]\n",
   ]);
 });
 
@@ -780,7 +780,7 @@ test("a dashboard whose sha256 does not match leaves nothing and still updates",
   const applied = await fx.update();
   expect(applied).toMatchObject({ code: 0, out: `updated v1.0.0 -> v1.1.0 ${url("v1.1.0")}\n` });
   expect(notices(applied.err)).toEqual([
-    "update: no dashboard build for 1.1.0: skills-dashboard-1.1.0.tar.gz does not match its sha256 in SHA256SUMS",
+    "update: no dashboard build for 1.1.0: renga-dashboard-1.1.0.tar.gz does not match its sha256 in SHA256SUMS",
   ]);
 
   expect(await fx.head()).toBe(fx.shas["v1.1.0"]!);
@@ -793,7 +793,7 @@ test("a release with no dashboard asset still updates and says so", async () => 
   const applied = await fx.update();
   expect(applied).toMatchObject({ code: 0, out: `updated v1.0.0 -> v1.1.0 ${url("v1.1.0")}\n` });
   expect(notices(applied.err)).toEqual([
-    "update: no dashboard build for 1.1.0: skills-dashboard-1.1.0.tar.gz is missing from the v1.1.0 release",
+    "update: no dashboard build for 1.1.0: renga-dashboard-1.1.0.tar.gz is missing from the v1.1.0 release",
   ]);
 
   expect(await fx.head()).toBe(fx.shas["v1.1.0"]!);
@@ -812,7 +812,7 @@ test("an update killed during its installer finishes on the next run", async () 
   const before = await files();
   expect(await fx.update(["--check"])).toMatchObject({
     code: 1,
-    out: "refused an update was interrupted, run skills update\n",
+    out: "refused an update was interrupted, run renga update\n",
   });
 
   expect(await files()).toEqual(before);

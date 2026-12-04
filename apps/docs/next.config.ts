@@ -8,7 +8,7 @@ const repo = resolve(__dirname, "../..");
 const config: NextConfig = {
   reactStrictMode: true,
   agentRules: false,
-  transpilePackages: ["skills-cli"],
+  transpilePackages: ["@renga/cli"],
   outputFileTracingRoot: repo,
   turbopack: { root: repo },
 };

@@ -32,13 +32,13 @@ import { WatcherQueryError } from "../pr/github.ts";
 import { plans as plansArea } from "../areas/plans.ts";
 import { closePlan, closeVerb, logVerb, setRowVerb } from "./verbs.ts";
 
-const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 const sourceSkills = resolve(import.meta.dir, "../../../../skills");
 const stubBin = resolve(import.meta.dir, "../../../../scripts/stubs");
 const header = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote";
 const temporary: string[] = [];
 
-const setRowUsage = "skills plans set-row <Project> <id>[,<id>...] <STATUS> [branch|-] [note|-]";
+const setRowUsage = "renga plans set-row <Project> <id>[,<id>...] <STATUS> [branch|-] [note|-]";
 
 async function handoffPr(
   tree: Fixture,
@@ -150,7 +150,7 @@ async function reviewThreads(tree: Fixture, unresolved: boolean): Promise<void> 
 }
 
 async function createFixture(mode: "prs" | "hands-off" = "prs"): Promise<Fixture> {
-  const directory = await mkdtemp(join(tmpdir(), "skills-start-close-"));
+  const directory = await mkdtemp(join(tmpdir(), "renga-start-close-"));
   temporary.push(directory);
 
   const repo = join(directory, "fixture");
@@ -169,7 +169,7 @@ async function createFixture(mode: "prs" | "hands-off" = "prs"): Promise<Fixture
       TZ: Intl.DateTimeFormat().resolvedOptions().timeZone,
       PATH: `${stubBin}:${process.env.PATH ?? ""}`,
       PLANS_DIR: plans,
-      SKILLS_CONF: join(directory, "skills.conf"),
+      RENGA_CONF: join(directory, "renga.conf"),
       GH_STUB_DIR: join(directory, "gh"),
       GH_STUB_LOG: join(directory, "gh.log"),
       GIT_CONFIG_NOSYSTEM: "1",
@@ -185,7 +185,7 @@ async function createFixture(mode: "prs" | "hands-off" = "prs"): Promise<Fixture
     join(root, "greptile/reviewer.conf"),
   );
 
-  await writeFile(tree.env.SKILLS_CONF ?? "", `DELIVERY=${mode}\n`);
+  await writeFile(tree.env.RENGA_CONF ?? "", `DELIVERY=${mode}\n`);
   await writeFile(tree.env.GH_STUB_LOG ?? "", "");
 
   await startCloseRepo({ repo, origin: join(directory, "origin.git") });
@@ -290,7 +290,7 @@ describe("set-row REVIEW gate", () => {
       expect(await readFile(tree.index)).toEqual(before);
       expect(run.stdout).toEqual([]);
       expect(run.stderr.join("")).toBe(
-        `${finding}\nset-row: 2 stays TODO: #2 is not green and mergeable. Wait with skills pr green 2, fix what it names, then set REVIEW again.\n`,
+        `${finding}\nset-row: 2 stays TODO: #2 is not green and mergeable. Wait with renga pr green 2, fix what it names, then set REVIEW again.\n`,
       );
 
       expect(run.reader.calls).toEqual([
@@ -400,7 +400,7 @@ describe("set-row REVIEW gate", () => {
       expect(run.stdout).toEqual([]);
       expect(run.sleeps).toEqual([30]);
       expect(run.stderr.join("")).toEndWith(
-        "set-row: 3 stays DOING: #3 is not green and mergeable. Wait with skills pr green 3, fix what it names, then set REVIEW again.\n",
+        "set-row: 3 stays DOING: #3 is not green and mergeable. Wait with renga pr green 3, fix what it names, then set REVIEW again.\n",
       );
 
       expect(await readFile(tree.index)).toEqual(before);
@@ -955,7 +955,7 @@ async function logLines(tree: Fixture): Promise<string[]> {
 async function startState(tree: Fixture) {
   return {
     branch: await fixtureGit(tree.repo, ["branch", "--show-current"]),
-    base: await fixtureGit(tree.repo, ["config", "branch.feat/new.skills-base"]),
+    base: await fixtureGit(tree.repo, ["config", "branch.feat/new.renga-base"]),
     index: await readFile(tree.index, "utf8"),
     log: await logLines(tree),
   };
@@ -1040,7 +1040,7 @@ describe("plans start", () => {
 
     await writeFile(tree.index, (await readFile(tree.index, "utf8")).replace("\t-\n", "\thand\n"));
     const result = await refuseStart(tree, `start: ${tree.index} changed outside the store`);
-    expect(result.stderr).toContain("run skills plans import to take the edit in");
+    expect(result.stderr).toContain("run renga plans import to take the edit in");
   });
 
   test("test-start two chains: refuses unrelated blockers without changes", async () => {
@@ -1320,7 +1320,7 @@ describe("plans start <ctx>", () => {
     );
 
     expect(await fixtureGit(tree.repo, ["branch", "--show-current"])).toBe("feat/batch-b\n");
-    expect(await fixtureGit(tree.repo, ["config", "branch.feat/batch-b.skills-base"])).toBe(
+    expect(await fixtureGit(tree.repo, ["config", "branch.feat/batch-b.renga-base"])).toBe(
       "origin/main\n",
     );
 
@@ -2095,7 +2095,7 @@ describe("plans close", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       2,
       "",
-      "usage: skills plans close [--dry-run] <Project> <id> <DONE|DROPPED> <note> [--sha <sha> | --no-merge]\n",
+      "usage: renga plans close [--dry-run] <Project> <id> <DONE|DROPPED> <note> [--sha <sha> | --no-merge]\n",
     ]);
 
     expect(await closeState(tree)).toEqual(before);

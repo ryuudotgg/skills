@@ -31,7 +31,7 @@ import {
   type JoinRequest,
   type Member,
   type Membership,
-} from "skills-core";
+} from "@renga/core";
 import { tryLock } from "../lock.ts";
 import type { BeforeRename } from "../plans/landing.ts";
 import { hold, markSeen, seen } from "../plans/outbox.ts";
@@ -259,7 +259,7 @@ async function settled(deps: Deps, enrolled: Enrolled, wire: Bytes): Promise<Enr
 }
 
 const LOST_ROTATION =
-  "a recovery rotation landed without its code being shown, run skills hub recovery rotate again";
+  "a recovery rotation landed without its code being shown, run renga hub recovery rotate again";
 
 async function resend(deps: Deps, start: Enrolled, outgoing: Outgoing): Promise<Enrolled> {
   if (start.wires.length !== outgoing.from) return start;
@@ -366,7 +366,7 @@ export async function enrolled(
   const device = local.device;
   const member = device === undefined ? undefined : membership?.devices.get(device);
   if (membership === undefined || device === undefined || member === undefined)
-    refuse("this store is not enrolled, run skills hub init, join or recover");
+    refuse("this store is not enrolled, run renga hub init, join or recover");
 
   if (member.revoked !== undefined) refuse("device revoked");
 
@@ -531,7 +531,7 @@ export async function init(
     if (sealed === undefined) refuse("hub has a vault");
 
     setPending(deps.store, undefined);
-    deps.out("if no recovery code was printed, run skills hub recovery rotate");
+    deps.out("if no recovery code was printed, run renga hub recovery rotate");
     deps.out(`device ${sealed} ${device} enrolled`);
     return "minted";
   }
@@ -648,7 +648,7 @@ export type InviteOptions = {
   readonly wait: boolean;
 };
 
-export const HUB_BUSY = "another skills hub verb is changing this store, run this once it ends";
+export const HUB_BUSY = "another renga hub verb is changing this store, run this once it ends";
 
 function hubLock(store: Store): string {
   return joinPath(dirname(store.db.filename), "hub.lock");
@@ -684,7 +684,7 @@ async function offer(
   const text = known?.text ?? (await encodeInvite(made));
   if (known === undefined) saveInvite(deps.store, { ...made, secret: made.secret, text }, now);
 
-  deps.out(`skills hub join ${current.client.url} ${text}`);
+  deps.out(`renga hub join ${current.client.url} ${text}`);
   if (options.wait) await settle(deps, current);
 
   return { client: current.client, made };
@@ -1030,7 +1030,7 @@ export async function rotateRecovery(deps: Deps, url: string): Promise<void> {
   }).catch((error: unknown) => {
     if (error instanceof Offline)
       deps.out(
-        "if the hub took the rotation, the old code no longer works: run skills hub recovery rotate again",
+        "if the hub took the rotation, the old code no longer works: run renga hub recovery rotate again",
       );
 
     throw error;
@@ -1209,8 +1209,7 @@ async function localView(
 
 export async function devices(deps: Deps): Promise<void> {
   const view = await localView(deps);
-  if (view === undefined)
-    refuse("this store is not enrolled, run skills hub init, join or recover");
+  if (view === undefined) refuse("this store is not enrolled, run renga hub init, join or recover");
 
   for (const line of await deviceLines(view.membership, view.keys))
     deps.out(`${line.id} ${line.label} ${line.state} ${line.epochs}`);

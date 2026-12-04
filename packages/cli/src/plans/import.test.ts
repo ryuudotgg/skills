@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLUMNS, LOG_HEADER } from "skills-core";
+import { COLUMNS, LOG_HEADER } from "@renga/core";
 import { captureIo } from "../test/fixtures.ts";
 import { importStore, importVerb } from "./import.ts";
 import { openStore, storePath } from "./store.ts";
@@ -33,7 +33,7 @@ function trail(...lines: string[]): string {
 }
 
 function plans(): { root: string; env: NodeJS.ProcessEnv } {
-  const root = mkdtempSync(join(tmpdir(), "skills-import-"));
+  const root = mkdtempSync(join(tmpdir(), "renga-import-"));
   temporary.push(root);
 
   mkdirSync(join(root, "Skills", "done"), { recursive: true });
@@ -65,7 +65,7 @@ test("a first import counts every row, trail line and working copy, and a rerun 
   const { root, env } = plans();
   const io = captureIo(env);
 
-  expect(await importVerb([], "skills plans import", io)).toBe(0);
+  expect(await importVerb([], "renga plans import", io)).toBe(0);
   expect(io.stdout).toBe("imported 2 rows, 2 events, 3 files\n");
   expect(await importStore(env)).toEqual({ rows: 0, events: 0, files: 0 });
   expect(storeFiles(root)).toContain("plans.db");
@@ -107,9 +107,9 @@ test("an edit to an imported trail line refuses naming the line and changes noth
   writeFileSync(log, original.replace("legacy name", "rewritten"));
 
   const io = captureIo(env);
-  expect(await importVerb([], "skills plans import", io)).toBe(1);
+  expect(await importVerb([], "renga plans import", io)).toBe(1);
   expect(io.stderr).toBe(
-    `import refused: ${log}:3: changed after import; save the edit, move the file aside and run skills plans import again, which writes the store's copy back\n`,
+    `import refused: ${log}:3: changed after import; save the edit, move the file aside and run renga plans import again, which writes the store's copy back\n`,
   );
 
   writeFileSync(log, original);
@@ -125,7 +125,7 @@ test("a line that does not round trip refuses a first import and leaves no store
   );
 
   const io = captureIo(env);
-  expect(await importVerb([], "skills plans import", io)).toBe(1);
+  expect(await importVerb([], "renga plans import", io)).toBe(1);
   expect(io.stderr).toBe(`import refused: ${index}:3: does not round trip through the store\n`);
   expect(storeFiles(root)).toEqual([]);
 });
@@ -404,6 +404,6 @@ test("import takes no arguments", async () => {
   const { env } = plans();
   const io = captureIo(env);
 
-  expect(await importVerb(["Skills"], "skills plans import", io)).toBe(2);
-  expect(io.stderr).toBe("usage: skills plans import\n");
+  expect(await importVerb(["Skills"], "renga plans import", io)).toBe(2);
+  expect(io.stderr).toBe("usage: renga plans import\n");
 });

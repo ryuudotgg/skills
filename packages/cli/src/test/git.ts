@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { runCommand, suiteEnvironment, type CommandResult } from "./process.ts";
-import { baseKey, baseUnresolved, parseBase } from "../stack/skills-base.ts";
+import { baseKey, baseUnresolved, parseBase } from "../stack/renga-base.ts";
 
 export async function gitRead(
   repo: string,

@@ -43,7 +43,7 @@ const versions = {
 };
 
 function homes() {
-  const home = mkdtempSync(join(tmpdir(), "skills-prune-hooks-"));
+  const home = mkdtempSync(join(tmpdir(), "renga-prune-hooks-"));
   directories.push(home);
 
   const claude = join(home, ".claude");

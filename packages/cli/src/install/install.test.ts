@@ -29,7 +29,7 @@ import { checkoutVersion, dashboardRelease } from "../test/dashboard-release.ts"
 import { commitFixture, createRepo, fixtureGit, writeFixture } from "../test/fixtures.ts";
 import { installerEnvironment, removeTemporary, runCommand } from "../test/process.ts";
 import { rulesHeader } from "./codex-rules.ts";
-import { claudeBlock, commandFor, hookTable } from "./hook-table.ts";
+import { claudeBlock, commandFor, formerCommandFor, hookTable } from "./hook-table.ts";
 import { writeConf } from "./install.ts";
 
 const repo = resolve(import.meta.dir, "../../../..");
@@ -40,13 +40,13 @@ const { version } = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"))
 
 const directories: string[] = [];
 function installHome() {
-  const home = mkdtempSync(join(tmpdir(), "skills-install-"));
+  const home = mkdtempSync(join(tmpdir(), "renga-install-"));
   directories.push(home);
 
   const agents = join(home, ".agents/skills");
   const claude = join(home, ".claude");
   const codex = join(home, ".codex");
-  const conf = join(home, ".agents/skills.conf");
+  const conf = join(home, ".agents/renga.conf");
 
   const tools = join(home, "tools");
   mkdirSync(claude);
@@ -60,7 +60,7 @@ function installHome() {
     AGENTS_DIR: agents,
     CLAUDE_HOME: claude,
     CODEX_HOME: codex,
-    SKILLS_CONF: conf,
+    RENGA_CONF: conf,
     SEED_DIRS: `${claude}/skills ${codex}/skills`,
   });
 
@@ -122,7 +122,7 @@ async function fixture() {
   const root = await createRepo();
   directories.push(root);
   await writeFixture(root, "install.sh", "#!/bin/sh\n");
-  await writeFixture(root, "skills/playbook/bin/skills", "#!/bin/sh\n");
+  await writeFixture(root, "skills/playbook/bin/renga", "#!/bin/sh\n");
   await writeFixture(root, "skills/playbook/SKILL.md", "---\nname: playbook\n---\n");
   await writeFixture(
     root,
@@ -366,30 +366,30 @@ test("printed deny lists stay byte stable in both modes", async () => {
     '  "Bash(bash install.sh *)",',
     '  "Bash(bash ./install.sh *)",',
     `  "Bash(${repo}/install.sh *)",`,
-    '  "Bash(./skills/playbook/bin/skills install *)",',
-    '  "Bash(skills/playbook/bin/skills install *)",',
-    `  "Bash(${repo}/skills/playbook/bin/skills install *)",`,
-    `  "Bash(${value.agents}/playbook/bin/skills install *)",`,
-    '  "Bash(~/.agents/skills/playbook/bin/skills install *)",',
-    `  "Bash(${value.claude}/skills/playbook/bin/skills install *)",`,
-    '  "Bash(~/.claude/skills/playbook/bin/skills install *)",',
-    '  "Bash(skills install *)",',
-    '  "Bash(./skills/playbook/bin/skills --root * install)",',
-    '  "Bash(./skills/playbook/bin/skills --root * install *)",',
-    '  "Bash(skills/playbook/bin/skills --root * install)",',
-    '  "Bash(skills/playbook/bin/skills --root * install *)",',
-    `  "Bash(${repo}/skills/playbook/bin/skills --root * install)",`,
-    `  "Bash(${repo}/skills/playbook/bin/skills --root * install *)",`,
-    `  "Bash(${value.agents}/playbook/bin/skills --root * install)",`,
-    '  "Bash(~/.agents/skills/playbook/bin/skills --root * install)",',
-    `  "Bash(${value.claude}/skills/playbook/bin/skills --root * install)",`,
-    '  "Bash(~/.claude/skills/playbook/bin/skills --root * install)",',
-    `  "Bash(${value.agents}/playbook/bin/skills --root * install *)",`,
-    '  "Bash(~/.agents/skills/playbook/bin/skills --root * install *)",',
-    `  "Bash(${value.claude}/skills/playbook/bin/skills --root * install *)",`,
-    '  "Bash(~/.claude/skills/playbook/bin/skills --root * install *)",',
-    '  "Bash(skills --root * install)",',
-    '  "Bash(skills --root * install *)",',
+    '  "Bash(./skills/playbook/bin/renga install *)",',
+    '  "Bash(skills/playbook/bin/renga install *)",',
+    `  "Bash(${repo}/skills/playbook/bin/renga install *)",`,
+    `  "Bash(${value.agents}/playbook/bin/renga install *)",`,
+    '  "Bash(~/.agents/skills/playbook/bin/renga install *)",',
+    `  "Bash(${value.claude}/skills/playbook/bin/renga install *)",`,
+    '  "Bash(~/.claude/skills/playbook/bin/renga install *)",',
+    '  "Bash(renga install *)",',
+    '  "Bash(./skills/playbook/bin/renga --root * install)",',
+    '  "Bash(./skills/playbook/bin/renga --root * install *)",',
+    '  "Bash(skills/playbook/bin/renga --root * install)",',
+    '  "Bash(skills/playbook/bin/renga --root * install *)",',
+    `  "Bash(${repo}/skills/playbook/bin/renga --root * install)",`,
+    `  "Bash(${repo}/skills/playbook/bin/renga --root * install *)",`,
+    `  "Bash(${value.agents}/playbook/bin/renga --root * install)",`,
+    '  "Bash(~/.agents/skills/playbook/bin/renga --root * install)",',
+    `  "Bash(${value.claude}/skills/playbook/bin/renga --root * install)",`,
+    '  "Bash(~/.claude/skills/playbook/bin/renga --root * install)",',
+    `  "Bash(${value.agents}/playbook/bin/renga --root * install *)",`,
+    '  "Bash(~/.agents/skills/playbook/bin/renga --root * install *)",',
+    `  "Bash(${value.claude}/skills/playbook/bin/renga --root * install *)",`,
+    '  "Bash(~/.claude/skills/playbook/bin/renga --root * install *)",',
+    '  "Bash(renga --root * install)",',
+    '  "Bash(renga --root * install *)",',
   ];
 
   installer.push(
@@ -426,8 +426,10 @@ test("printed deny lists stay byte stable in both modes", async () => {
     '  "Bash(gh pr review:*)",',
     '  "Bash(gh issue comment:*)",',
     '  "Bash(gh pr comment:*)",',
-    '  "Edit(~/.agents/skills.conf)",',
+    '  "Edit(~/.agents/renga.conf)",',
     ...installer,
+    '  "Bash(git config renga.*)",',
+    '  "Bash(git config * renga.*)",',
     '  "Bash(git config skills.*)",',
     '  "Bash(git config * skills.*)",',
     '  "Bash(git commit:*)",',
@@ -470,8 +472,10 @@ test("printed deny lists stay byte stable in both modes", async () => {
     '  "Bash(gh pr review:*)",',
     '  "Bash(gh issue comment:*)",',
     '  "Bash(gh pr comment:*)",',
-    '  "Edit(~/.agents/skills.conf)",',
+    '  "Edit(~/.agents/renga.conf)",',
     ...installer,
+    '  "Bash(git config renga.*)",',
+    '  "Bash(git config * renga.*)",',
     '  "Bash(git config skills.*)",',
     '  "Bash(git config * skills.*)"',
     "]",
@@ -570,7 +574,7 @@ test("managed prs adopts pasted rules, keeps personal bytes and leaves publishin
   const beforeRerun = statSync(path);
 
   const left = `left   publishing remove 9 from deny (weakening, stdin is not a terminal and stdout is not a terminal; edit ${path} by hand to apply it)`;
-  const allowLeft = `left   skills-cli add ${tableEntries(value, "prs", ["allow"]).length} to allow (weakening, stdin is not a terminal and stdout is not a terminal; edit ${path} by hand to apply it)`;
+  const allowLeft = `left   renga-cli add ${tableEntries(value, "prs", ["allow"]).length} to allow (weakening, stdin is not a terminal and stdout is not a terminal; edit ${path} by hand to apply it)`;
   const commentLeft = `left   pr-comment remove 1 from deny (weakening, stdin is not a terminal and stdout is not a terminal; edit ${path} by hand to apply it)`;
 
   expect(first.code).toBe(0);
@@ -652,7 +656,7 @@ test("switching managed prs to hands-off adds publishing back after the config r
   expect(result.stderr).toBe("");
   expect(result.stdout).toContain("rules  publishing add 9 to deny\n");
   expect(result.stdout.split("\n").filter((line) => line.startsWith("left   "))).toEqual([
-    `left   skills-cli add ${tableEntries(value, "prs", ["allow"]).length} to allow (weakening, stdin is not a terminal and stdout is not a terminal; edit ${join(value.claude, "settings.json")} by hand to apply it)`,
+    `left   renga-cli add ${tableEntries(value, "prs", ["allow"]).length} to allow (weakening, stdin is not a terminal and stdout is not a terminal; edit ${join(value.claude, "settings.json")} by hand to apply it)`,
   ]);
 
   expect(
@@ -691,7 +695,7 @@ test.each([
 
     if (reason === "invalid JSON") {
       expect(result.stdout).toContain(
-        "Paste the Claude Code hooks block: https://skills.ryuu.gg/agents/claude-code",
+        "Paste the Claude Code hooks block: https://renga.ryuu.gg/agents/claude-code",
       );
 
       expect(result.stdout).toContain(claudeBlock("~/.agents/skills"));
@@ -769,7 +773,7 @@ test.each([false, true])(
             `left   pr-comment remove 1 from deny (weakening, stdin is not a terminal and stdout is not a terminal; edit ${path} by hand to apply it)`,
           ]
         : []),
-      `left   skills-cli add ${tableEntries(value, "prs", ["allow"]).length} to allow (weakening, stdin is not a terminal and stdout is not a terminal; edit ${path} by hand to apply it)`,
+      `left   renga-cli add ${tableEntries(value, "prs", ["allow"]).length} to allow (weakening, stdin is not a terminal and stdout is not a terminal; edit ${path} by hand to apply it)`,
     ]);
   },
 );
@@ -796,7 +800,7 @@ test("CI is named alongside both failed terminal conditions", async () => {
 
 test("an expanded placeholder prints as an escaped JSON string", async () => {
   const value = await fixture();
-  value.env.SKILLS_CONF = join(value.home, 'q"x\\y.conf');
+  value.env.RENGA_CONF = join(value.home, 'q"x\\y.conf');
   const result = await install(value, [], value.root);
 
   expect(result.stderr).toBe("");
@@ -856,7 +860,7 @@ test("fresh HOME needs only bun, git and gh runtime tools and writes the Claude 
 
   const underUpdate = await runCommand(["/bin/sh", join(repo, "install.sh")], {
     cwd: value.home,
-    env: { ...value.env, SKILLS_UPDATE_FETCHES_DASHBOARD: "1" },
+    env: { ...value.env, RENGA_UPDATE_FETCHES_DASHBOARD: "1" },
   });
 
   expect([underUpdate.code, underUpdate.stderr]).toEqual([0, ""]);
@@ -934,7 +938,7 @@ test("Claude replaces an owned session brief and preserves the personal hook byt
   expect(text).toContain(personalBytes);
   expect(result.code).toBe(0);
   expect(JSON.parse(written).hooks.SessionStart[0].hooks).toEqual([
-    { type: "command", command: "~/.agents/skills/playbook/bin/skills hook session-start" },
+    { type: "command", command: "~/.agents/skills/playbook/bin/renga hook session-start" },
     personal,
   ]);
 
@@ -1106,7 +1110,7 @@ test.each(["default", "custom relative", "custom absolute"])(
 
     expect(result.code).toBe(0);
     expect(settings.hooks.SessionStart).toEqual([
-      { hooks: [{ command: "~/.agents/skills/playbook/bin/skills hook session-start" }] },
+      { hooks: [{ command: "~/.agents/skills/playbook/bin/renga hook session-start" }] },
     ]);
 
     expect(result.stdout).toContain(`claude replace SessionStart ${command} with`);
@@ -1272,7 +1276,7 @@ async function managedCodex(mode: "prs" | "hands-off", rules = "AGENT_RULES=deny
   const value = await fixture();
   mkdirSync(dirname(value.conf), { recursive: true });
   writeFileSync(value.conf, `DELIVERY=${mode}\n${rules}`);
-  return { ...value, rules: join(value.codex, "rules/skills.rules") };
+  return { ...value, rules: join(value.codex, "rules/renga.rules") };
 }
 
 test("managed prs writes owned Codex rules, names skipped entries and reruns byte identical", async () => {
@@ -1292,12 +1296,12 @@ test("managed prs writes owned Codex rules, names skipped entries and reruns byt
   expect(text).not.toContain('"commit"');
   expect(text).not.toContain('["gh", "pr", "comment"]');
   expect(text).toContain('"--force-with-lease"');
-  expect(text).toContain('"skills/playbook/bin/skills"');
+  expect(text).toContain('"skills/playbook/bin/renga"');
 
   expect(first.stdout).toContain("codex  merge add forbidden\n");
   expect(first.stdout).toContain(`codex  ${value.rules} (restart Codex to load the rules)\n`);
   expect(first.stdout).toContain(
-    "skip   codex skills-git-config Bash(git config skills.*), Bash(git config * skills.*) (no Codex prefix rule can express these)\n",
+    "skip   codex renga-git-config Bash(git config renga.*), Bash(git config * renga.*), Bash(git config skills.*), Bash(git config * skills.*) (no Codex prefix rule can express these)\n",
   );
 
   expect(first.stdout).toContain("skip   codex claude-settings Edit({claude}/settings.json) (");
@@ -1307,7 +1311,7 @@ test("managed prs writes owned Codex rules, names skipped entries and reruns byt
 
   expect(second.code).toBe(0);
   expect(readFileSync(value.rules, "utf8")).toBe(text);
-  expect(second.stdout).toContain(`codex  ${value.rules} already holds every skills rule\n`);
+  expect(second.stdout).toContain(`codex  ${value.rules} already holds every Renga rule\n`);
   if (!codexBinary) return;
 
   expect(execpolicy(value.rules, "gh", "pr", "merge", "7")).toBe("forbidden");
@@ -1315,8 +1319,8 @@ test("managed prs writes owned Codex rules, names skipped entries and reruns byt
     "forbidden",
   );
 
-  expect(execpolicy(value.rules, "skills/playbook/bin/skills", "install")).toBe("forbidden");
-  expect(execpolicy(value.rules, "skills/playbook/bin/skills", "update")).toBe("forbidden");
+  expect(execpolicy(value.rules, "skills/playbook/bin/renga", "install")).toBe("forbidden");
+  expect(execpolicy(value.rules, "skills/playbook/bin/renga", "update")).toBe("forbidden");
   expect(execpolicy(value.rules, "git", "push", "origin", "feat/x")).toBe("none");
   expect(execpolicy(value.rules, "gh", "pr", "comment", "7")).toBe("none");
 });
@@ -1387,7 +1391,7 @@ test("agent runs add Codex publishing rules and hold their removal", async () =>
     "left   codex publishing remove forbidden (weakening, stdin is not a terminal and stdout is not a terminal; rerun ./install.sh in a terminal to apply it)\n",
   );
 
-  expect(prs.stdout).not.toContain("already holds every skills rule");
+  expect(prs.stdout).not.toContain("already holds every Renga rule");
 
   expect(readFileSync(value.rules, "utf8")).toBe(strengthened);
 
@@ -1426,7 +1430,7 @@ test("a codex whose execpolicy check disagrees keeps the old file", async () => 
   );
 });
 
-test.each([false, true])("skills.conf rewrites atomically, symlink: %s", async (linked) => {
+test.each([false, true])("renga.conf rewrites atomically, symlink: %s", async (linked) => {
   const value = await fixture();
   mkdirSync(dirname(value.conf));
 
@@ -1445,7 +1449,7 @@ test.each([false, true])("skills.conf rewrites atomically, symlink: %s", async (
   if (linked) expect(readlinkSync(value.conf)).toBe(target);
 });
 
-test("skills.conf with a hard link refuses before any write", async () => {
+test("renga.conf with a hard link refuses before any write", async () => {
   const value = await fixture();
   mkdirSync(dirname(value.conf));
   writeFileSync(value.conf, "DELIVERY=prs\nWITH=\n");
@@ -1458,7 +1462,7 @@ test("skills.conf with a hard link refuses before any write", async () => {
   expect(readFileSync(value.conf, "utf8")).toBe("DELIVERY=prs\nWITH=\n");
 });
 
-test("skills.conf write refuses a file that changed after it was read", () => {
+test("renga.conf write refuses a file that changed after it was read", () => {
   const { conf } = installHome();
   mkdirSync(dirname(conf), { recursive: true });
   writeFileSync(conf, "DELIVERY=prs\nWITH=\nPLANS_DISPOSABLE=1\n");
@@ -1471,10 +1475,10 @@ test("skills.conf write refuses a file that changed after it was read", () => {
   );
 
   expect(readFileSync(conf).equals(before)).toBe(true);
-  expect(readdirSync(dirname(conf))).toEqual(["skills.conf"]);
+  expect(readdirSync(dirname(conf))).toEqual(["renga.conf"]);
 });
 
-test("skills.conf write refuses a change made while it writes", () => {
+test("renga.conf write refuses a change made while it writes", () => {
   const { home, conf } = installHome();
   mkdirSync(dirname(conf), { recursive: true });
   writeFileSync(conf, "DELIVERY=prs\nWITH=\n");
@@ -1498,18 +1502,18 @@ test("skills.conf write refuses a change made while it writes", () => {
   }
 
   expect(readFileSync(conf, "utf8")).toBe("DELIVERY=prs\nWITH=\nPLANS_DISPOSABLE=1\n");
-  expect(readdirSync(dirname(conf))).toEqual(["skills.conf"]);
+  expect(readdirSync(dirname(conf))).toEqual(["renga.conf"]);
 });
 
-test("skills.conf in a read only directory refuses before any write", async () => {
+test("renga.conf in a read only directory refuses before any write", async () => {
   const value = await fixture();
   const directory = join(value.home, "locked");
-  const conf = join(directory, "skills.conf");
+  const conf = join(directory, "renga.conf");
 
   mkdirSync(directory);
   writeFileSync(conf, "DELIVERY=prs\nWITH=\n");
   chmodSync(directory, 0o555);
-  value.env.SKILLS_CONF = conf;
+  value.env.RENGA_CONF = conf;
 
   try {
     const result = await install(value, ["--without", "prs"], value.root);
@@ -1725,7 +1729,7 @@ test("old Codex hooks file now prunes unused shipped copies after rewiring", asy
 
   expect(result.code).toBe(0);
   expect(result.stdout).toContain(
-    `codex  replace Stop ${copies}/reply-guard.sh with ${value.agents}/playbook/bin/skills hook stop\n`,
+    `codex  replace Stop ${copies}/reply-guard.sh with ${value.agents}/playbook/bin/renga hook stop\n`,
   );
 
   expect(result.stdout).toContain("prune  comment_scan.py\n");
@@ -1776,7 +1780,7 @@ test.each(["settings.json", "codex"])(
 
     if (location === "settings.json") {
       expect(result.stdout).toContain(
-        `stale  reply-guard.sh still runs from ${path}. Replace it with its skills hook command:`,
+        `stale  reply-guard.sh still runs from ${path}. Replace it with its renga hook command:`,
       );
 
       expect(result.stdout).not.toContain("stale  commit-guard.sh");
@@ -1823,7 +1827,7 @@ test.each(["the same path", "a directory symlink"])(
     for (const name of links)
       expect(readlinkSync(join(value.agents, name))).toBe(join(value.root, name));
 
-    expect(statSync(join(value.agents, "playbook/bin/skills")).isFile()).toBe(true);
+    expect(statSync(join(value.agents, "playbook/bin/renga")).isFile()).toBe(true);
     expect(rerun.stdout.split("\n").filter((line) => line.startsWith("linked into "))).toEqual([
       `linked into ${value.codex}/skills`,
     ]);
@@ -2161,7 +2165,7 @@ test.each([
   expect(notes).toEqual(
     state
       ? [
-          `note   ${state}, so skills never updates itself; run ./install.sh with no flags at a terminal with CI unset to choose, or pass --auto-update off|notify|on`,
+          `note   ${state}, so Renga never updates itself; run ./install.sh with no flags at a terminal with CI unset to choose, or pass --auto-update off|notify|on`,
         ]
       : [],
   );
@@ -2286,8 +2290,8 @@ test("--hub-url writes both hub keys and prints one join step", async () => {
     "DELIVERY=hands-off\nWITH=hub\nHUB_URL=https://hub.tail0000.ts.net\nHUB_NETWORK=tailscale\n",
   );
 
-  expect(result.stdout.match(/^[a-z]+ +.*skills hub join .*$/gm)).toEqual([
-    "next   to join it: skills hub join https://hub.tail0000.ts.net <invite>, with the line skills hub invite prints on an enrolled machine",
+  expect(result.stdout.match(/^[a-z]+ +.*renga hub join .*$/gm)).toEqual([
+    "next   to join it: renga hub join https://hub.tail0000.ts.net <invite>, with the line renga hub invite prints on an enrolled machine",
   ]);
 
   expect(result.stdout).toContain(join(repo, "apps/hub/compose.tailscale.yaml"));
@@ -2349,7 +2353,7 @@ test.each([
   ],
   [
     ["--with", "hub", "--hub-network", "tailscale", "--hub-url", "https://hub.example.net"],
-    "hub.example.net is not a tailnet name, HUB_NETWORK=tailscale takes the sidecar's MagicDNS name, such as skills-hub.<your tailnet>.ts.net",
+    "hub.example.net is not a tailnet name, HUB_NETWORK=tailscale takes the sidecar's MagicDNS name, such as renga.<your tailnet>.ts.net",
   ],
   [
     ["--with", "hub", "--hub-url", "https://hub.example.net/plans"],
@@ -2402,7 +2406,7 @@ test("a rollback install prunes only the copies the failed release shipped", asy
   writeFileSync(join(hooks, "new-hook"), "new hook\n");
   writeFileSync(join(hooks, "edited-hook"), "edited hook, changed by hand\n");
 
-  value.env.SKILLS_INSTALL_SHIPPED_TO = failed;
+  value.env.RENGA_INSTALL_SHIPPED_TO = failed;
   const result = await install(value, [], value.root);
 
   expect(result.code).toBe(0);
@@ -2419,22 +2423,22 @@ test("a rollback install prunes only the copies the failed release shipped", asy
 
 test("install links the CLI into ~/.local/bin and notes a PATH without it", async () => {
   const value = await fixture();
-  const path = join(value.home, ".local/bin/skills");
+  const path = join(value.home, ".local/bin/renga");
 
   const first = await install(value, [], value.root);
 
   expect(first.code).toBe(0);
-  expect(readlinkSync(path)).toBe(join(value.agents, "playbook/bin/skills"));
+  expect(readlinkSync(path)).toBe(join(value.agents, "playbook/bin/renga"));
   expect(first.stdout).toContain(`cli    ${path}\n`);
   expect(first.stdout).toContain(
-    `note   ${join(value.home, ".local/bin")} is not on PATH, add it to run skills by name\n`,
+    `note   ${join(value.home, ".local/bin")} is not on PATH, add it to run renga by name\n`,
   );
 
   value.env.PATH = `${join(value.home, ".local/bin")}:${value.env.PATH}`;
   const rerun = await install(value, [], value.root);
 
   expect(rerun.code).toBe(0);
-  expect(readlinkSync(path)).toBe(join(value.agents, "playbook/bin/skills"));
+  expect(readlinkSync(path)).toBe(join(value.agents, "playbook/bin/renga"));
   expect(rerun.stdout).toContain(`cli    ${path}\n`);
   expect(rerun.stdout).not.toContain("is not on PATH");
 });
@@ -2442,12 +2446,12 @@ test("install links the CLI into ~/.local/bin and notes a PATH without it", asyn
 test("install replaces a stale CLI link and leaves anything else at the path", async () => {
   const value = await fixture();
   const directory = join(value.home, ".local/bin");
-  const path = join(directory, "skills");
+  const path = join(directory, "renga");
   mkdirSync(directory, { recursive: true });
-  symlinkSync("/gone/skills/playbook/bin/skills", path);
+  symlinkSync("/gone/skills/playbook/bin/renga", path);
 
   expect((await install(value, [], value.root)).code).toBe(0);
-  expect(readlinkSync(path)).toBe(join(value.agents, "playbook/bin/skills"));
+  expect(readlinkSync(path)).toBe(join(value.agents, "playbook/bin/renga"));
 
   rmSync(path);
   writeFileSync(path, "personal\n");
@@ -2456,7 +2460,7 @@ test("install replaces a stale CLI link and leaves anything else at the path", a
   expect(kept.code).toBe(0);
   expect(readFileSync(path, "utf8")).toBe("personal\n");
   expect(kept.stdout).toContain(
-    `skip   cli (${path} is not a link to a skills CLI, left in place)\n`,
+    `skip   cli (${path} is not a link to a renga CLI, left in place)\n`,
   );
 });
 
@@ -2465,11 +2469,11 @@ test("install links the CLI to an absolute store under a relative AGENTS_DIR", a
   value.env.AGENTS_DIR = relative(dirname(value.root), value.agents);
 
   const result = await install(value, [], value.root);
-  const path = join(value.home, ".local/bin/skills");
+  const path = join(value.home, ".local/bin/renga");
 
   expect(result.code).toBe(0);
   expect(readlinkSync(path).startsWith("/")).toBe(true);
-  expect(realpathSync(path)).toBe(realpathSync(join(value.agents, "playbook/bin/skills")));
+  expect(realpathSync(path)).toBe(realpathSync(join(value.agents, "playbook/bin/renga")));
 });
 
 test("an unreadable ~/.local/bin skips the CLI link and finishes the install", async () => {
@@ -2482,12 +2486,112 @@ test("an unreadable ~/.local/bin skips the CLI link and finishes the install", a
     const result = await install(value, [], value.root);
 
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain(
-      `skip   cli (${join(directory, "skills")} could not be linked:`,
-    );
+    expect(result.stdout).toContain(`skip   cli (${join(directory, "renga")} could not be linked:`);
 
     expect(result.stdout).toContain("linked into");
   } finally {
     chmodSync(directory, 0o755);
   }
+});
+
+test("an install over the former name moves its config, hooks, rules and link", async () => {
+  const value = await fixture();
+  const env = { ...value.env };
+  delete env.RENGA_CONF;
+
+  const installed = { ...value, env };
+  const conf = join(value.home, ".agents/renga.conf");
+  const formerConf = join(value.home, ".agents/skills.conf");
+  mkdirSync(dirname(formerConf), { recursive: true });
+  writeFileSync(formerConf, "DELIVERY=prs\nAGENT_RULES=deny\nAGENT_RULES_SKILLS_CLI=off\n");
+
+  const settings = join(value.claude, "settings.json");
+  writeFileSync(
+    settings,
+    JSON.stringify({
+      hooks: Object.fromEntries(
+        hookTable.map((row) => [
+          row.event,
+          [
+            {
+              ...(row.matcher ? { matcher: row.matcher.claude } : {}),
+              hooks: [{ type: "command", command: formerCommandFor(row.target, value.agents) }],
+            },
+          ],
+        ]),
+      ),
+      permissions: { deny: ["Edit(~/.agents/skills.conf)"] },
+    }),
+  );
+
+  const bin = join(value.home, ".local/bin");
+  mkdirSync(bin, { recursive: true });
+  symlinkSync(join(value.agents, "playbook/bin/skills"), join(bin, "skills"));
+
+  const rules = join(value.codex, "rules");
+  mkdirSync(rules, { recursive: true });
+  writeFileSync(
+    join(rules, "skills.rules"),
+    `# Written by skills install. Edits are replaced on the next run.\n`,
+  );
+
+  const codexHooks = join(value.codex, "hooks.json");
+  const trusted = JSON.stringify({
+    hooks: Object.fromEntries(
+      hookTable.map((row) => [
+        row.event,
+        [
+          {
+            ...(row.matcher ? { matcher: row.matcher.codex } : {}),
+            hooks: [{ type: "command", command: formerCommandFor(row.target, value.agents) }],
+          },
+        ],
+      ]),
+    ),
+  });
+
+  writeFileSync(codexHooks, trusted);
+
+  const first = await install(installed, [], value.root);
+  const written = JSON.parse(readFileSync(settings, "utf8"));
+
+  expect(readFileSync(codexHooks, "utf8")).toBe(trusted);
+  expect(first.stdout).not.toContain("codex  replace");
+  expect(first.stdout).not.toContain("codex  add");
+
+  expect(first.code).toBe(0);
+  expect(first.stdout).toContain(`moved  ${formerConf} to ${conf}\n`);
+  expect(existsSync(formerConf)).toBe(false);
+  expect(readFileSync(conf, "utf8")).toContain("AGENT_RULES_RENGA_CLI=off\n");
+  expect(readFileSync(conf, "utf8")).not.toContain("SKILLS");
+
+  for (const row of hookTable) {
+    const commands = written.hooks[row.event].flatMap((group: { hooks: { command: string }[] }) =>
+      group.hooks.map((hook) => hook.command),
+    );
+
+    expect(commands).toEqual([commandFor(row.target, "~/.agents/skills")]);
+    expect(first.stdout).toContain(`claude replace ${row.event} `);
+  }
+
+  expect(written.permissions.deny).toContain("Edit(~/.agents/renga.conf)");
+  expect(written.permissions.deny).not.toContain("Edit(~/.agents/skills.conf)");
+
+  expect(first.stdout).toContain(`unlink ${join(bin, "skills")}\n`);
+  expect(lstatSync(join(bin, "skills"), { throwIfNoEntry: false })).toBeUndefined();
+  expect(readlinkSync(join(bin, "renga"))).toBe(join(value.agents, "playbook/bin/renga"));
+
+  expect(first.stdout).toContain(
+    `moved  ${join(rules, "skills.rules")} to ${join(rules, "renga.rules")}\n`,
+  );
+
+  expect(existsSync(join(rules, "skills.rules"))).toBe(false);
+  expect(readFileSync(join(rules, "renga.rules"), "utf8").split("\n")[0]).toBe(rulesHeader);
+
+  const second = await install(installed, [], value.root);
+
+  expect(second.code).toBe(0);
+  expect(second.stdout).not.toContain("moved  ");
+  expect(second.stdout).not.toContain("claude replace");
+  expect(second.stdout).not.toContain("unlink ");
 });

@@ -14,7 +14,7 @@ let scratch: string;
 let repo: string;
 
 function temporary(): string {
-  const directory = mkdtempSync(join(tmpdir(), "skills-stop-"));
+  const directory = mkdtempSync(join(tmpdir(), "renga-stop-"));
   directories.push(directory);
   return directory;
 }
@@ -55,7 +55,7 @@ async function commitFile(name: string, text: string): Promise<void> {
 async function branchFromMain(name: string, base?: string): Promise<void> {
   await git("branch", "-M", "main");
   await git("checkout", "-q", "-b", name);
-  if (base) await git("config", "branch." + name + ".skills-base", base);
+  if (base) await git("config", "branch." + name + ".renga-base", base);
 }
 
 async function trackOriginMain(): Promise<void> {
@@ -234,7 +234,7 @@ describe("ReplyGuard", () => {
     await branchFromMain("feat/parent");
     await commitFile("parent.py", "# parent layer comment\n");
     await git("checkout", "-q", "-b", "feat/child");
-    await git("config", "branch.feat/child.skills-base", "feat/parent");
+    await git("config", "branch.feat/child.renga-base", "feat/parent");
     await commitFile("child.py", "# child layer comment\n");
 
     const reason = stop("Done.");
@@ -593,7 +593,7 @@ describe("ReplyGuard", () => {
   });
 
   test("wrapper emits exact block bytes", async () => {
-    const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/skills");
+    const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
     const env = { ...suiteEnvironment(), AGENT_HOOKS: "1" };
     const { child, result } = startCommand([bin, "hook", "stop"], { cwd: repo, env, input: true });
     child.stdin!.end(

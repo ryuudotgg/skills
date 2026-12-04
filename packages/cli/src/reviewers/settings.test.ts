@@ -5,7 +5,7 @@ import { readDelivery } from "../delivery.ts";
 import { failure, fixture, repo, success } from "../round/fixtures.ts";
 import { dependencies } from "../round/round.ts";
 import { runCommand, suiteEnvironment } from "../test/process.ts";
-import { runSettings } from "./settings.ts";
+import { readSettingsSources, runSettings } from "./settings.ts";
 
 const temporary: string[] = [];
 const defaults = "rereviews=2\nthreshold=4\ncritical-threshold=5\nauto=yes\nrole=required\n";
@@ -63,7 +63,7 @@ test("base config wrote stderr; base delivery mode; real local repo, away and ot
   }
 
   const config = join(local, ".git/config");
-  writeFileSync(config, readFileSync(config, "utf8") + '[skills "greptile"]\n\trereviews = 1\n');
+  writeFileSync(config, readFileSync(config, "utf8") + '[renga "greptile"]\n\trereviews = 1\n');
 
   expect(await runSettings(["greptile"], dependencies(value.root, away, env))).toEqual({
     code: 0,
@@ -95,22 +95,22 @@ for (const [name, subsection, entries, expected, note] of [
     "greptile",
     ["1\nthreshold=1"],
     "2",
-    "skills.greptile.rereviews=1\nthreshold=1 is not valid, skipped",
+    "renga.greptile.rereviews=1\nthreshold=1 is not valid, skipped",
   ],
   [
     "duplicate",
     "greptile",
     ["1", "3"],
     "2",
-    "skills.greptile.rereviews is set more than once, skipped",
+    "renga.greptile.rereviews is set more than once, skipped",
   ],
-  ["valueless key", "greptile", [null], "2", "skills.greptile.rereviews= is not valid, skipped"],
+  ["valueless key", "greptile", [null], "2", "renga.greptile.rereviews= is not valid, skipped"],
   [
     "valueless duplicate",
     "greptile",
     [null, "1"],
     "2",
-    "skills.greptile.rereviews is set more than once, skipped",
+    "renga.greptile.rereviews is set more than once, skipped",
   ],
   ["mixed case reviewer subsection", "Greptile", ["1"], "2", ""],
 ] as const)
@@ -135,7 +135,7 @@ for (const [name, subsection, entries, expected, note] of [
     writeFileSync(
       config,
       readFileSync(config, "utf8") +
-        `[skills "${subsection}"]\n${entries.map((entry) => `\trereviews${entry === null ? "" : ` = ${JSON.stringify(entry)}`}\n`).join("")}`,
+        `[renga "${subsection}"]\n${entries.map((entry) => `\trereviews${entry === null ? "" : ` = ${JSON.stringify(entry)}`}\n`).join("")}`,
     );
 
     const result = await runSettings(["greptile"], dependencies(value.root, directory, env));
@@ -163,7 +163,7 @@ test("invalid setting changed delivery mode", async () => {
 
 test("newline forged a setting", async () => {
   const value = setup();
-  value.local("skills.greptile.rereviews\n1\nthreshold=1\0");
+  value.local("renga.greptile.rereviews\n1\nthreshold=1\0");
   const result = await runSettings(["greptile"], value.deps);
 
   expect(result.stdout).toBe(defaults);
@@ -173,7 +173,7 @@ test("newline forged a setting", async () => {
 
 test("local rereviews is set more than once, skipped", async () => {
   const value = setup();
-  value.local("skills.greptile.rereviews\n1\0skills.greptile.rereviews\n3\0");
+  value.local("renga.greptile.rereviews\n1\0renga.greptile.rereviews\n3\0");
   const result = await runSettings(["greptile"], value.deps);
 
   expect(result.stdout).toBe(defaults);
@@ -183,7 +183,7 @@ test("local rereviews is set more than once, skipped", async () => {
 test("GREPTILE_REREVIEWS ignored, greptile is not active", async () => {
   const value = setup("");
   writeFileSync(value.conf, "DELIVERY=prs\nWITH=\nGREPTILE_REREVIEWS=3\n");
-  value.local("skills.greptile.rereviews\n1\0skills.greptile.rereviews\n3\0");
+  value.local("renga.greptile.rereviews\n1\0renga.greptile.rereviews\n3\0");
   const result = await runSettings(["greptile"], value.deps);
 
   expect(result.stdout).toBe(defaults);
@@ -243,7 +243,7 @@ test("CODERABBIT_ROLE sets coderabbit's role", async () => {
 });
 
 for (const [name, conf, local, expected, note] of [
-  ["local role wins", "advisory", "skills.coderabbit.role\nrequired\0", "required", ""],
+  ["local role wins", "advisory", "renga.coderabbit.role\nrequired\0", "required", ""],
   [
     "invalid role keeps the default",
     "optional",
@@ -290,7 +290,7 @@ test("CRLF wrote stderr", async () => {
 
 test("relative config was read", async () => {
   const value = setup();
-  value.deps.env.SKILLS_CONF = "skills.conf";
+  value.deps.env.RENGA_CONF = "renga.conf";
 
   expect(await runSettings(["greptile"], value.deps)).toEqual({
     code: 0,
@@ -315,7 +315,7 @@ test("bad argument status or stdout", async () => {
     expect(await runSettings(args, value.deps)).toEqual({
       code: 2,
       stdout: "",
-      stderr: "usage: skills settings <reviewer>\n",
+      stderr: "usage: renga settings <reviewer>\n",
     });
 });
 
@@ -329,9 +329,9 @@ test("defective declaration status or stdout", async () => {
   expect(result.stderr).toContain("settings: cannot read reviewer declarations");
 });
 
-test("settings reads included skills keys once and preserves subsection case", async () => {
+test("settings reads included renga keys once and preserves subsection case", async () => {
   const value = setup();
-  value.local("skills.Greptile.rereviews\n1\0skills.greptile.threshold\n3\0");
+  value.local("renga.Greptile.rereviews\n1\0renga.greptile.threshold\n3\0");
   const result = await runSettings(["greptile"], value.deps);
 
   expect(result.stdout).toBe(defaults.replace("threshold=4", "threshold=3"));
@@ -365,4 +365,27 @@ test("fast mode keys are no reviewer's to claim", async () => {
 
   expect(result.stdout).toBe(defaults);
   expect(result.stderr).toBe("");
+});
+
+test("settings under the former section are read and the current section wins", async () => {
+  const output = [
+    "skills.greptile.rereviews\n1",
+    "skills.greptile.threshold\n9",
+    "renga.greptile.threshold\n4",
+    "skills.pr-body\nagent",
+  ]
+    .map((record) => `${record}\0`)
+    .join("");
+
+  const sources = await readSettingsSources(
+    [],
+    { mode: "prs", names: [], notes: [], content: "", invalid: false, path: "" },
+    async () => ({ ok: true, code: 0, stdout: output, stderr: "", bytes: new Uint8Array() }),
+  );
+
+  expect([...sources.git].sort()).toEqual([
+    ["renga.greptile.rereviews", ["1"]],
+    ["renga.greptile.threshold", ["4"]],
+    ["renga.pr-body", ["agent"]],
+  ]);
 });

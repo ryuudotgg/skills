@@ -34,7 +34,7 @@ test("pin prints its usage and exits 2 on a repeated or bare --for, an unknown f
       args,
       code: 2,
       out: [],
-      err: "usage: skills plans pin <Project> <id>... [--for <duration>]\n",
+      err: "usage: renga plans pin <Project> <id>... [--for <duration>]\n",
     });
   }
 });
@@ -47,7 +47,7 @@ test("lease break prints its usage and exits 2 without exactly a project and an 
       args,
       code: 2,
       out: [],
-      err: "usage: skills plans lease break <Project> <id>\n",
+      err: "usage: renga plans lease break <Project> <id>\n",
     });
   }
 });
