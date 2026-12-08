@@ -64,7 +64,7 @@ const commandEnd = new RegExp(
   "u",
 );
 
-export const playbookCap = 14000;
+export const playbookCap = 14300;
 const plansCap = 22000;
 
 const skillCaps = [

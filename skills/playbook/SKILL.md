@@ -54,7 +54,10 @@ Read a principle's skill (`principle-<slug>`, also `/principle-<slug>`) in full 
 | principle-migrate-callers-then-delete-legacy-apis | a new internal API | migrate and delete together |
 | principle-separate-before-serializing-shared-state | concurrent writers | eliminate sharing first |
 | principle-prove-it-works | before declaring done | verify the real artifact |
+| principle-explain-the-number | before measuring, trusting or using a number | name the limiter, check what it measured |
+| principle-test-behavior-not-implementation | writing, changing or keeping a test | fail on broken behavior, not new internals |
 | principle-fix-root-causes | debugging | reproduce, ask why to the root |
+| principle-attack-the-premise | two fixes on one premise failed the same gate | write down and test it before retrying |
 | principle-sequence-verifiable-units | sweeps, migrations, delivery | verify each unit before the next |
 | principle-guard-the-context-window | large outputs, long files, fan-out | bulk to subagents, summaries here |
 | principle-never-block-on-the-human | "should I?" on reversible work | proceed, present the result (class 1 excepted) |

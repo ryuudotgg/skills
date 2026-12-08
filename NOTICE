@@ -7,11 +7,13 @@ pstack
   License: MIT
   Copyright (c) 2026 Lauren Tan
   Paths:
+    skills/principle-attack-the-premise
     skills/principle-boundary-discipline
     skills/principle-build-the-lever
     skills/principle-encode-lessons-in-structure
     skills/principle-exhaust-the-design-space
     skills/principle-experience-first
+    skills/principle-explain-the-number
     skills/principle-fix-root-causes
     skills/principle-foundational-thinking
     skills/principle-guard-the-context-window
@@ -27,6 +29,7 @@ pstack
     skills/principle-separate-before-serializing-shared-state
     skills/principle-sequence-verifiable-units
     skills/principle-subtract-before-you-add
+    skills/principle-test-behavior-not-implementation
     skills/principle-type-system-discipline
     skills/architect
     skills/blast-radius
