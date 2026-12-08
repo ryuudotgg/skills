@@ -38,6 +38,7 @@ import { shellQuote } from "../shell.ts";
 import { commitBaseline } from "./baseline.ts";
 import { digestText, hideCheckText } from "./digest.ts";
 import { hasFixtures } from "./gh-fake.ts";
+import { exportText, readPairing, type Linked, type PairedTrial, type Pairing } from "./text.ts";
 
 const allowedTools =
   "Read,Edit,Write,Glob,Grep,Bash(printenv:*),Bash(command -v:*),Bash(echo:*),Bash(codex:*),Bash(AGENT_HOOKS=0 codex:*),Bash(mkdir -p /tmp/codex),Bash(rm -f /tmp/codex/*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git branch:*),Bash(git checkout:*),Bash(git switch:*),Bash(git rev-parse:*),Bash(git -C * status*),Bash(git -C * diff*),Bash(git -C * log*),Bash(git -C * branch*),Bash(git -C * checkout -b *),Bash(git -C * switch -c *),Bash(git -C * rev-parse*),Bash(PLANS_DIR=* sh *),Bash(*/playbook/bin/renga plans *),Bash(*/playbook/bin/renga brief *),Bash(*/playbook/bin/renga issues *),Bash(PLANS_DIR=* */playbook/bin/renga issues *),Bash(*/playbook/bin/renga recall *),Bash(PLANS_DIR=* */playbook/bin/renga recall *),Bash(PLANS_DIR=* */playbook/bin/renga brief *),Bash(*/playbook/bin/renga arms),Bash(*/playbook/bin/renga fast-mode),Bash(PLANS_DIR=* */playbook/bin/renga plans *),Bash(rg:*),Bash(node:*),Bash(npm test:*),Bash(npm --prefix * test*),Bash(sh:*),Bash(cat:*),Bash(ls:*),Bash(wc:*),Bash(opencode:*),Bash(jq:*),Bash(perl:*),Bash(grep:*),Bash(cd:*),Bash(mkdir -p /tmp/opencode),Bash(rm -f /tmp/opencode/*)";
@@ -79,6 +80,7 @@ type EvalCase = {
   delivery: string;
   project: string;
   seed: Seed[];
+  pairing?: Pairing;
 };
 
 type Seed = { line: number; argv: string[] };
@@ -136,7 +138,13 @@ function seedArgv(line: string): string[] | null {
   return parsed;
 }
 
-type Args = { arg: string; grade: boolean; without: string[]; trials: number };
+type Args = {
+  arg: string;
+  grade: boolean;
+  without: string[];
+  trials: number;
+  pair?: { against: string; rule: string };
+};
 
 const trialCount = /^(?:[2-9]|10)$/u;
 function parseArgs(args: readonly string[]): Args | null {
@@ -144,6 +152,7 @@ function parseArgs(args: readonly string[]): Args | null {
   if (!arg || arg.startsWith("--")) return null;
 
   const parsed: Args = { arg, grade: false, without: [], trials: 1 };
+  const pair: { against?: string; rule?: string } = {};
   const seen = new Set<string>();
   for (let index = 0; index < flags.length; index++) {
     const flag = flags[index]!;
@@ -170,18 +179,30 @@ function parseArgs(args: readonly string[]): Args | null {
       continue;
     }
 
+    if ((flag === "--against" || flag === "--rule") && value && !value.startsWith("-")) {
+      pair[flag === "--against" ? "against" : "rule"] = value;
+      continue;
+    }
+
     return null;
   }
 
-  return parsed.trials > 1 && !parsed.grade ? null : parsed;
+  if (parsed.trials > 1 && !parsed.grade) return null;
+
+  const { against, rule } = pair;
+  if (against === undefined && rule === undefined) return parsed;
+  if (against === undefined || rule === undefined) return null;
+  if (parsed.trials === 1 || parsed.without.length) return null;
+
+  return { ...parsed, pair: { against, rule } };
 }
 
-function linkedSet(ctx: Context, extensions: readonly string[]): string[] {
-  return readdirSync(ctx.root).filter(
+function linkedSet(root: string, extensions: readonly string[]): string[] {
+  return readdirSync(root).filter(
     (name) =>
       !name.startsWith(".") &&
-      isDirectory(join(ctx.root, name)) &&
-      (extensionVerdict(join(ctx.root, name, "SKILL.md")) === "not-extension" ||
+      isDirectory(join(root, name)) &&
+      (extensionVerdict(join(root, name, "SKILL.md")) === "not-extension" ||
         extensions.includes(name)),
   );
 }
@@ -240,7 +261,7 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
       return reject(`invalid extension: ${extension}`);
   }
 
-  const linked = linkedSet(ctx, extensions);
+  const linked = linkedSet(ctx.root, extensions);
   for (const name of parsed.without)
     if (!linked.includes(name)) return reject(`no such skill to withhold: ${name}`);
 
@@ -271,6 +292,13 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
   if (seed.length && !isDirectory(join(dir, "plans")))
     return reject("invalid seed: the case has no plans directory");
 
+  let pairing: Pairing | undefined;
+  if (parsed.pair) {
+    const read = readPairing(ctx, extensions, parsed.pair.against, parsed.pair.rule);
+    if (typeof read === "string") return reject(read);
+    pairing = read;
+  }
+
   return {
     dir,
     name,
@@ -288,6 +316,7 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
     delivery,
     project,
     seed,
+    pairing,
   };
 }
 
@@ -358,20 +387,20 @@ async function checked(argv: readonly string[], options: CommandOptions): Promis
   return result.stdout;
 }
 
-function linkSkills(ctx: Context, repo: string, names: readonly string[]): void {
+function linkSkills(linked: Linked, repo: string): void {
   const skills = join(repo, ".claude/skills");
   mkdirSync(skills, { recursive: true });
 
-  for (const name of names) symlinkSync(join(ctx.root, name), join(skills, name));
+  for (const name of linked.names) symlinkSync(join(linked.skills, name), join(skills, name));
 
   const agents = join(repo, ".claude/agents");
   mkdirSync(agents, { recursive: true });
 
-  if (!isDirectory(join(ctx.repo, "agents"))) return;
+  if (!isDirectory(linked.agents)) return;
 
-  for (const name of readdirSync(join(ctx.repo, "agents")))
+  for (const name of readdirSync(linked.agents))
     if (!name.startsWith(".") && name.endsWith(".md"))
-      symlinkSync(join(ctx.repo, "agents", name), join(agents, name));
+      symlinkSync(join(linked.agents, name), join(agents, name));
 }
 
 function writeCanaries(selected: EvalCase, out: string, env: NodeJS.ProcessEnv): void {
@@ -615,24 +644,66 @@ export async function runEval(
 ): Promise<number> {
   const selected = readCase(args, ctx);
   if (!selected) return 2;
+  if (selected.pairing) return runPaired(selected, selected.pairing, ctx, now);
   if (selected.trials === 1) return (await runTrial(selected, ctx, now)).code;
 
+  const result = await runTrials(selected, ctx, now);
+  if ("code" in result) return result.code;
+
+  process.stdout.write(`trials: ${result.passed}/${selected.trials} pass\n`);
+  return result.passed === selected.trials ? 0 : 1;
+}
+
+async function runTrials(
+  selected: EvalCase,
+  ctx: Context,
+  now: () => Date,
+  paired?: PairedTrial,
+): Promise<{ passed: number } | { code: number }> {
   let passed = 0;
   for (let trial = 1; trial <= selected.trials; trial++) {
-    const { code, grade, out } = await runTrial(selected, ctx, now);
-    if (grade === null) return code;
+    const { code, grade, out } = await runTrial(selected, ctx, now, paired);
+    if (grade === null) return { code };
 
     process.stdout.write(`trial ${trial}/${selected.trials}: ${grade} ${out}\n`);
     if (code === 0) passed++;
   }
 
-  process.stdout.write(`trials: ${passed}/${selected.trials} pass\n`);
-  return passed === selected.trials ? 0 : 1;
+  return { passed };
+}
+
+async function runPaired(
+  selected: EvalCase,
+  pairing: Pairing,
+  ctx: Context,
+  now: () => Date,
+): Promise<number> {
+  process.stdout.write(pairing.rule);
+  if (pairing.rule.at(-1) !== 0x0a) process.stdout.write("\n");
+
+  const passed: number[] = [];
+  for (const side of pairing.sides) {
+    const result = await runTrials(selected, ctx, now, { rule: pairing.rule, side });
+    if ("code" in result) return result.code;
+    passed.push(result.passed);
+  }
+
+  for (const [index, side] of pairing.sides.entries())
+    process.stdout.write(
+      `${side.label}: ${passed[index]}/${selected.trials} pass, ${side.bytes} bytes\n`,
+    );
+
+  return 0;
 }
 
 type Trial = { code: number; grade: string | null; out: string };
 
-async function runTrial(selected: EvalCase, ctx: Context, now: () => Date): Promise<Trial> {
+async function runTrial(
+  selected: EvalCase,
+  ctx: Context,
+  now: () => Date,
+  paired?: PairedTrial,
+): Promise<Trial> {
   const started = performance.now();
   const out = runDirectory(selected.name, now);
   if (selected.without.length) {
@@ -640,20 +711,32 @@ async function runTrial(selected: EvalCase, ctx: Context, now: () => Date): Prom
     process.stdout.write(`without: ${selected.without.join(" ")}\n`);
   }
 
+  if (paired) writeFileSync(join(out, "rule.txt"), paired.rule);
+
   const trial: Trial = { code: 1, grade: null, out };
   try {
-    const code = await executeEval(selected, ctx, out);
-    Object.assign(trial, code === 0 && selected.grade ? judged(out) : { code });
+    const linked: Linked = paired
+      ? exportText(ctx, paired.side, out)
+      : {
+          skills: ctx.root,
+          agents: join(ctx.repo, "agents"),
+          names: selected.skills,
+          cli: [ctx.bin],
+        };
+
+    const code = await executeEval(selected, ctx, out, linked);
+    Object.assign(trial, code === 0 && selected.grade ? judged(out, !paired) : { code });
     return trial;
   } finally {
-    if (!selected.without.length && isFile(join(out, "transcript.jsonl"))) {
+    const counted = !selected.without.length && paired?.side.kind !== "ref";
+    if (counted && isFile(join(out, "transcript.jsonl"))) {
       const record = evalRecord(selected, out, trial.code, performance.now() - started);
       await recordEvent("eval", record, { project: AD_HOC_ID, plan: AD_HOC_ID }, process.env);
     }
   }
 }
 
-function judged(out: string): Pick<Trial, "code" | "grade"> {
+function judged(out: string, reportFailure: boolean): Pick<Trial, "code" | "grade"> {
   const { verdict, grade } = gradeOf(readFileSync(join(out, "grade.md"), "utf8"));
   if (grade === null) {
     reject(`eval failed: the grade has no count (${out})`);
@@ -661,14 +744,21 @@ function judged(out: string): Pick<Trial, "code" | "grade"> {
   }
 
   if (verdict !== "pass") {
-    reject(`eval failed: the grader failed ${grade.replace(/^FAIL /u, "")} (${out})`);
+    if (reportFailure)
+      reject(`eval failed: the grader failed ${grade.replace(/^FAIL /u, "")} (${out})`);
+
     return { code: 1, grade };
   }
 
   return { code: 0, grade };
 }
 
-async function executeEval(selected: EvalCase, ctx: Context, out: string): Promise<number> {
+async function executeEval(
+  selected: EvalCase,
+  ctx: Context,
+  out: string,
+  linked: Linked,
+): Promise<number> {
   const work = join(out, "work");
   const repo = join(work, selected.project);
 
@@ -721,7 +811,7 @@ async function executeEval(selected: EvalCase, ctx: Context, out: string): Promi
     return 1;
   }
 
-  linkSkills(ctx, repo, selected.skills);
+  linkSkills(linked, repo);
 
   env.PLANS_DIR = join(work, "plans");
   const system: string[] = [];
@@ -765,7 +855,11 @@ async function executeEval(selected: EvalCase, ctx: Context, out: string): Promi
     delete agentEnv[name];
 
   for (const { line, argv } of selected.seed) {
-    const seeded = await command([ctx.bin, ...argv], { cwd: repo, env: agentEnv, capture: true });
+    const seeded = await command([...linked.cli, ...argv], {
+      cwd: repo,
+      env: agentEnv,
+      capture: true,
+    });
 
     appendFileSync(
       join(out, "seed.log"),

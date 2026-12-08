@@ -46,6 +46,10 @@ export function extensionVerdict(path: string): "not-extension" | "unknown" | "p
     return "not-extension";
   }
 
+  return skillTextVerdict(text);
+}
+
+export function skillTextVerdict(text: string): "not-extension" | "unknown" | "prs" | "none" {
   const frontmatter = readFrontmatter(text, Bun.YAML.parse);
   if (frontmatter.kind === "invalid") return "unknown";
   if (frontmatter.kind !== "mapping") return "not-extension";

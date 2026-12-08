@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import {
   armFamilies,
   readArms,
@@ -332,7 +332,7 @@ export function compileBrief(plan: Plan, route: Route, setup: Setup): Line[] {
     value("effort", plan.effort),
     value("critical", String(plan.critical)),
     value("route", route),
-    value("playbooks", join(dirname(dirname(setup.bin)), "playbooks")),
+    value("playbooks", join(setup.skills, "playbook/playbooks")),
     value("delivery", setup.delivery.mode),
     value("reviewers", setup.delivery.active.join(" ") || "none"),
     ...families.map((family) =>
