@@ -107,6 +107,7 @@ An agent runs it only when you ask, since it moves the folder you work in.
 
 The verb renames `<from>` to `<to>` in one rename, never a copy, so both must sit on the same volume. Before the rename it pins the checkout to its project, when it resolves to one and no pin answers yet, so it keeps resolving under any new name. After the rename it:
 
+- Points every link in `~/.agents/skills` that led into the checkout at the same folder under `<to>`.
 - Records `<to>` as the project's checkout in this machine's facts, when they recorded none or recorded `<from>`.
 - Runs `git worktree repair`, so every linked worktree points at the new place.
 - Carries the checkout's Claude project folders.
@@ -119,18 +120,28 @@ Claude Code keeps a project's transcripts and its memory in a folder under `~/.c
 
 So the verb carries those folders. It names a folder the way `renga audit` picks one, the physical path with every character other than a letter or a digit written as `-`, and looks at the checkout's own folder and every folder whose name starts with it and a `-`. It reads the first directory each transcript in a folder records, and renames the folder when all of them are the checkout or a directory inside it, to the name that directory has under `<to>`. A transcript keeps the path it was written at, so after an earlier relocation it counts each path `<plans>/relocations.tsv` holds for the checkout as the checkout too. The checkout's own folder goes even when it holds no transcript, as one holding only `memory/` does, unless a linked worktree's path gives the same name. A carried transcript keeps its place in the session scan and its chunk numbering, as any renamed Claude folder does. Where the disk ignores letter case, as macOS does by default, a folder named for the checkout in another letter case is the checkout's too.
 
-Claude Code keeps what it knows about a directory in `~/.claude.json`, or in `.claude.json` under `CLAUDE_CONFIG_DIR` when that is set: each key of `projects` is a directory holding its trust and its MCP servers, and each array in `githubRepoPaths` lists the directories that hold a repository. Codex keeps a directory's trust in `~/.codex/config.toml`, or in `config.toml` under `CODEX_HOME` when that is set, as one `[projects."<directory>"]` table per directory. Every key, array item and table that is the checkout or a directory inside it, written as the checkout's physical path, the `<from>` you typed or the path this machine's facts record, moves to its place under `<to>`; an entry written through another symlink is not recognized and stays. In the Codex config only the quoted path in a table's header changes, in the quote style it was written in, or in double quotes when the new path holds a character single quotes cannot, and a header such as `[projects."<directory>".extra]` moves with its table. A Codex entry written another way, as a dotted key or in an inline table, is one the edit cannot reach, and the verb refuses. A directory anywhere else in the Codex config, such as a writable root, is no entry: it stays and gets a `left` line. A moved entry keeps what it holds and where it sits, and every other byte of the file stays as it was. A file that is a symlink is written at its target with its mode kept. Before the rename the verb checks each file and plans the edit, and refuses, with nothing moved, when the file is a dangling symlink, cannot be read, parsed or written, or holds a clash, two entries that would end at one place. It also refuses when the planned text does not parse as the old file with only those entries moved. The edit itself is made after the rename, so a file that breaks in between fails the step and leaves the checkout at `<to>`: fix the file and run the same command again to move the entries. When the verb sees that Claude Code or Codex wrote the file while it edited it, it reads the file and edits it again, three times at most. A write in the instant between the last check and the rename is not seen and is lost, so quit running Claude Code and Codex sessions before you move a checkout. Permission rules and hooks that name the checkout, in the Claude and Codex settings and in the checkout's own `.claude/` settings, are never rewritten: the verb names them in a `left` line for you to edit.
+Claude Code keeps what it knows about a directory in `~/.claude.json`, or in `.claude.json` under `CLAUDE_CONFIG_DIR` when that is set: each key of `projects` is a directory holding its trust and its MCP servers, and each array in `githubRepoPaths` lists the directories that hold a repository. Codex keeps a directory's trust in `~/.codex/config.toml`, or in `config.toml` under `CODEX_HOME` when that is set, as one `[projects."<directory>"]` table per directory. Every key, array item and table that is the checkout or a directory inside it, written as the checkout's physical path, the `<from>` you typed or the path this machine's facts record, moves to its place under `<to>`; an entry written through another symlink is not recognized and stays. In the Codex config only the quoted path in a table's header changes, in the quote style it was written in, or in double quotes when the new path holds a character single quotes cannot, and a header such as `[projects."<directory>".extra]` moves with its table. A Codex entry written another way, as a dotted key or in an inline table, is one the edit cannot reach, and the verb refuses. A directory anywhere else in the Codex config, such as a writable root, is no entry: it stays and gets a `left` line. A moved entry keeps what it holds and where it sits, and every other byte of the file stays as it was. A file that is a symlink is written at its target with its mode kept. Before the rename the verb checks each file and plans the edit, and refuses, with nothing moved, when the file is a dangling symlink, cannot be read, parsed or written, or holds a clash, two entries that would end at one place. It also refuses when the planned text does not parse as the old file with only those entries moved. The edit itself is made after the rename, so a file that breaks in between fails the step and leaves the checkout at `<to>`: fix the file and run the same command again to move the entries. When the verb sees that Claude Code or Codex wrote the file while it edited it, it reads the file and edits it again, three times at most. A write in the instant between the last check and the rename is not seen and is lost, so quit running Claude Code and Codex sessions before you move a checkout. Permission rules and hooks that name the checkout, in the Claude and Codex settings and in the checkout's own `.claude/` settings, are never rewritten: the verb names them in a `left` line for you to edit. The rules Renga's installer wrote for its own checkout are the exception, as [Moving the Renga Checkout](#moving-the-renga-checkout) says.
 
 It prints, in this order:
 
 ```
 moved <from> to <to>
+relinked <n> skills in <directory>
 recorded <Project> at <to>
 repaired <n> worktrees
 carried <old folder> to <new folder>
 rewrote <file>: <n> entries
+installed Renga from <to>
 left <path>: <why>
 ```
+
+### Moving the Renga Checkout
+
+The checkout Renga runs from, the one the `playbook` link in `~/.agents/skills` leads into, moves with the same command, run at a terminal with `CI` unset. Right after the rename the verb points each link in `~/.agents/skills`, or in `AGENTS_DIR` when that is set, that led into the checkout at the same folder under `<to>`, so the CLI and the hooks of sessions in other projects keep resolving. As its last step it runs `<to>/install.sh` with no flags and no terminal of its own, as `renga update` does: every `renga.conf` choice stays, the installer's lines go to stderr, and a weakening rule change waits on the installer's own `left` line. The installer runs only once the links are pointed at `<to>`, the move is recorded and the `playbook` link still leads into `<to>`, so after a step that failed it waits for the second run.
+
+That installer run respells the Claude and Codex permission rules written for the old path, and does not count the move as a weakening. The installer reads the old path from `<plans>/relocations.tsv`, so a later `./install.sh` run by hand respells them too, unless another folder has taken the old path since, in which case those rules stay. OpenCode's rules are not respelled: the ones naming the old path stay in its config, the installer adds the ones for the new path as it would on any run, and the file gets a `left` line.
+
+A `--dry-run` needs no terminal. It cannot tell what the installer will respell, so it prints a `left` line for each settings file that names the old path. A folder that skills are linked from but that the `playbook` link does not lead into, or one whose `install.sh` or `skills/playbook/bin/renga` is missing or a symlink, has its links pointed at the new place and no installer run. Stop a running `renga dash` before the move, since it serves from the old folder. An agent never moves the Renga checkout, because the move runs the installer, and without a terminal the verb refuses it.
 
 ### What It Leaves
 
@@ -138,7 +149,8 @@ A `left` line names something the verb found and did not change, and never fails
 
 - A Claude folder that also holds transcripts recorded somewhere else, one named for a subdirectory where no transcript records a directory, one holding a transcript the verb cannot read, and one that is a symlink all stay where they are. A folder whose transcripts all record somewhere else is not the checkout's and is passed over without a line.
 - An audit folder whose new name is taken stays.
-- A file that still names the old path gets a line: `~/.claude.json` and `~/.codex/config.toml` outside the entries it moves, the Claude and Codex settings, hooks and rules files, the checkout's own `.claude/` settings and its `.git/config`. The verb only reads them, so edit them yourself. A missing line does not show that no file names the old path.
+- A link in the skills store that changed between the checks and the rename stays as it is.
+- A file that still names the old path gets a line: `~/.claude.json` and `~/.codex/config.toml` outside the entries it moves, the Claude and Codex settings, hooks and rules files, OpenCode's `opencode.json` and `opencode.jsonc`, the checkout's own `.claude/` settings and its `.git/config`. The verb only reads them, so edit them yourself. A missing line does not show that no file names the old path.
 
 It never touches Claude Code's prompt history, another tool's own stores, or a symlink elsewhere that points into the checkout.
 
@@ -148,7 +160,10 @@ Each refusal prints `relocate: <reason>` on stderr, exits 1 and changes nothing.
 
 - `<from>` is not a main checkout, such as a linked worktree or a folder whose `.git` is a file or a symlink, or a linked worktree lies inside it or has its old or new folder name.
 - `<to>` is `<from>`, lies inside it, sits on another volume, or is taken, unless it is `<from>` spelled another way, as in a change of letter case.
-- `<plans>`, the Claude projects directory or a settings file lies inside `<from>`, or `<from>` is a Renga checkout in use.
+- `<plans>`, the Claude projects directory, the skills store or a settings file lies inside `<from>`.
+- The skills store cannot be written while links in it lead into `<from>`.
+- An earlier move into `<from>` still has links to point at it, until that move's command is run again.
+- `<from>` is the checkout Renga runs from and the verb has no terminal, or `CI` is set.
 - A process works in the checkout or one of its worktrees, the sync, scan or facts lock stays held, or the session scan fails, as it usually does on a transcript it cannot read before the Claude folders are looked at.
 - A Claude folder cannot be carried: its new name is another folder holding a file, two folders would go to one name, no order of renames frees the names they need, or the Claude projects directory cannot be written. A new name holding only empty folders is removed to make way.
 - `~/.claude.json` or `~/.codex/config.toml` cannot have the checkout's entries moved, for any of the reasons above.
@@ -157,7 +172,7 @@ Each refusal prints `relocate: <reason>` on stderr, exits 1 and changes nothing.
 
 ### A Failed Run
 
-The rename is the point of no return. When it fails, nothing has moved and the refusal says why. After it, a step that fails prints `relocate: <step>: <reason>` on stderr, the other steps still run, and the verb exits 1. Run the same command again to finish it: it finds the move in `<plans>/relocations.tsv`, skips the rename and runs every step again, each of which is safe to repeat. A Claude folder the first run could not carry is carried then.
+The rename is the point of no return. When it fails, nothing has moved and the refusal says why. After it, a step that fails prints `relocate: <step>: <reason>` on stderr, the other steps still run, and the verb exits 1. Run the same command again to finish it: it finds the move in `<plans>/relocations.tsv`, skips the rename and runs every step again, each of which is safe to repeat. The links to point at `<to>` are written to `.git/renga-relinks` in the checkout before the rename and removed once they are pointed there, so a second run points the same links at the same places. A Claude folder the first run could not carry is carried then, a link it could not point at `<to>` is pointed there, and an installer run that failed is made again. When the links of the Renga checkout could not be pointed at `<to>`, the `renga` on your PATH no longer resolves, and the failure line names the launcher under `<to>` to run the same command with.
 
 ## Moving a Plan
 

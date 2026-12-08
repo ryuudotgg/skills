@@ -37,3 +37,7 @@ export function environment(env: NodeJS.ProcessEnv): Environment {
       : [`${home}/.cursor/skills`, `${home}/.config/opencode/skills`, `${home}/.copilot/skills`],
   };
 }
+
+export function opencodeConfigDir(env: NodeJS.ProcessEnv, home: string): string {
+  return env.OPENCODE_CONFIG_DIR || join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode");
+}

@@ -40,6 +40,7 @@ export type RulesInput = {
   home: string;
   current: Record<Placeholder, string>;
   defaults: Record<Placeholder, string>;
+  formerCheckouts?: readonly string[];
   release?: boolean;
 };
 
@@ -174,6 +175,14 @@ function collectUnits(input: RulesInput): Map<string, Unit> | { refused: string 
             canonical(text),
             values === input.current,
           ]);
+
+      for (const checkout of entry.includes("{checkout}") ? (input.formerCheckouts ?? []) : [])
+        for (const [index, text] of expandEntry(
+          entry,
+          { ...input.current, checkout },
+          input.home,
+        ).entries())
+          former.push([rendered[Math.min(index, rendered.length - 1)]!, canonical(text), true]);
     }
   }
 

@@ -336,3 +336,38 @@ test.each([
     ]);
   },
 );
+
+test("rules written for the checkout's former path are rewritten for its new one", () => {
+  const value = fixture();
+  const former = join(value.home, "elsewhere");
+  const there = input(value);
+
+  applyCodexRules({ ...there, current: { ...there.current, checkout: former } });
+  const before = readFileSync(value.rules, "utf8");
+  const held = apply(value);
+
+  expect(before).toContain(`"${former}/install.sh"`);
+  expect(before).toContain('"~/elsewhere/install.sh"');
+  expect(held).toContain("left   codex installer rewrite forbidden (weakening, ");
+  expect(readFileSync(value.rules, "utf8")).toBe(before);
+
+  const output = applyCodexRules({ ...input(value), formerCheckouts: [former] }).join("\n");
+  const after = readFileSync(value.rules, "utf8");
+
+  expect(output).not.toContain("left   codex installer");
+  expect(after).not.toContain("elsewhere");
+  expect(after).toContain(`"${repo}/install.sh"`);
+});
+
+test("a rule under a former path nested in an older one is read at the new path", () => {
+  const value = fixture();
+  const outer = join(value.home, "old");
+  const inner = join(outer, "inner");
+  const there = input(value);
+
+  applyCodexRules({ ...there, current: { ...there.current, checkout: inner } });
+  const output = applyCodexRules({ ...input(value), formerCheckouts: [outer, inner] }).join("\n");
+
+  expect(output).not.toContain("left   codex installer");
+  expect(readFileSync(value.rules, "utf8")).not.toContain("old/inner");
+});

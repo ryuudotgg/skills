@@ -101,7 +101,7 @@ Hand each draft over as its thread URL on one line, then the draft alone in a fe
 - Resolve a review thread. The one exception is a reviewer thread that a pushed commit fixed or a posted reply answered, resolved in prs mode by that reviewer's extension.
 - Comment, review or reply on a PR or issue. The exceptions, both posted in prs mode by an active reviewer's extension: a comment whose whole body is that reviewer's trigger (`@greptileai` for Greptile), under its review budget, and a reply in a reviewer thread, through `bin/renga review reply`.
 - Commit, push or post from a delegate.
-- Set `RENGA_CONF`, write `~/.agents/renga.conf`, or run the installer through `install.sh`, `renga install` or `renga update`. The operator owns the config and runs the installer.
+- Set `RENGA_CONF`, write `~/.agents/renga.conf`, or run the installer through `install.sh`, `renga install`, `renga update` or a `renga relocate` of the Renga checkout, which reruns it. The operator owns the config and runs the installer.
 - Write a `renga.*` git config value, by any command or by editing a config file, in any letter case. Reviewer settings are the operator's.
 
 ## The deny set

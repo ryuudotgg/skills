@@ -2595,3 +2595,50 @@ test("an install over the former name moves its config, hooks, rules and link", 
   expect(second.stdout).not.toContain("claude replace");
   expect(second.stdout).not.toContain("unlink ");
 });
+
+test("a rule spelled for the checkout's former path is respelled for its new one", async () => {
+  const value = await fixture();
+  const former = "/elsewhere/renga";
+  const rule = (checkout: string) => `Bash(${checkout}/install.sh *)`;
+  const path = join(value.claude, "settings.json");
+
+  mkdirSync(join(value.home, "Plans"));
+  writeFileSync(
+    join(value.home, "Plans/relocations.tsv"),
+    `${former}\t${realpathSync(dirname(value.root))}\t1\n`,
+  );
+
+  mkdirSync(dirname(value.conf), { recursive: true });
+  writeFileSync(value.conf, "DELIVERY=prs\nAGENT_RULES=deny\n");
+  writeFileSync(path, `${JSON.stringify({ permissions: { deny: [rule(former)] } })}\n`);
+
+  const result = await install(value, [], value.root);
+  const { deny } = JSON.parse(readFileSync(path, "utf8")).permissions;
+
+  expect(result.code).toBe(0);
+  expect(deny).not.toContain(rule(former));
+  expect(deny.filter((text: string) => text.endsWith("/install.sh *)"))).not.toEqual([]);
+});
+
+test("a rule for a former path another folder now holds stays", async () => {
+  const value = await fixture();
+  const former = join(value.home, "reused");
+  const rule = `Bash(${former}/install.sh *)`;
+  const path = join(value.claude, "settings.json");
+
+  mkdirSync(former);
+  mkdirSync(join(value.home, "Plans"));
+  writeFileSync(
+    join(value.home, "Plans/relocations.tsv"),
+    `${former}\t${realpathSync(dirname(value.root))}\t1\n`,
+  );
+
+  mkdirSync(dirname(value.conf), { recursive: true });
+  writeFileSync(value.conf, "DELIVERY=prs\nAGENT_RULES=deny\n");
+  writeFileSync(path, `${JSON.stringify({ permissions: { deny: [rule] } })}\n`);
+
+  const result = await install(value, [], value.root);
+
+  expect(result.code).toBe(0);
+  expect(JSON.parse(readFileSync(path, "utf8")).permissions.deny).toContain(rule);
+});
