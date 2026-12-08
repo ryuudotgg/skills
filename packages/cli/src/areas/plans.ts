@@ -412,10 +412,12 @@ export const plans: Area = {
       usage: "renga relocate <from> <to> [--dry-run]",
       grammar: [
         "moved <from> to <to>",
+        "relinked <n> skills in <directory>",
         "recorded <Project> at <to>",
         "repaired <n> worktrees",
         "carried <old folder> to <new folder>",
         "rewrote <file>: <n> entries",
+        "installed Renga from <to>",
         "left <path>: <why>",
       ],
       async run(args) {

@@ -46,6 +46,7 @@ export type ClaudeRulesInput = {
   home: string;
   path: string;
   current: Record<Placeholder, string>;
+  formerCheckouts?: readonly string[];
   env: NodeJS.ProcessEnv;
   stdin: Terminal;
   stdout: Terminal;
@@ -377,6 +378,7 @@ export function planClaudeRules(
     settings: "refused" in file ? {} : file.data,
     home: input.home,
     current: input.current,
+    formerCheckouts: input.formerCheckouts,
     defaults: {
       claude: join(input.home, ".claude"),
       agents: join(input.home, ".agents/skills"),

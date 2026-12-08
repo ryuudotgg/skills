@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -15,12 +17,13 @@ import {
 } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { COLUMNS, type Facts, TOOLS } from "@renga/core";
 import { foldsCase } from "../io.ts";
 import { tryLock } from "../lock.ts";
 import { detectProject } from "../project.ts";
 import { encodedName } from "../sessions/claude.ts";
+import { shellWord } from "../shell.ts";
 import { captureIo, fixtureGit, fixtureGitEnv } from "../test/fixtures.ts";
 import { installerEnvironment, removeTemporary, runCommand } from "../test/process.ts";
 import { openPlansStore } from "./commit.ts";
@@ -43,12 +46,12 @@ const relativePaths =
   (gitVersion[0] ?? 0) > 2 || ((gitVersion[0] ?? 0) === 2 && (gitVersion[1] ?? 0) >= 48);
 
 const usage = "renga relocate <from> <to> [--dry-run]";
+const repo = resolve(import.meta.dir, "../../../..");
 
 let root: string;
 let plans: string;
 let checkout: string;
 let env: NodeJS.ProcessEnv;
-let source: string;
 
 function gitVariables(): NodeJS.ProcessEnv {
   return Object.fromEntries(
@@ -56,13 +59,14 @@ function gitVariables(): NodeJS.ProcessEnv {
   );
 }
 
+let attended: boolean;
 let renameFolder: ((from: string, to: string) => void) | undefined;
 let writeFile: RelocateDeps["writeTarget"];
 async function relocate(...args: string[]) {
   const io = captureIo({ ...env, PWD: root }, root);
   const code = await relocateVerb(args, usage, io, {
-    source,
     lockWait: 300,
+    terminal: { stdin: { isTTY: attended }, stdout: { isTTY: attended } },
     ...(renameFolder ? { rename: renameFolder } : {}),
     ...(writeFile ? { writeTarget: writeFile } : {}),
   });
@@ -144,16 +148,15 @@ function expectRefused(result: { code: number; stdout: string; stderr: string },
 }
 
 beforeEach(async () => {
+  attended = false;
   renameFolder = undefined;
   writeFile = undefined;
 
   root = realpathSync(await mkdtemp(join(tmpdir(), "renga-relocate-")));
   plans = join(root, "plans");
   checkout = join(root, "work/Demo");
-  source = join(root, "cli");
 
   mkdirSync(join(plans, "Demo"), { recursive: true });
-  mkdirSync(source);
   writeFileSync(join(plans, "Demo/index.tsv"), `${COLUMNS.join("\t")}\n`);
 
   env = {
@@ -268,7 +271,6 @@ describe("a relocation", () => {
   test("a run from inside <from> refuses", async () => {
     const io = captureIo({ ...env, PWD: checkout }, checkout);
     const code = await relocateVerb([checkout, join(root, "work/back")], usage, io, {
-      source,
       lockWait: 300,
     });
 
@@ -368,6 +370,20 @@ describe("a relocation", () => {
 
     expect(result.code).toBe(0);
     expect(result.stdout).toContain(`left ${join(root, "home/.claude.json")}: names ${checkout}\n`);
+  });
+
+  test("an OpenCode config naming the checkout gets a left line", async () => {
+    const config = join(root, "home/.config/opencode/opencode.jsonc");
+    mkdirSync(dirname(config), { recursive: true });
+    writeFileSync(
+      config,
+      `{ "permissions": [{ "resource": "shell:${checkout}/install.sh *" }] }\n`,
+    );
+
+    const result = await relocate("work/Demo", "work/renamed");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`left ${config}: names ${checkout}\n`);
   });
 
   test("a worktree whose folder is gone is no failure, even under <to>", async () => {
@@ -1563,40 +1579,6 @@ describe("a relocation refuses", () => {
     expectRefused(await relocate("work/Demo", "work/back"), /codex\/config\.toml lies inside/);
   });
 
-  test("a Renga checkout the running CLI lives in", async () => {
-    source = join(checkout, "packages/cli/src");
-    expectRefused(await relocate("work/Demo", "work/back"), /the running renga CLI lives in it/);
-  });
-
-  test("a Renga checkout an installed agents link points into", async () => {
-    env.AGENTS_DIR = join(root, "agents");
-    mkdirSync(env.AGENTS_DIR);
-    mkdirSync(join(checkout, "skills/plans"), { recursive: true });
-    symlinkSync(join(checkout, "skills/plans"), join(env.AGENTS_DIR, "plans"));
-
-    expectRefused(await relocate("work/Demo", "work/back"), /agents\/plans points into it/);
-  });
-
-  test("a Renga checkout a relative link in a symlinked agents directory points into", async () => {
-    const real = join(root, "install/agents");
-    mkdirSync(real, { recursive: true });
-    mkdirSync(join(checkout, "skills/plans"), { recursive: true });
-
-    symlinkSync("../../work/Demo/skills/plans", join(real, "plans"));
-    symlinkSync(real, join(root, "agents"));
-    env.AGENTS_DIR = join(root, "agents");
-
-    expectRefused(await relocate("work/Demo", "work/back"), /agents\/plans points into it/);
-  });
-
-  test("a Renga checkout a dangling agents link points into", async () => {
-    env.AGENTS_DIR = join(root, "agents");
-    mkdirSync(env.AGENTS_DIR);
-    symlinkSync(join(checkout, "skills/gone"), join(env.AGENTS_DIR, "gone"));
-
-    expectRefused(await relocate("work/Demo", "work/back"), /agents\/gone points into it/);
-  });
-
   test("while a process works in the checkout", async () => {
     const sleeper = Bun.spawn(["sleep", "30"], { cwd: checkout });
     try {
@@ -1664,4 +1646,509 @@ describe("a relocation refuses", () => {
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(`usage: ${usage}\n`);
   });
+});
+
+describe("a checkout skills are linked from", () => {
+  let agents: string;
+  let log: string;
+
+  function asRenga(path: string): void {
+    mkdirSync(join(path, "skills/playbook/bin"), { recursive: true });
+    mkdirSync(join(path, "skills/plans"), { recursive: true });
+    writeFileSync(join(path, "skills/playbook/bin/renga"), "#!/bin/sh\n");
+    writeFileSync(
+      join(path, "install.sh"),
+      [
+        "#!/bin/sh",
+        "terminal=notty",
+        "[ -t 0 ] && terminal=tty",
+        'here=$(CDPATH= cd "$(dirname "$0")" && pwd -P)',
+        'linked=$(readlink "$AGENTS_DIR/plans")',
+        'printf "%s %s %s %s\\n" "$here" "$(pwd -P)" "$linked" "$terminal" >> "$INSTALL_LOG"',
+        "echo 'skill  plans'",
+        'exit "${INSTALL_EXIT:-0}"',
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+  }
+
+  function installed(path: string): void {
+    asRenga(path);
+    symlinkSync(join(path, "skills/plans"), join(agents, "plans"));
+    symlinkSync(join(path, "skills/playbook"), join(agents, "playbook"));
+  }
+
+  function installs(): string[] {
+    return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+  }
+
+  beforeEach(() => {
+    agents = join(root, "agents");
+    log = join(root, "install.log");
+
+    mkdirSync(agents);
+    env.AGENTS_DIR = agents;
+    env.INSTALL_LOG = log;
+    attended = true;
+  });
+
+  test("Renga's own moves with its links re-pointed and its installer run from the new place", async () => {
+    installed(checkout);
+    mkdirSync(join(agents, "own"));
+
+    const to = join(root, "work/renga");
+    const result = await relocate("work/Demo", "work/renga");
+
+    expect(result).toEqual({
+      code: 0,
+      stdout: `moved ${checkout} to ${to}\nrelinked 2 skills in ${agents}\nrepaired 0 worktrees\ninstalled Renga from ${to}\n`,
+      stderr: "skill  plans\n",
+    });
+
+    expect(readlinkSync(join(agents, "plans"))).toBe(join(to, "skills/plans"));
+    expect(readlinkSync(join(agents, "playbook"))).toBe(join(to, "skills/playbook"));
+    expect(readdirSync(agents).sort()).toEqual(["own", "plans", "playbook"]);
+    expect(installs()).toEqual([`${to} ${root} ${join(to, "skills/plans")} notty`]);
+  });
+
+  test("a dry run names the relink and the install, changes neither and needs no terminal", async () => {
+    installed(checkout);
+    attended = false;
+
+    const to = join(root, "work/renga");
+    const result = await relocate("work/Demo", "work/renga", "--dry-run");
+
+    expect(result).toEqual({
+      code: 0,
+      stdout: `moved ${checkout} to ${to}\nrelinked 2 skills in ${agents}\nrepaired 0 worktrees\ninstalled Renga from ${to}\n`,
+      stderr: "",
+    });
+
+    expect(readlinkSync(join(agents, "plans"))).toBe(join(checkout, "skills/plans"));
+    expect(existsSync(checkout)).toBe(true);
+    expect(installs()).toEqual([]);
+  });
+
+  test("Renga's own stays where it is without a terminal", async () => {
+    installed(checkout);
+    attended = false;
+
+    expectRefused(
+      await relocate("work/Demo", "work/renga"),
+      /is the checkout Renga runs from and moving it reruns the installer, so run this at a terminal/,
+    );
+
+    expect(readlinkSync(join(agents, "plans"))).toBe(join(checkout, "skills/plans"));
+    expect(await pinLines(checkout)).toBe("");
+    expect(existsSync(join(plans, "plans.db"))).toBe(false);
+    expect(installs()).toEqual([]);
+  });
+
+  test("a failed installer exits 1 and a second run at a terminal finishes it", async () => {
+    installed(checkout);
+    env.INSTALL_EXIT = "3";
+
+    const to = join(root, "work/renga");
+    const failed = await relocate("work/Demo", "work/renga");
+
+    expect(failed.code).toBe(1);
+    expect(failed.stdout).not.toContain("installed");
+    expect(failed.stderr).toBe(`skill  plans\nrelocate: install: ${to}/install.sh exited 3\n`);
+    expect(readlinkSync(join(agents, "plans"))).toBe(join(to, "skills/plans"));
+
+    delete env.INSTALL_EXIT;
+    attended = false;
+    const unattended = await relocate("work/Demo", "work/renga");
+
+    expect(unattended.code).toBe(1);
+    expect(unattended.stderr).toMatch(/so run this at a terminal/);
+    expect(installs()).toHaveLength(1);
+
+    attended = true;
+    const again = await relocate("work/Demo", "work/renga");
+
+    expect(again).toEqual({
+      code: 0,
+      stdout: `moved ${checkout} to ${to}\nrepaired 0 worktrees\ninstalled Renga from ${to}\n`,
+      stderr: "skill  plans\n",
+    });
+
+    expect(installs()).toHaveLength(2);
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "a skills store that cannot be written refuses before the move",
+    async () => {
+      installed(checkout);
+      chmodSync(agents, 0o555);
+
+      const result = await relocate("work/Demo", "work/renga").finally(() =>
+        chmodSync(agents, 0o755),
+      );
+
+      expectRefused(result, /cannot write .*\/agents: /);
+      expect(readlinkSync(join(agents, "plans"))).toBe(join(checkout, "skills/plans"));
+    },
+  );
+
+  test.skipIf(process.getuid?.() === 0)(
+    "links that could not be re-pointed hold the installer back and name the launcher to finish with",
+    async () => {
+      installed(checkout);
+      renameFolder = (from, to) => {
+        renameSync(from, to);
+        chmodSync(agents, 0o555);
+      };
+
+      const to = join(root, "work/my renga");
+      const failed = await relocate("work/Demo", "work/my renga").finally(() =>
+        chmodSync(agents, 0o755),
+      );
+
+      expect(failed.code).toBe(1);
+      expect(failed.stderr).toStartWith("relocate: relink: ");
+      expect(failed.stderr).toEndWith(
+        `, finish with ${shellWord(join(to, "skills/playbook/bin/renga"))} relocate ${checkout} ${shellWord(to)}\n`,
+      );
+
+      expect(readlinkSync(join(agents, "plans"))).toBe(join(checkout, "skills/plans"));
+      expect(existsSync(join(to, ".git/renga-relinks"))).toBe(true);
+      expect(installs()).toEqual([]);
+
+      renameFolder = undefined;
+      const again = await relocate("work/Demo", "work/my renga");
+
+      expect(again.code).toBe(0);
+      expect(again.stdout).toContain(`relinked 2 skills in ${agents}\n`);
+      expect(again.stdout).toContain(`installed Renga from ${to}\n`);
+
+      expect(readlinkSync(join(agents, "plans"))).toBe(join(to, "skills/plans"));
+      expect(existsSync(join(to, ".git/renga-relinks"))).toBe(false);
+      expect(installs()).toHaveLength(1);
+    },
+  );
+
+  test("the installer waits when the CLI's own link changed during the move", async () => {
+    installed(checkout);
+    renameFolder = (from, to) => {
+      renameSync(from, to);
+      rmSync(join(agents, "playbook"));
+      symlinkSync(join(to, "missing"), join(agents, "playbook"));
+    };
+
+    const to = join(root, "work/renga");
+    const result = await relocate("work/Demo", "work/renga");
+
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain(`relinked 1 skills in ${agents}\n`);
+    expect(result.stdout).toContain(
+      `left ${join(agents, "playbook")}: it changed while the checkout moved\n`,
+    );
+
+    expect(result.stderr).toBe(
+      `relocate: install: the skills store no longer runs Renga from ${to}, run ${to}/install.sh yourself if it should\n`,
+    );
+
+    expect(installs()).toEqual([]);
+  });
+
+  test("skills linked beside another checkout's CLI move with no installer run", async () => {
+    const other = join(root, "work/Other");
+    asRenga(checkout);
+    asRenga(other);
+    symlinkSync(join(checkout, "skills/plans"), join(agents, "plans"));
+    symlinkSync(join(other, "skills/playbook"), join(agents, "playbook"));
+
+    const to = join(root, "work/renga");
+    const result = await relocate("work/Demo", "work/renga");
+
+    expect(result).toEqual({
+      code: 0,
+      stdout: `moved ${checkout} to ${to}\nrelinked 1 skills in ${agents}\nrepaired 0 worktrees\n`,
+      stderr: "",
+    });
+
+    expect(readlinkSync(join(agents, "playbook"))).toBe(join(other, "skills/playbook"));
+    expect(installs()).toEqual([]);
+  });
+
+  test("an installer that is a symlink to another file is not run", async () => {
+    installed(checkout);
+    renameSync(join(checkout, "install.sh"), join(root, "outside.sh"));
+    symlinkSync(join(root, "outside.sh"), join(checkout, "install.sh"));
+
+    const result = await relocate("work/Demo", "work/renga");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).not.toContain("installed");
+    expect(installs()).toEqual([]);
+  });
+
+  test("a relative link in a symlinked agents directory is re-pointed", async () => {
+    const real = join(root, "install/agents");
+    mkdirSync(real, { recursive: true });
+    mkdirSync(join(checkout, "skills/plans"), { recursive: true });
+
+    symlinkSync("../../work/Demo/skills/plans", join(real, "plans"));
+    rmSync(agents, { recursive: true });
+    symlinkSync(real, agents);
+
+    const to = join(root, "work/back");
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`relinked 1 skills in ${agents}\n`);
+    expect(readlinkSync(join(real, "plans"))).toBe(join(to, "skills/plans"));
+  });
+
+  test("a checkout that is not Renga's has its links re-pointed and no installer run", async () => {
+    mkdirSync(join(checkout, "skills/mine"), { recursive: true });
+    writeFileSync(join(checkout, "install.sh"), "#!/bin/sh\nexit 9\n", { mode: 0o755 });
+    symlinkSync(join(checkout, "skills/mine"), join(agents, "mine"));
+    symlinkSync(join(checkout, "skills/gone"), join(agents, "gone"));
+
+    const to = join(root, "work/back");
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result).toEqual({
+      code: 0,
+      stdout: `moved ${checkout} to ${to}\nrelinked 2 skills in ${agents}\nrepaired 0 worktrees\n`,
+      stderr: "",
+    });
+
+    expect(readlinkSync(join(agents, "mine"))).toBe(join(to, "skills/mine"));
+    expect(readlinkSync(join(agents, "gone"))).toBe(join(to, "skills/gone"));
+  });
+
+  test("a link replaced during the move is left as it is", async () => {
+    mkdirSync(join(checkout, "skills/plans"), { recursive: true });
+    symlinkSync(join(checkout, "skills/plans"), join(agents, "plans"));
+    renameFolder = (from, to) => {
+      renameSync(from, to);
+      rmSync(join(agents, "plans"));
+      writeFileSync(join(agents, "plans"), "mine\n");
+    };
+
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).not.toContain("relinked");
+    expect(result.stdout).toContain(
+      `left ${join(agents, "plans")}: it changed while the checkout moved\n`,
+    );
+
+    expect(readFileSync(join(agents, "plans"), "utf8")).toBe("mine\n");
+    expect(readdirSync(agents)).toEqual(["plans"]);
+  });
+
+  test("a link to another folder stays as it was", async () => {
+    mkdirSync(join(root, "other/skills/theirs"), { recursive: true });
+    symlinkSync(join(root, "other/skills/theirs"), join(agents, "theirs"));
+
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).not.toContain("relinked");
+    expect(readlinkSync(join(agents, "theirs"))).toBe(join(root, "other/skills/theirs"));
+  });
+
+  test("a link that reaches the checkout through another symlink ends at its folder under <to>", async () => {
+    mkdirSync(join(checkout, "skills/plans"), { recursive: true });
+    symlinkSync(join(checkout, "skills"), join(root, "alias"));
+    symlinkSync(join(root, "alias/plans"), join(agents, "plans"));
+
+    const to = join(root, "work/back");
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`relinked 1 skills in ${agents}\n`);
+    expect(readlinkSync(join(agents, "plans"))).toBe(join(to, "skills/plans"));
+  });
+
+  test("a link through the checkout's own absolute symlink ends at its real folder", async () => {
+    mkdirSync(join(checkout, "skills/plans"), { recursive: true });
+    symlinkSync(join(checkout, "skills"), join(checkout, "shortcut"));
+    symlinkSync(join(checkout, "shortcut/plans"), join(agents, "plans"));
+
+    const to = join(root, "work/back");
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result.code).toBe(0);
+    expect(readlinkSync(join(agents, "plans"))).toBe(join(to, "skills/plans"));
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "a second run ends a link through the checkout's own symlinks where the first read it",
+    async () => {
+      mkdirSync(join(checkout, "skills/plans"), { recursive: true });
+      mkdirSync(join(checkout, "skills/nested"));
+      symlinkSync("skills/nested", join(checkout, "shortcut"));
+      symlinkSync(`${checkout}/shortcut/../plans`, join(agents, "plans"));
+      renameFolder = (from, to) => {
+        renameSync(from, to);
+        chmodSync(agents, 0o555);
+      };
+
+      const to = join(root, "work/back");
+      const failed = await relocate("work/Demo", "work/back").finally(() =>
+        chmodSync(agents, 0o755),
+      );
+
+      renameFolder = undefined;
+      const again = await relocate("work/Demo", "work/back");
+
+      expect(failed.code).toBe(1);
+      expect(again.code).toBe(0);
+      expect(readlinkSync(join(agents, "plans"))).toBe(join(to, "skills/plans"));
+    },
+  );
+
+  test("a link through the checkout to a folder outside it stays, on a second run too", async () => {
+    mkdirSync(join(root, "outside/tool"), { recursive: true });
+    symlinkSync(join(root, "outside"), join(checkout, "shortcut"));
+    symlinkSync(join(checkout, "shortcut/tool"), join(agents, "tool"));
+
+    const first = await relocate("work/Demo", "work/back");
+    const again = await relocate("work/Demo", "work/back");
+
+    expect([first.code, again.code]).toEqual([0, 0]);
+    expect(first.stdout + again.stdout).not.toContain("relinked");
+    expect(readlinkSync(join(agents, "tool"))).toBe(join(checkout, "shortcut/tool"));
+  });
+
+  test("a CLI link that leads nowhere selects no installer", async () => {
+    asRenga(checkout);
+    symlinkSync(`${checkout}/missing/../skills/playbook`, join(root, "alias"));
+    symlinkSync(join(root, "alias"), join(agents, "playbook"));
+
+    const result = await relocate("work/Demo", "work/renga");
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).not.toMatch(/relinked|installed/);
+    expect(readlinkSync(join(agents, "playbook"))).toBe(join(root, "alias"));
+    expect(installs()).toEqual([]);
+  });
+
+  test("a link whose dots climb out through another symlink stays, on a second run too", async () => {
+    mkdirSync(join(root, "elsewhere/deep"), { recursive: true });
+    mkdirSync(join(root, "elsewhere/Demo/skills/foo"), { recursive: true });
+    symlinkSync(join(root, "elsewhere/deep"), join(root, "work/hop"));
+
+    const target = `${root}/work/hop/../Demo/skills/foo`;
+    symlinkSync(target, join(agents, "foo"));
+
+    const first = await relocate("work/Demo", "work/back");
+    const again = await relocate("work/Demo", "work/back");
+
+    expect([first.code, again.code]).toEqual([0, 0]);
+    expect(first.stdout + again.stdout).not.toContain("relinked");
+    expect(readlinkSync(join(agents, "foo"))).toBe(target);
+  });
+
+  test("a link with a long name is re-pointed", async () => {
+    const name = "s".repeat(240);
+    mkdirSync(join(checkout, "skills", name), { recursive: true });
+    symlinkSync(join(checkout, "skills", name), join(agents, name));
+
+    const to = join(root, "work/back");
+    const result = await relocate("work/Demo", "work/back");
+
+    expect(result.code).toBe(0);
+    expect(readlinkSync(join(agents, name))).toBe(join(to, "skills", name));
+    expect(readdirSync(agents)).toEqual([name]);
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "a case only move leaves a link already spelled the new way, in a store it cannot write too",
+    async () => {
+      if (!foldsCase(root)) return;
+
+      mkdirSync(join(checkout, "skills/plans"), { recursive: true });
+      symlinkSync(join(root, "work/demo/skills/plans"), join(agents, "plans"));
+      chmodSync(agents, 0o555);
+
+      const result = await relocate("work/Demo", "work/demo").finally(() =>
+        chmodSync(agents, 0o755),
+      );
+
+      expect(result.code).toBe(0);
+      expect(result.stdout).not.toContain("relinked");
+      expect(readlinkSync(join(agents, "plans"))).toBe(join(root, "work/demo/skills/plans"));
+    },
+  );
+
+  test("a move whose rename fails keeps no list of links and can be run again", async () => {
+    mkdirSync(join(checkout, "skills/plans"), { recursive: true });
+    symlinkSync(join(checkout, "skills/plans"), join(agents, "plans"));
+    renameFolder = () => {
+      throw new Error("no rename today");
+    };
+
+    expectRefused(await relocate("work/Demo", "work/back"), /cannot move .*: no rename today/);
+    expect(existsSync(join(checkout, ".git/renga-relinks"))).toBe(false);
+
+    renameFolder = undefined;
+    const again = await relocate("work/Demo", "work/back");
+
+    expect(again.code).toBe(0);
+    expect(readlinkSync(join(agents, "plans"))).toBe(join(root, "work/back/skills/plans"));
+  });
+
+  test("a checkout an earlier move still has links to point at refuses", async () => {
+    writeFileSync(
+      join(checkout, ".git/renga-relinks"),
+      `${join(agents, "plans")}\t/gone/skills/plans\t${join(checkout, "skills/plans")}\n`,
+    );
+
+    expectRefused(
+      await relocate("work/Demo", "work/back"),
+      /links from an earlier move are still waiting to be pointed at .*work\/Demo, run/,
+    );
+  });
+
+  test("a skills store inside the checkout refuses", async () => {
+    env.AGENTS_DIR = join(checkout, "agents");
+    mkdirSync(env.AGENTS_DIR);
+    expectRefused(await relocate("work/Demo", "work/back"), /work\/Demo\/agents lies inside/);
+  });
+});
+
+test("the CLI finishes a move of the checkout it runs from", async () => {
+  const agents = join(root, "agents");
+  mkdirSync(agents);
+  mkdirSync(join(checkout, "skills/mine"), { recursive: true });
+  symlinkSync(join(checkout, "skills/mine"), join(agents, "mine"));
+
+  for (const path of ["packages/cli/src", "packages/cli/package.json", "package.json"])
+    cpSync(join(repo, path), join(checkout, path), { recursive: true });
+
+  for (const path of ["node_modules", "packages/cli/node_modules"])
+    if (existsSync(join(repo, path))) symlinkSync(join(repo, path), join(checkout, path));
+
+  const to = join(root, "work/moved");
+  const cli = join(checkout, "packages/cli/src/cli.ts");
+  const result = await runCommand(
+    [
+      process.execPath,
+      "--no-env-file",
+      cli,
+      "--root",
+      join(repo, "skills"),
+      "relocate",
+      checkout,
+      to,
+    ],
+    { cwd: root, env: { ...env, AGENTS_DIR: agents, PWD: root }, timeout: 60_000 },
+  );
+
+  expect(result).toMatchObject({
+    code: 0,
+    stdout: `moved ${checkout} to ${to}\nrelinked 1 skills in ${agents}\nrepaired 0 worktrees\n`,
+    stderr: "",
+  });
+
+  expect(readlinkSync(join(agents, "mine"))).toBe(join(to, "skills/mine"));
+  expect(existsSync(join(to, "packages/cli/src/cli.ts"))).toBe(true);
+  expect(existsSync(checkout)).toBe(false);
 });

@@ -49,6 +49,7 @@ export type CodexRulesInput = {
   codex: string;
   agents: string;
   current: Record<Placeholder, string>;
+  formerCheckouts?: readonly string[];
   env: NodeJS.ProcessEnv;
   stdin: Terminal;
   stdout: Terminal;
@@ -218,6 +219,33 @@ function classify(from: readonly Rule[], to: readonly Rule[]): ChangeClass {
   return to.every((rule) => covered(rule, from)) ? "neutral" : "strengthening";
 }
 
+function spelled(path: string, home: string): [string, string] {
+  const underHome = home !== "" && path.startsWith(`${home}/`);
+  return [path, underHome ? `~${path.slice(home.length)}` : path];
+}
+
+function atCheckout(
+  rules: readonly Rule[],
+  input: Pick<CodexRulesInput, "current" | "formerCheckouts" | "home">,
+): Rule[] {
+  const now = spelled(input.current.checkout, input.home);
+  const swaps = (input.formerCheckouts ?? [])
+    .flatMap((former) =>
+      spelled(former, input.home).map((was, form): [string, string] => [was, now[form]!]),
+    )
+    .sort(([one], [other]) => other.length - one.length);
+
+  const moved = (token: string) => {
+    const swap = swaps.find(([was]) => token === was || token.startsWith(`${was}/`));
+    return swap ? swap[1] + token.slice(swap[0].length) : token;
+  };
+
+  return rules.map((rule) => ({
+    ...rule,
+    pattern: rule.pattern.map((tokens) => tokens.map(moved)),
+  }));
+}
+
 function emptyTarget(path: string): TargetFile {
   return { path, real: resolve(path), stats: undefined, text: undefined, bytes: undefined };
 }
@@ -295,7 +323,7 @@ export function planCodexRules(input: CodexRulesInput & { levels?: Levels; relea
       group: group.id,
       from: stateOf(old?.rules ?? []),
       to: stateOf(rules),
-      class: classify(old?.rules ?? [], rules),
+      class: classify(atCheckout(old?.rules ?? [], input), rules),
       lines,
       was: old?.lines ?? [],
     };

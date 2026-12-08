@@ -903,3 +903,31 @@ test("a rule under the former CLI name is respelled in place as neutral", () => 
   expect(permissions.deny).toContain("Edit(~/.agents/renga.conf)");
   expect(permissions.deny).not.toContain("Edit(~/.agents/skills.conf)");
 });
+
+test("a rule spelled for where the checkout was is respelled in place as neutral", () => {
+  const former = "/elsewhere/checkout";
+  const rule = (checkout: string) => `Bash(${checkout}/install.sh *)`;
+  const permissions = () => document(stringifyJson({ permissions: { deny: [rule(former)] } }));
+  const names = (change: { spellings: string[] }) =>
+    change.spellings.includes(canonical(rule(former)));
+
+  expect(plan(input(permissions())).changes.some(names)).toBe(false);
+
+  const settings = permissions();
+  const result = plan(input(settings, { formerCheckouts: [former] }));
+
+  expect(result.changes.find(names)).toMatchObject({
+    group: "installer",
+    text: rule(defaults.checkout),
+    from: ["deny"],
+    to: "deny",
+    class: "neutral",
+  });
+
+  applyRuleChanges(settings, result.changes);
+
+  const { deny } = object(settings.permissions)!;
+
+  expect(deny).toContain(rule(defaults.checkout));
+  expect(deny).not.toContain(rule(former));
+});

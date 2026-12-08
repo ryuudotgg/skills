@@ -16,10 +16,6 @@ import { readFrontmatter } from "../frontmatter.ts";
 
 type Manifest = { kind: "valid"; files: Record<string, string> } | { kind: "invalid" };
 
-export function opencodeConfigDir(env: NodeJS.ProcessEnv, home: string): string {
-  return env.OPENCODE_CONFIG_DIR || join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode");
-}
-
 function hash(bytes: string | Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");
 }

@@ -40,13 +40,13 @@ import {
 import { readRuleGroups } from "../deny-set.ts";
 import { formerConfIn, isFormerCliLink, renamedConfKeys, respelledCodexRules } from "../former.ts";
 import type { Context } from "../registry.ts";
-import { environment, normalizePath } from "./environment.ts";
+import { environment, normalizePath, opencodeConfigDir } from "./environment.ts";
 import { JOIN_USAGE } from "../areas/hub.ts";
 import { installUsage } from "../areas/install.ts";
 import { hubSetting } from "../hub/network.ts";
 import { tailscaleBinary } from "../hub/tailscale.ts";
 import { NO_TAILSCALE } from "./hub-tailscale.ts";
-import { isDirectory, isFile, processIo } from "../io.ts";
+import { isDirectory, isFile, processIo, sameEntry } from "../io.ts";
 import { colorEnabled } from "../terminal.ts";
 import {
   applyClaudeRules,
@@ -61,7 +61,6 @@ import {
   installOpenCodeAgents,
   installOpenCodeCommands,
   installOpenCodePlugin,
-  opencodeConfigDir,
 } from "./opencode.ts";
 import {
   applyOpenCodeRules,
@@ -186,6 +185,19 @@ function validateChoices(choices: Parsed): void {
   for (const name of choices.with)
     if (choices.without.includes(name))
       throw new Error(`install.sh: ${name} is in both --with and --without`);
+}
+
+async function formerCheckouts(repo: string, env: NodeJS.ProcessEnv): Promise<string[]> {
+  const { plansDir } = await import("../plans/paths.ts");
+  const { relocationRecord } = await import("../plans/relocation-record.ts");
+  try {
+    const checkout = realpathSync(repo);
+    return relocationRecord(plansDir(env))
+      .formerPathsOf(checkout)
+      .filter((path) => !existsSync(path) || sameEntry(path, checkout));
+  } catch {
+    return [];
+  }
 }
 
 async function hubFlags(choices: Parsed, config: DeliveryConfig): Promise<HubSetup | undefined> {
@@ -686,6 +698,7 @@ async function install(
     home: env.home,
     path: join(env.claudeConfig, "settings.json"),
     current: denyValues,
+    formerCheckouts: await formerCheckouts(repo, confEnv),
     env: process.env,
     stdin: process.stdin,
     stdout: process.stdout,

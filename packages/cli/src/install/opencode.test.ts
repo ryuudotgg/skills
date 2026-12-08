@@ -19,11 +19,11 @@ import { pathToFileURL } from "node:url";
 import { readFrontmatter } from "../frontmatter.ts";
 import { adoptFormer, settleAdopted } from "./files.ts";
 import { installerEnvironment, runCommand } from "../test/process.ts";
+import { opencodeConfigDir } from "./environment.ts";
 import {
   installOpenCodeAgents,
   installOpenCodeCommands,
   installOpenCodePlugin,
-  opencodeConfigDir,
   ownedFile,
   readManifest,
   removeRecorded,

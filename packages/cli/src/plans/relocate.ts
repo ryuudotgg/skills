@@ -12,10 +12,11 @@ import {
   rmdirSync,
   rmSync,
   statSync,
+  symlinkSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { type Facts, withCheckout } from "@renga/core";
-import { environment } from "../install/environment.ts";
+import { environment, opencodeConfigDir } from "../install/environment.ts";
 import { writeTarget } from "../install/settings-file.ts";
 import { foldsCase, type Io, isDirectory, sameEntry } from "../io.ts";
 import { LOCK_POLL, LOCK_WAIT, withLock } from "../lock.ts";
@@ -29,7 +30,8 @@ import {
   readCheckout,
   writePin,
 } from "../project.ts";
-import { describe } from "../read.ts";
+import { describe, read } from "../read.ts";
+import { shellWord } from "../shell.ts";
 import { scanSessions } from "../sessions/scan.ts";
 import { hostDirs } from "../sessions/transcripts.ts";
 import { carryFolders, carryPlan, type Carrying, leftLines } from "./carry.ts";
@@ -59,13 +61,19 @@ import { replaceDurably } from "./index-tsv.ts";
 import { metaValue, openReadOnly, write } from "./store.ts";
 
 export type RelocateDeps = {
-  source: string;
   lockWait: number;
   rename?: (from: string, to: string) => void;
   writeTarget?: Write;
+  terminal?: { stdin: Terminal; stdout: Terminal };
 };
 
+const INSTALL_DEADLINE = 600_000;
+const RELINKS = ".git/renga-relinks";
+
+type Terminal = { readonly isTTY?: boolean };
 type Spot = { readonly given: string; readonly physical: string };
+type Link = { readonly path: string; readonly text: string; readonly leads: string };
+type Relink = { readonly path: string; readonly text: string; readonly target: string };
 
 type Move = {
   readonly plans: string;
@@ -78,6 +86,8 @@ type Move = {
   readonly origin: string | null;
   readonly worktrees: () => readonly string[];
   readonly linked: () => readonly string[];
+  readonly relinks: readonly Relink[];
+  readonly install: boolean;
   readonly facts: Facts | undefined;
   readonly folds: boolean;
   readonly dryRun: boolean;
@@ -336,38 +346,102 @@ function physicalWorktree(path: string): string {
   }
 }
 
-function skillsInUse(from: Spot, running: string, env: NodeJS.ProcessEnv): string | undefined {
-  if (within(running, from)) return "the running renga CLI lives in it";
+function linkText(path: string): string | undefined {
+  try {
+    return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
+function agentLinks(env: NodeJS.ProcessEnv): Link[] {
   const agents = environment(env).agents;
+  const store = physicalOf(resolve(agents));
 
   let entries: string[];
   try {
     entries = readdirSync(agents);
   } catch (error) {
-    if (missing(error)) return undefined;
-    refuse(`cannot read ${agents} to see whether a renga install uses it: ${message(error)}`);
+    if (missing(error)) return [];
+    refuse(`cannot read ${agents} to find the skills linked there: ${message(error)}`);
   }
 
-  for (const entry of entries) {
-    const link = join(agents, entry);
+  return entries.flatMap((entry) => {
+    const path = join(agents, entry);
+    const text = linkText(path);
+    if (text === undefined) return [];
 
-    let pointed: string;
+    const raw = text.startsWith("/") ? text : `${store}/${text}`;
     try {
-      if (!lstatSync(link).isSymbolicLink()) continue;
-
-      pointed = existsSync(link)
-        ? realpathSync(link)
-        : resolve(physicalOf(agents), readlinkSync(link));
+      return [{ path, text, leads: existsSync(path) ? realpathSync(path) : walked(raw) }];
     } catch (error) {
-      if (missing(error)) continue;
-      refuse(`cannot read ${link}: ${message(error)}`);
+      refuse(`cannot read ${path}: ${message(error)}`);
     }
+  });
+}
 
-    if (within(pointed, from)) return `${link} points into it`;
+function rengaCheckout(root: string): boolean {
+  const own = physicalOf(root);
+  return ["install.sh", "skills/playbook/bin/renga"].every((file) => {
+    const path = join(own, file);
+    return lstatSync(path, { throwIfNoEntry: false })?.isFile() && physicalOf(path) === path;
+  });
+}
+
+function runsFrom(links: readonly Link[], checkout: Spot): boolean {
+  const cli = links.find((link) => basename(link.path) === "playbook");
+  return (
+    cli !== undefined &&
+    existsSync(cli.path) &&
+    within(cli.leads, checkout) &&
+    rengaCheckout(checkout.physical)
+  );
+}
+
+function writableStore(env: NodeJS.ProcessEnv): void {
+  const store = environment(env).agents;
+  try {
+    accessSync(store, constants.W_OK | constants.X_OK);
+  } catch (error) {
+    refuse(`cannot write ${store}: ${message(error)}`);
+  }
+}
+
+function plannedRelinks(checkout: string): Relink[] {
+  const record = join(checkout, RELINKS);
+
+  let rows: string;
+  try {
+    rows = readFileSync(record, "utf8");
+  } catch (error) {
+    if (missing(error)) return [];
+    refuse(`cannot read ${record}: ${message(error)}`);
   }
 
-  return undefined;
+  return rows.split("\n").flatMap((row) => {
+    const [path, text, target, ...more] = row.split("\t");
+    return path && text && target && more.length === 0 ? [{ path, text, target }] : [];
+  });
+}
+
+function planRelinks(checkout: string, relinks: readonly Relink[]): void {
+  const record = join(checkout, RELINKS);
+  const rows = relinks.map(({ path, text, target }) => `${path}\t${text}\t${target}\n`);
+  try {
+    if (rows.length === 0) rmSync(record, { force: true });
+    else replaceDurably(record, rows.join(""));
+  } catch (error) {
+    refuse(`cannot record the links to move in ${record}: ${message(error)}`);
+  }
+}
+
+function needsOperator(run: Run, io: Io): void {
+  const { stdin, stdout } = run.deps.terminal ?? process;
+  if (run.dryRun || (stdin.isTTY && stdout.isTTY && io.env.CI === undefined)) return;
+
+  refuse(
+    `${run.from.given} is the checkout Renga runs from and moving it reruns the installer, so run this at a terminal with CI unset`,
+  );
 }
 
 function throughCheckout(path: string, checkout: Spot, depth = 0): boolean {
@@ -430,15 +504,18 @@ async function checkFirstRun(run: Run, io: Io): Promise<string[]> {
   }
 
   const { claudeState, codexConfig } = settingsFiles(io.env);
-  const conf = environment(io.env).conf;
-  const held = [plans, hostDirs(io.env).claude, claudeState, codexConfig, conf].find(
+  const { conf, agents } = environment(io.env);
+  const held = [plans, hostDirs(io.env).claude, claudeState, codexConfig, conf, agents].find(
     (path) => throughCheckout(join(path, "-"), from) || within(path, from),
   );
 
   if (held !== undefined) refuse(`${held} lies inside ${from.given}`);
+  if (plannedRelinks(from.physical).length > 0)
+    refuse(
+      `links from an earlier move are still waiting to be pointed at ${from.given}, run that move's command again first`,
+    );
 
-  const inUse = skillsInUse(from, run.deps.source, io.env);
-  if (inUse !== undefined) refuse(`${from.given} is a Renga checkout in use: ${inUse}`);
+  if (runsFrom(agentLinks(io.env), from)) needsOperator(run, io);
 
   checkCarry({ from, to, formerly: [from.physical], worktrees }, plans, io.env);
 
@@ -755,7 +832,80 @@ const settings: Step = {
   },
 };
 
-const STEPS: readonly Step[] = [facts, repair, carry, audit, settings];
+function repoint(link: Relink, staged: string): boolean {
+  const now = linkText(link.path);
+  if (now === link.target) return true;
+  if (now !== link.text) return false;
+
+  symlinkSync(link.target, staged);
+
+  try {
+    renameSync(staged, link.path);
+  } catch (error) {
+    rmSync(staged, { force: true });
+    throw error;
+  }
+
+  return true;
+}
+
+const relink: Step = {
+  name: "relink",
+  async run(move) {
+    const [first] = move.relinks;
+    if (first === undefined) return { lines: [] };
+
+    const store = dirname(first.path);
+    if (move.dryRun) return { lines: [`relinked ${move.relinks.length} skills in ${store}`] };
+
+    try {
+      const changed = move.relinks.filter(
+        (link, index) => !repoint(link, join(store, `.relocating-${process.pid}-${index}`)),
+      );
+
+      planRelinks(move.to.physical, []);
+
+      const count = move.relinks.length - changed.length;
+      return {
+        lines: [
+          ...(count > 0 ? [`relinked ${count} skills in ${store}`] : []),
+          ...changed.map(({ path }) => `left ${path}: it changed while the checkout moved`),
+        ],
+      };
+    } catch (error) {
+      const launcher = join(move.to.given, "skills/playbook/bin/renga");
+      const words = [launcher, "relocate", move.from.given, move.to.given].map(shellWord);
+      const finish = move.install ? `, finish with ${words.join(" ")}` : "";
+      return { lines: [], failure: `${message(error)}${finish}` };
+    }
+  },
+};
+
+const install: Step = {
+  name: "install",
+  async run(move, io) {
+    if (!move.install) return { lines: [] };
+
+    const lines = [`installed Renga from ${move.to.given}`];
+    if (move.dryRun) return { lines };
+
+    const script = join(move.to.physical, "install.sh");
+    if (!runsFrom(agentLinks(io.env), move.to))
+      return {
+        lines: [],
+        failure: `the skills store no longer runs Renga from ${move.to.given}, run ${script} yourself if it should`,
+      };
+
+    const ran = await read([script], { cwd: io.cwd, env: io.env, deadline: INSTALL_DEADLINE });
+
+    io.err(ran.ok ? `${ran.stdout}${ran.stderr}` : ran.stderr);
+    if (!ran.ok) return { lines: [], failure: describe(ran.failure) };
+
+    return ran.code === 0 ? { lines } : { lines: [], failure: `${script} exited ${ran.code}` };
+  },
+};
+
+const STEPS: readonly Step[] = [relink, facts, repair, carry, audit, settings, install];
 
 function leftoverFiles(move: Move, env: NodeJS.ProcessEnv): { read: string; shown: string }[] {
   const host = environment(env);
@@ -769,6 +919,9 @@ function leftoverFiles(move: Move, env: NodeJS.ProcessEnv): { read: string; show
     ]),
     join(host.codex, "hooks.json"),
     join(host.codex, "rules/renga.rules"),
+    ...["opencode.json", "opencode.jsonc"].map((name) =>
+      join(opencodeConfigDir(env, host.home), name),
+    ),
   ];
 
   const own = [".claude/settings.json", ".claude/settings.local.json", ".git/config"];
@@ -828,7 +981,7 @@ function leftovers(
       return [];
     }
 
-    const json = read.endsWith(".json");
+    const json = /\.jsonc?$/u.test(read);
     const plain = (each: string) => ({ needle: each, form: each });
     const searched = json ? escapedForms(forms) : forms.map(plain);
     const ours = (json ? escapedForms(kept) : kept.map(plain)).map(({ needle }) => needle);
@@ -838,12 +991,13 @@ function leftovers(
   });
 }
 
-async function runSteps(move: Move, io: Io): Promise<number> {
+async function runSteps(move: Move, io: Io, settled: boolean): Promise<number> {
   const left: string[] = [];
   const texts = new Map<string, string>();
-
-  let code = 0;
+  const failed = new Set<Step>();
   for (const step of STEPS) {
+    if (step === install && (!settled || failed.has(relink))) continue;
+
     let outcome: Outcome;
     try {
       outcome = await step.run(move, io);
@@ -859,12 +1013,12 @@ async function runSteps(move: Move, io: Io): Promise<number> {
 
     if (outcome.failure !== undefined) {
       io.err(`relocate: ${step.name}: ${outcome.failure}\n`);
-      code = 1;
+      failed.add(step);
     }
   }
 
   for (const line of [...left, ...leftovers(move, io.env, texts)]) io.out(`${line}\n`);
-  return code;
+  return failed.size > 0 ? 1 : 0;
 }
 
 function missingParents(path: string): string[] {
@@ -881,9 +1035,12 @@ function rename(move: Move, renameFolder: (from: string, to: string) => void): v
   const parent = dirname(move.to.given);
   const made = missingParents(parent);
   try {
+    planRelinks(move.from.physical, move.relinks);
     mkdirSync(parent, { recursive: true });
     renameFolder(move.from.physical, move.to.physical);
   } catch (error) {
+    rmSync(join(move.from.physical, RELINKS), { force: true });
+
     if (before === undefined) rmSync(record, { force: true });
     else replaceDurably(record, before);
 
@@ -965,19 +1122,38 @@ async function firstMove(run: Run, worktrees: readonly string[], io: Io): Promis
     refuse(`machine facts record ${from.given} at a path with a tab or a newline`);
 
   const repairable = worktrees.filter((path) => present(join(path, ".git")));
+  const links = agentLinks(io.env).filter((link) => within(link.leads, from));
+  const install = runsFrom(links, from);
+  if (install) needsOperator(run, io);
+
+  const spellings = spellingsOf(from, recorded);
+  const folds = foldsCase(to.physical);
+  const { placeOf } = placesOf({ from, to, spellings, folds });
+  const relinks = links.flatMap(({ path, text, leads }) => {
+    const target = placeOf(leads);
+    return target === undefined || target === text ? [] : [{ path, text, target }];
+  });
+
+  if (relinks.some((link) => [link.path, link.text, link.target].some(unwritable)))
+    refuse(`a link in ${environment(io.env).agents} holds a tab or a newline`);
+
+  if (relinks.length > 0) writableStore(io.env);
+
   const move: Move = {
     plans,
     from,
     to,
-    spellings: spellingsOf(from, recorded),
+    spellings,
     formerly: [from.physical],
     names: [basename(from.physical)],
     project,
     origin: await origin(from.physical, io),
     worktrees: () => repairable,
     linked: () => worktrees,
+    relinks,
+    install,
     facts: known,
-    folds: foldsCase(to.physical),
+    folds,
     dryRun,
     moved: false,
     write: run.deps.writeTarget ?? writeTarget,
@@ -997,6 +1173,16 @@ async function secondMove(run: Run, rows: readonly Relocation[], io: Io): Promis
   const sources = thisMove(rows);
   const answer = await resolvedProject(to.physical, plans, io);
   const spellings = [...new Set([...sources, from.given])];
+  const folds = foldsCase(to.physical);
+
+  const relinks = plannedRelinks(to.physical);
+  const planned = relinks.some(
+    (link) => basename(link.path) === "playbook" && existsSync(link.target),
+  );
+
+  const install = planned ? rengaCheckout(to.physical) : runsFrom(agentLinks(io.env), to);
+  if (install) needsOperator(run, io);
+
   return {
     plans,
     from,
@@ -1010,8 +1196,10 @@ async function secondMove(run: Run, rows: readonly Relocation[], io: Io): Promis
     origin: await origin(to.physical, io),
     worktrees: () => registeredWorktrees(to.physical, sources),
     linked: () => registeredPlaces(to.physical, sources),
+    relinks,
+    install,
     facts: recordedFacts(plans),
-    folds: foldsCase(to.physical),
+    folds,
     dryRun,
     moved: true,
     write: run.deps.writeTarget ?? writeTarget,
@@ -1031,7 +1219,7 @@ async function relocation(run: Run, decision: Decision, io: Io): Promise<number>
   const settled = run.dryRun ? 0 : settle(move, io);
 
   io.out(`moved ${move.from.given} to ${move.to.given}\n`);
-  return Math.max(settled, await runSteps(move, io));
+  return Math.max(settled, await runSteps(move, io, settled === 0));
 }
 
 function parsed(
@@ -1064,7 +1252,7 @@ export async function relocateVerb(
   args: readonly string[],
   usage: string,
   io: Io,
-  deps: RelocateDeps = { source: import.meta.dir, lockWait: LOCK_WAIT },
+  deps: RelocateDeps = { lockWait: LOCK_WAIT },
 ): Promise<number> {
   const given = parsed(args);
   if (given === undefined) {
