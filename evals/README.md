@@ -12,9 +12,12 @@ skills/playbook/bin/renga eval <case>            run it, print the transcript pa
 skills/playbook/bin/renga eval <case> --grade    also hand the transcript and every saved artifact to a grader
 skills/playbook/bin/renga eval /path/to/case     run a case directory outside evals/cases
 skills/playbook/bin/renga eval <case> --without <skills>    leave the named skills out of the work tree
+skills/playbook/bin/renga eval <case> --grade --trials <n>    run the case n times and count the passing grades
 ```
 
-The harness regression tests run in `renga test`.
+The full form is `renga eval <case> [--grade] [--without <skills>] [--trials <n>]`, with the flags in any order after the case. The harness regression tests run in `renga test`.
+
+One run is no evidence either way, so `--trials <n>`, with n from 2 through 10, runs the case n times, one after another, each trial a complete run in its own run directory. After each trial it prints `trial <i>/<n>: <grade> <run directory>`, then ends with `trials: <passed>/<n> pass` and exits 0 only when every trial passed. Each trial stores its `eval` event as a single run does, so none under `--without`. A trial that fails to run or to grade stops the command with that failure's message and exit code and no `trials:` line, since later trials on a broken harness prove nothing. `--trials` needs `--grade`, because an ungraded trial has no verdict to count.
 
 A withheld run answers whether a skill changes a case's result: run the case once as usual
 and once with `--without` naming one or more skills, comma separated, from the set the case

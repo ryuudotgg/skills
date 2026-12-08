@@ -43,13 +43,20 @@ case "$*" in
   cat > grader-input.txt
   printf 'plans=%s\ntoken=%s\nshell=%s\n' "$PLANS_DIR" "\${GH_TOKEN:-}" "$SHELL" > grader-env.txt
   if [ -n "\${EVAL_RECORD_ENV:-}" ]; then env > grader-full-env.txt; fi
-  case "\${EVAL_GRADE:-pass}" in
+  mode=\${EVAL_GRADE:-pass}
+  if [ -n "\${EVAL_GRADES:-}" ]; then
+    mode=$(head -n 1 "$EVAL_GRADES")
+    tail -n +2 "$EVAL_GRADES" > "$EVAL_GRADES.next"
+    mv "$EVAL_GRADES.next" "$EVAL_GRADES"
+  fi
+  case "$mode" in
     fail) printf 'failed grade\n'; exit 7 ;;
     empty) exit 0 ;;
     long) printf 'Prompt is too long\n'; exit 0 ;;
     count) printf 'PASS one\nPASS two\nPASS three\nPASS 3/3\n'; exit 0 ;;
     failing) printf 'PASS one\nFAIL two\nFAIL 1/2\n'; exit 0 ;;
     uncounted) printf 'PASS one\nPASS two\n'; exit 0 ;;
+    bare) printf 'PASS 1/1'; exit 0 ;;
     *) printf 'PASS test\nPASS 1/1\n'; exit 0 ;;
   esac
   ;;
@@ -766,7 +773,10 @@ test("a withhold refused names the skill or prints usage before any run director
     const result = await run(directory, args);
 
     expect(result.code).toBe(2);
-    expect(result.stderr).toBe("usage: renga eval <case> [--grade] [--without <skills>]\n");
+    expect(result.stderr).toBe(
+      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>]\n",
+    );
+
     expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
   }
 });
@@ -784,6 +794,179 @@ test("a withheld run stores no event and a full run of the same case stores one"
   expect((await run(directory, [], { PLANS_DIR: plans })).code).toBe(0);
   expect(storedEvents(plans, "eval")).toHaveLength(1);
 });
+
+function runDirectories(directory: string): string[] {
+  const parent = join("/tmp/evals", basename(directory));
+  return readdirSync(parent)
+    .filter((name) => name !== "latest")
+    .map((name) => join(parent, name))
+    .sort();
+}
+
+function trialLines(stdout: string): string[] {
+  return stdout.split("\n").filter((line) => line.startsWith("trial "));
+}
+
+function trialOut(line: string): string {
+  return line.split(" ").at(-1)!;
+}
+
+function gradeSequence(...modes: string[]): string {
+  const path = join(temporary, "grades");
+  writeFileSync(path, modes.map((mode) => `${mode}\n`).join(""));
+  return path;
+}
+
+for (const args of [
+  ["--grade", "--trials", "3"],
+  ["--trials", "3", "--grade"],
+])
+  test(`eval <case> ${args.join(" ")} runs three graded trials, one event each`, async () => {
+    const directory = makeCase("trials");
+    const plans = join(temporary, "plans");
+    mkdirSync(plans);
+
+    const result = await run(directory, args, { PLANS_DIR: plans });
+    const lines = trialLines(result.stdout);
+    const outs = lines.map(trialOut);
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(lines).toEqual(outs.map((out, index) => `trial ${index + 1}/3: PASS 1/1 ${out}`));
+    expect(result.stdout).toEndWith(`\nPASS 1/1\n${lines[2]}\ntrials: 3/3 pass\n`);
+
+    expect(new Set(outs).size).toBe(3);
+    expect(runDirectories(directory)).toEqual(outs.toSorted());
+    expect(output(directory)).toBe(outs[2]!);
+
+    for (const out of outs)
+      expect(readFileSync(join(out, "grade.md"), "utf8")).toBe("PASS test\nPASS 1/1\n");
+
+    expect(storedEvents(plans, "eval").map((event) => event.payload)).toEqual(
+      outs.map(() =>
+        expect.objectContaining({
+          case: basename(directory),
+          exit: 0,
+          verdict: "pass",
+          grade: "PASS 1/1",
+        }),
+      ),
+    );
+  });
+
+test("withheld trials count their grades and store no event", async () => {
+  const directory = makeCase("trials-without");
+  const plans = join(temporary, "plans");
+  mkdirSync(plans);
+
+  const result = await run(directory, ["--trials", "2", "--without", "tdd", "--grade"], {
+    PLANS_DIR: plans,
+  });
+
+  expect(result.code).toBe(0);
+  expect(trialLines(result.stdout)).toHaveLength(2);
+  expect(result.stdout).toEndWith("\ntrials: 2/2 pass\n");
+  expect(runDirectories(directory)).toHaveLength(2);
+  expect(storedEvents(plans, "eval")).toEqual([]);
+});
+
+test("a trial that grades FAIL counts against the trials and exits 1", async () => {
+  const directory = makeCase("trials-failing");
+  const plans = join(temporary, "plans");
+  mkdirSync(plans);
+
+  const result = await run(directory, ["--grade", "--trials", "3"], {
+    PLANS_DIR: plans,
+    EVAL_GRADES: gradeSequence("pass", "failing", "pass"),
+  });
+
+  const lines = trialLines(result.stdout);
+  const outs = lines.map(trialOut);
+
+  expect(result.code).toBe(1);
+  expect(lines).toEqual([
+    `trial 1/3: PASS 1/1 ${outs[0]}`,
+    `trial 2/3: FAIL 1/2 ${outs[1]}`,
+    `trial 3/3: PASS 1/1 ${outs[2]}`,
+  ]);
+
+  expect(result.stdout).toEndWith(`${lines[2]}\ntrials: 2/3 pass\n`);
+  expect(result.stderr).toBe(`eval failed: the grader failed 1/2 (${outs[1]})\n`);
+  expect(storedEvents(plans, "eval").map((event) => event.payload.exit)).toEqual([0, 1, 0]);
+});
+
+test("a trial whose grader errors stops the trials with no trials line", async () => {
+  const directory = makeCase("trials-broken");
+  const plans = join(temporary, "plans");
+  mkdirSync(plans);
+
+  const result = await run(directory, ["--grade", "--trials", "3"], {
+    PLANS_DIR: plans,
+    EVAL_GRADES: gradeSequence("pass", "fail", "pass"),
+  });
+
+  const directories = runDirectories(directory);
+
+  expect(result.code).toBe(1);
+  expect(trialLines(result.stdout)).toEqual([`trial 1/3: PASS 1/1 ${directories[0]}`]);
+  expect(result.stdout).not.toContain("trials:");
+  expect(result.stderr).toBe(`grading failed: exit status 7 (${directories[1]})\n`);
+
+  expect(directories).toHaveLength(2);
+  expect(storedEvents(plans, "eval").map((event) => event.payload.exit)).toEqual([0, 1]);
+});
+
+test("a trial whose agent fails stops the trials even with a passing grade", async () => {
+  const directory = makeCase("trials-agent-exit");
+  const result = await run(directory, ["--grade", "--trials", "3"], { EVAL_AGENT_EXIT: "3" });
+  const directories = runDirectories(directory);
+
+  expect(result.code).toBe(1);
+  expect(result.stdout).toEndWith("\nPASS 1/1\n");
+  expect(trialLines(result.stdout)).toEqual([]);
+  expect(result.stdout).not.toContain("trials:");
+
+  expect(result.stderr).toBe(
+    `eval failed: the agent exited with status 3 (${directories[0]}); stderr: ${directories[0]}/stderr.log\n`,
+  );
+
+  expect(directories).toHaveLength(1);
+});
+
+test("a grade with no final newline still leaves each trial line on its own line", async () => {
+  const directory = makeCase("trials-bare");
+  const result = await run(directory, ["--grade", "--trials", "2"], { EVAL_GRADE: "bare" });
+  const lines = trialLines(result.stdout);
+
+  expect(result.code).toBe(0);
+  expect(lines).toHaveLength(2);
+  expect(result.stdout).toContain(`\nPASS 1/1\n${lines[0]}\n`);
+  expect(result.stdout).toEndWith(`\nPASS 1/1\n${lines[1]}\ntrials: 2/2 pass\n`);
+});
+
+for (const args of [
+  ["--trials", "3"],
+  ["--grade", "--trials", "1"],
+  ["--grade", "--trials", "11"],
+  ["--grade", "--trials", "x"],
+  ["--grade", "--trials", "02"],
+  ["--grade", "--trials"],
+  ["--grade", "--trials", "--without", "tdd"],
+  ["--grade", "--trials", "2", "--trials", "3"],
+])
+  test(`eval <case> ${args.join(" ")} exits 2 with usage and no run directory`, async () => {
+    const directory = makeCase("trials-refused");
+    const started = join(temporary, "started.log");
+    const result = await run(directory, args, { EVAL_CLAUDE_LOG: started });
+
+    expect(result.code).toBe(2);
+    expect(result.stderr).toBe(
+      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>]\n",
+    );
+
+    expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
+    expect(existsSync(started)).toBe(false);
+  });
 
 test("arms pins a normalized roster after delivery and extensions", async () => {
   const directory = makeCase("arms");
@@ -1080,7 +1263,10 @@ for (const args of [["ignored", "--grade"], ["--grade", "ignored"], ["--bogus"]]
     const result = await run(directory, args);
 
     expect(result.code).toBe(2);
-    expect(result.stderr).toBe("usage: renga eval <case> [--grade] [--without <skills>]\n");
+    expect(result.stderr).toBe(
+      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>]\n",
+    );
+
     expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
   });
 
@@ -1091,7 +1277,10 @@ test("missing case exits 2 with usage on stderr", async () => {
   });
 
   expect(result.code).toBe(2);
-  expect(result.stderr).toBe("usage: renga eval <case> [--grade] [--without <skills>]\n");
+  expect(result.stderr).toBe(
+    "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>]\n",
+  );
+
   expect(result.stdout).toBe("");
 });
 

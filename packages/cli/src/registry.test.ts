@@ -230,6 +230,8 @@ test("grammars match sample printed lines", () => {
       "  reachable at: /usr/local/bin/gh",
       "  command: command -v gh",
       "  result: /usr/local/bin/gh",
+      "trial 2/3: FAIL 1/2 /tmp/evals/case/20261208T120000Z-2",
+      "trials: 2/3 pass",
     ],
     audit: ["Note: gh pr list failed"],
     dash: [
