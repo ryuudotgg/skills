@@ -66,6 +66,7 @@ type EvalCase = {
   dir: string;
   name: string;
   grade: boolean;
+  trials: number;
   claude: string;
   shell: string;
   hidden: boolean;
@@ -135,37 +136,44 @@ function seedArgv(line: string): string[] | null {
   return parsed;
 }
 
-type Args = { arg: string; grade: boolean; without: string[] };
+type Args = { arg: string; grade: boolean; without: string[]; trials: number };
 
+const trialCount = /^(?:[2-9]|10)$/u;
 function parseArgs(args: readonly string[]): Args | null {
   const [arg, ...flags] = args;
   if (!arg || arg.startsWith("--")) return null;
 
-  const parsed: Args = { arg, grade: false, without: [] };
+  const parsed: Args = { arg, grade: false, without: [], trials: 1 };
+  const seen = new Set<string>();
   for (let index = 0; index < flags.length; index++) {
-    const flag = flags[index];
-    if (flag === "--grade" && !parsed.grade) {
+    const flag = flags[index]!;
+    if (seen.has(flag)) return null;
+
+    seen.add(flag);
+
+    if (flag === "--grade") {
       parsed.grade = true;
       continue;
     }
 
-    const value = flags[index + 1];
-    if (
-      flag !== "--without" ||
-      parsed.without.length ||
-      value === undefined ||
-      value.startsWith("--")
-    )
-      return null;
+    const value = flags[++index];
+    if (flag === "--without" && value !== undefined && !value.startsWith("--")) {
+      const names = value.split(",");
+      if (names.some((name) => !name)) return null;
 
-    const names = value.split(",");
-    if (names.some((name) => !name)) return null;
+      parsed.without = [...new Set(names)];
+      continue;
+    }
 
-    parsed.without = [...new Set(names)];
-    index++;
+    if (flag === "--trials" && value !== undefined && trialCount.test(value)) {
+      parsed.trials = Number(value);
+      continue;
+    }
+
+    return null;
   }
 
-  return parsed;
+  return parsed.trials > 1 && !parsed.grade ? null : parsed;
 }
 
 function linkedSet(ctx: Context, extensions: readonly string[]): string[] {
@@ -182,7 +190,7 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
   const parsed = parseArgs(args);
   if (!parsed) return reject(`usage: ${evalUsage}`);
 
-  const { arg, grade } = parsed;
+  const { arg, grade, trials } = parsed;
   const path = arg.includes("/") ? resolve(arg) : join(ctx.repo, "evals/cases", arg);
   const name = arg.includes("/") ? basename(path) : arg;
   if (!name || name === "." || name === ".." || !isDirectory(path))
@@ -267,6 +275,7 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
     dir,
     name,
     grade,
+    trials,
     claude,
     shell,
     hidden,
@@ -549,6 +558,8 @@ async function grade(selected: EvalCase, out: string, env: NodeJS.ProcessEnv): P
 
   process.stdout.write("\n");
   process.stdout.write(content);
+  if (selected.trials > 1 && content.at(-1) !== 0x0a) process.stdout.write("\n");
+
   return true;
 }
 
@@ -604,7 +615,24 @@ export async function runEval(
 ): Promise<number> {
   const selected = readCase(args, ctx);
   if (!selected) return 2;
+  if (selected.trials === 1) return (await runTrial(selected, ctx, now)).code;
 
+  let passed = 0;
+  for (let trial = 1; trial <= selected.trials; trial++) {
+    const { code, grade, out } = await runTrial(selected, ctx, now);
+    if (grade === null) return code;
+
+    process.stdout.write(`trial ${trial}/${selected.trials}: ${grade} ${out}\n`);
+    if (code === 0) passed++;
+  }
+
+  process.stdout.write(`trials: ${passed}/${selected.trials} pass\n`);
+  return passed === selected.trials ? 0 : 1;
+}
+
+type Trial = { code: number; grade: string | null; out: string };
+
+async function runTrial(selected: EvalCase, ctx: Context, now: () => Date): Promise<Trial> {
   const started = performance.now();
   const out = runDirectory(selected.name, now);
   if (selected.without.length) {
@@ -612,16 +640,32 @@ export async function runEval(
     process.stdout.write(`without: ${selected.without.join(" ")}\n`);
   }
 
-  let code = 1;
+  const trial: Trial = { code: 1, grade: null, out };
   try {
-    code = await executeEval(selected, ctx, out);
-    return code;
+    const code = await executeEval(selected, ctx, out);
+    Object.assign(trial, code === 0 && selected.grade ? judged(out) : { code });
+    return trial;
   } finally {
     if (!selected.without.length && isFile(join(out, "transcript.jsonl"))) {
-      const record = evalRecord(selected, out, code, performance.now() - started);
+      const record = evalRecord(selected, out, trial.code, performance.now() - started);
       await recordEvent("eval", record, { project: AD_HOC_ID, plan: AD_HOC_ID }, process.env);
     }
   }
+}
+
+function judged(out: string): Pick<Trial, "code" | "grade"> {
+  const { verdict, grade } = gradeOf(readFileSync(join(out, "grade.md"), "utf8"));
+  if (grade === null) {
+    reject(`eval failed: the grade has no count (${out})`);
+    return { code: 1, grade: null };
+  }
+
+  if (verdict !== "pass") {
+    reject(`eval failed: the grader failed ${grade.replace(/^FAIL /u, "")} (${out})`);
+    return { code: 1, grade };
+  }
+
+  return { code: 0, grade };
 }
 
 async function executeEval(selected: EvalCase, ctx: Context, out: string): Promise<number> {
@@ -881,19 +925,6 @@ async function executeEval(selected: EvalCase, ctx: Context, out: string): Promi
       reject(`eval failed: the case forbids ${name} but it was called (${out})`);
       return 1;
     }
-  }
-
-  if (!selected.grade) return 0;
-
-  const { verdict, grade: count } = gradeOf(readFileSync(join(out, "grade.md"), "utf8"));
-  if (count === null) {
-    reject(`eval failed: the grade has no count (${out})`);
-    return 1;
-  }
-
-  if (verdict !== "pass") {
-    reject(`eval failed: the grader failed ${count.replace(/^FAIL /u, "")} (${out})`);
-    return 1;
   }
 
   return 0;
