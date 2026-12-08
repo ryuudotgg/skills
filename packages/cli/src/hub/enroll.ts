@@ -760,7 +760,7 @@ async function postJoin(
   const body = {
     request: { ...request, signing: base64(request.signing), wrapping: base64(request.wrapping) },
     mac: base64(await joinMac(invite.secret, request)),
-    signature: base64(await sign(1, "join", keys.sign, canonicalJoin(request))),
+    signature: base64(await sign(client.protocol, "join", keys.sign, canonicalJoin(request))),
     expires: invite.expires,
   };
 
@@ -846,8 +846,8 @@ async function request(deps: Deps, url: string, invite: Invite): Promise<Joining
   )
     refuse("this store belongs to another vault");
 
-  const client = await deps.connect(url);
-  const current = await retiredHere(deps, client, local, stored);
+  const connected = await deps.connect(url);
+  const current = await retiredHere(deps, connected, local, stored);
   const pending = readPending(deps.store);
   const reused = pending?.invite === invite.id ? pending : undefined;
   const { device, keys } =
@@ -856,7 +856,9 @@ async function request(deps: Deps, url: string, invite: Invite): Promise<Joining
       : { device: reused.device, keys: await ownKeys(deps, reused.device) };
 
   const nonce = reused?.nonce ?? randomId();
-  if (reused === undefined) setPending(deps.store, { invite: invite.id, device, nonce });
+  const client = connected.under(reused?.protocol ?? connected.protocol);
+  if (reused === undefined)
+    setPending(deps.store, { invite: invite.id, device, nonce, protocol: client.protocol });
 
   const known =
     reused === undefined
@@ -868,7 +870,7 @@ async function request(deps: Deps, url: string, invite: Invite): Promise<Joining
     await postJoin(client, invite, { device, keys, nonce });
   }
 
-  return { client, invite: invite.id, device, keys, nonce, known };
+  return { client, invite: invite.id, device, keys, nonce, protocol: client.protocol, known };
 }
 
 async function stillJoining(deps: Deps, joining: Joining): Promise<Local> {

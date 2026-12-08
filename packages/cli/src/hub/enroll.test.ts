@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join as joinPath } from "node:path";
 import {
@@ -20,9 +20,9 @@ import {
 } from "@renga/core";
 import { tryLock, withLock } from "../lock.ts";
 import { held } from "../plans/outbox.ts";
-import { openStore } from "../plans/store.ts";
+import { metaValue, openStore, setMeta } from "../plans/store.ts";
 import { startHubFixture, type HubFixture } from "../test/hub-fixture.ts";
-import { connect } from "./client.ts";
+import { connect, type Fetch } from "./client.ts";
 import {
   devices,
   enrolled,
@@ -1307,6 +1307,44 @@ test("a quiet sync runs on an enrolled store a join left a pending row on", asyn
   const device = readLocal(b.deps.store).device;
   if (device === undefined) throw new Error("the join left no device");
 
-  setPending(b.deps.store, { invite: randomId(), device, nonce: randomId() });
+  setPending(b.deps.store, { invite: randomId(), device, nonce: randomId(), protocol: 2 });
   expect((await shortSync(envOf(b, fixture.url))).kind).toBe("synced");
+});
+
+test("a join an older release started resumes under protocol 1 after the hub lifts its hold", async () => {
+  const fixture = await startHubFixture({ protocolMax: "1" });
+  cleanup.push(() => fixture.stop());
+  const { a } = await founded(fixture);
+  const line = await invited(a, fixture.url, "B");
+
+  let dropped = false;
+  const dropping: Fetch = async (url, init) => {
+    if (!dropped && init.method === "POST" && new URL(url).pathname === "/v1/pair") {
+      dropped = true;
+      throw new Error("connection reset");
+    }
+
+    return fetch(url, init);
+  };
+
+  const b = machine({
+    connect: (url) => connect(url, "local", dropping),
+    sleep: () => sync(a.deps, fixture.url),
+  });
+
+  await expect(join(b.deps, fixture.url, line)).rejects.toBeInstanceOf(Offline);
+  const { protocol, ...started } = JSON.parse(metaValue(b.deps.store.db, "pending") ?? "{}");
+  expect(protocol).toBe(1);
+  setMeta(b.deps.store.db, "pending", JSON.stringify(started));
+
+  await fixture.restart({ protocolMax: "2" });
+  writeFileSync(joinPath(fixture.dir, "hub.log"), "");
+  await join(b.deps, fixture.url, line);
+
+  const pairs = readFileSync(joinPath(fixture.dir, "hub.log"), "utf8")
+    .split("\n")
+    .filter((entry) => entry.startsWith("POST /v1/pair "));
+
+  expect(b.lines.at(-1)).toBe("enrolled");
+  expect(pairs).toEqual(["POST /v1/pair 202 - 1"]);
 });

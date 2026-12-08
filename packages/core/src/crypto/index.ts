@@ -9,6 +9,7 @@ export {
   PROTOCOL,
   RECOVERY,
   REFUSALS,
+  isGeneration,
   type Generation,
   type RefusalReason,
 } from "./protocol.ts";

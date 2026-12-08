@@ -1,0 +1,215 @@
+#!/bin/sh
+set -eu
+
+fail() {
+  printf 'verify-generations: %s\n' "$1" >&2
+  exit 1
+}
+
+say() {
+  printf 'verify-generations: %s\n' "$1"
+}
+
+checkout=$(git rev-parse --show-toplevel) || fail 'run it from a checkout of the renga repository'
+bun=$(command -v bun) || fail 'Bun 1.4.0 or newer must be on PATH'
+renga=$checkout/skills/playbook/bin/renga
+
+mkdir -p "/tmp/plans-${PLAN_ID:-verify}"
+root=$(mktemp -d "/tmp/plans-${PLAN_ID:-verify}/generations.XXXXXX")
+hub_pid=
+join_pid=
+
+stop_hub() {
+  [ -n "$hub_pid" ] || return 0
+  kill "$hub_pid" 2>/dev/null || true
+  wait "$hub_pid" 2>/dev/null || true
+  hub_pid=
+}
+
+finish() {
+  if [ -n "$join_pid" ]; then
+    kill "$join_pid" 2>/dev/null || true
+    wait "$join_pid" 2>/dev/null || true
+  fi
+  stop_hub
+  if [ "${GENERATIONS_KEEP:-}" = 1 ]; then
+    printf 'verify-generations: kept %s\n' "$root" >&2
+  else
+    rm -rf "$root"
+  fi
+}
+
+trap finish EXIT
+trap 'exit 130' INT TERM
+
+port=$("$bun" -e 'const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() }); process.stdout.write(String(server.port)); server.stop(true)')
+url=http://127.0.0.1:$port
+log=$root/hub.log
+mkdir -p "$root/hub"
+
+start_hub() {
+  : >"$log"
+  HUB_DATA=$root/hub HUB_LISTEN=127.0.0.1:$port HUB_PROTOCOL_MAX=$1 \
+    "$bun" "$checkout/apps/hub/src/main.ts" >>"$log" 2>&1 &
+  hub_pid=$!
+
+  tries=0
+  until curl -fsS "$url/v1/version" >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || fail "the hub did not start, its log reads: $(cat "$log")"
+    kill -0 "$hub_pid" 2>/dev/null || fail "the hub exited, its log reads: $(cat "$log")"
+    sleep 0.1
+  done
+}
+
+store() {
+  name=$1
+  dir=$root/$name
+  mkdir -p "$dir/home" "$dir/plans/Skills/done"
+  printf 'id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote\n' >"$dir/plans/Skills/index.tsv"
+  printf 'ts\tproject\tid\tevent\tdetail\n' >"$dir/plans/log.tsv"
+}
+
+as() (
+  dir=$root/$1
+  shift
+  exec env -u RENGA_CONF HOME="$dir/home" PLANS_DIR="$dir/plans" HUB_URL="$url" HUB_NETWORK=local \
+    HUB_KEYS=file "$renga" "$@"
+)
+
+requests() {
+  grep -E '^(GET|POST|PUT|DELETE) ' "$log" || true
+}
+
+markers() {
+  "$bun" -e '
+    import { Database } from "bun:sqlite";
+    const [hub, ...stores] = process.argv.slice(1);
+    const seen = new Map();
+    const note = (where, bytes) => {
+      if (bytes === null || bytes === undefined) return;
+      const key = `${where} marker ${new Uint8Array(bytes)[0]}`;
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    };
+    const read = (path, query, where) => {
+      const db = new Database(path, { readonly: true });
+      for (const row of db.query(query).values()) note(where, row[0]);
+      db.close();
+    };
+    read(hub, "SELECT envelope FROM events", "hub events");
+    read(hub, "SELECT envelope FROM blobs", "hub blobs");
+    read(hub, "SELECT entry FROM membership", "hub entries");
+    for (const path of stores) {
+      read(path, "SELECT envelope FROM events WHERE envelope IS NOT NULL", "store events");
+      read(path, "SELECT entry FROM membership", "store entries");
+    }
+    for (const [key, count] of [...seen].sort()) console.log(`${key} ${count}`);
+  ' "$root/hub/hub.db" "$root/a/plans/plans.db" "$root/b/plans/plans.db"
+}
+
+synced() {
+  as "$1" hub sync >"$root/sync.out" 2>&1 || fail "store $1 could not sync: $(cat "$root/sync.out")"
+}
+
+holds() {
+  for name in a b; do
+    grep -q "^$1	$2	" "$root/$name/plans/Skills/index.tsv" || fail "store $name does not hold row $1 $2"
+  done
+}
+
+quarantined() {
+  "$bun" -e '
+    import { Database } from "bun:sqlite";
+    let total = 0;
+    for (const path of process.argv.slice(1)) {
+      const db = new Database(path, { readonly: true });
+      total += db.query("SELECT count(*) FROM events WHERE quarantined IS NOT NULL").values()[0][0];
+      db.close();
+    }
+    console.log(total);
+  ' "$root/a/plans/plans.db" "$root/b/plans/plans.db"
+}
+
+say 'history: a hub held at protocol 1, two stores enroll, write and sync'
+
+start_hub 1
+[ "$(curl -fsS "$url/v1/version" | "$bun" -e 'process.stdout.write(String(JSON.parse(await Bun.stdin.text()).max))')" = 1 ] ||
+  fail 'the held hub does not report max 1'
+
+code=$(sed -n 's/^init code //p' "$log")
+[ -n "$code" ] || fail 'the hub printed no init code'
+
+store a
+store b
+as a plans import >/dev/null
+as b plans import >/dev/null
+as a hub init "$url" --code "$code" --label A >"$root/a-init.out" 2>&1 || fail "hub init failed: $(cat "$root/a-init.out")"
+
+as a hub invite --label B --no-wait >"$root/invite.out" 2>&1 || fail "hub invite failed: $(cat "$root/invite.out")"
+line=$(sed -n "s|^renga hub join $url ||p" "$root/invite.out")
+[ -n "$line" ] || fail "hub invite printed no join line: $(cat "$root/invite.out")"
+
+as b hub join "$url" "$line" >"$root/b-join.out" 2>&1 &
+join_pid=$!
+tries=0
+while kill -0 "$join_pid" 2>/dev/null; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 60 ] || fail 'the join did not finish'
+  as a hub sync >/dev/null 2>&1 || true
+  sleep 0.5
+done
+joined=0
+wait "$join_pid" || joined=$?
+join_pid=
+[ "$joined" = 0 ] || fail "hub join failed: $(cat "$root/b-join.out")"
+grep -qx enrolled "$root/b-join.out" || fail "the join did not print enrolled: $(cat "$root/b-join.out")"
+
+as a plans add Skills from-a P2 S >/dev/null 2>&1 || fail 'store a could not write an event'
+printf -- '---\nid: 001\nslug: from-a\nproject: Skills\npri: P2\neffort: S\nsurface: the verify fixture\n---\n\n# 001 from-a\n\nwritten under generation 1\n' >"$root/a/plans/Skills/001-from-a.md"
+as a plans lint Skills 001 >"$root/lint.out" 2>&1 || fail "store a could not lint the plan file it wrote: $(cat "$root/lint.out")"
+synced a
+synced b
+as b plans add Skills from-b P2 S >/dev/null 2>&1 || fail 'store b could not write an event'
+synced b
+synced a
+holds 001 from-a
+holds 002 from-b
+as b plans show Skills 001 2>&1 | grep -q 'written under generation 1' || fail 'store b cannot read the plan file store a wrote'
+
+spoken=$(requests | awk '{ print $NF }' | sort -u)
+[ "$spoken" = 1 ] || fail "the held hub logged requests under protocols: $(printf '%s' "$spoken" | tr '\n' ' ')"
+[ "$(quarantined)" = 0 ] || fail 'a store quarantined events in the history stage'
+
+markers >"$root/markers.out"
+grep -q '^hub events marker 1 ' "$root/markers.out" || fail 'the hub holds no events'
+grep -q '^hub blobs marker 1 ' "$root/markers.out" || fail 'the hub holds no blobs'
+grep -q '^store entries marker 1 ' "$root/markers.out" || fail 'the stores hold no membership entries'
+if grep -v ' marker 1 ' "$root/markers.out" | grep -q .; then
+  fail "an artifact carries another marker than 1: $(grep -v ' marker 1 ' "$root/markers.out" | tr '\n' ' ')"
+fi
+say "history: $(requests | wc -l | tr -d ' ') requests under protocol 1, no quarantine, every artifact at marker 1"
+
+say 'wire: the hub starts again without the hold and both stores sync'
+
+stop_hub
+start_hub ''
+[ "$(curl -fsS "$url/v1/version" | "$bun" -e 'process.stdout.write(String(JSON.parse(await Bun.stdin.text()).max))')" = 2 ] ||
+  fail 'the hub without the hold does not report max 2'
+: >"$log"
+
+as a plans add Skills from-wire P2 S >/dev/null 2>&1 || fail 'store a could not write an event over protocol 2'
+synced a
+synced b
+holds 003 from-wire
+
+after=$(requests | grep -v '^GET /v1/version ' || true)
+printf '%s\n' "$after" | grep -q '^POST /v1/events 2' || fail 'no event was pushed over protocol 2'
+spoken=$(printf '%s\n' "$after" | awk '{ print $NF }' | sort -u)
+[ "$spoken" = 2 ] || fail "requests after the version request spoke protocols: $(printf '%s' "$spoken" | tr '\n' ' ')"
+if printf '%s\n' "$after" | awk '$3 !~ /^2/' | grep -q .; then
+  fail "the hub refused requests over protocol 2: $(printf '%s\n' "$after" | awk '$3 !~ /^2/' | tr '\n' ' ')"
+fi
+[ "$(quarantined)" = 0 ] || fail 'a store quarantined events in the wire stage'
+say "wire: $(printf '%s\n' "$after" | wc -l | tr -d ' ') requests after the version request, all under protocol 2"
+
+say 'passed'

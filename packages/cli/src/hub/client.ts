@@ -8,7 +8,17 @@ import {
   type Clock,
   type Network,
 } from "./network.ts";
-import { PROTOCOL, canonicalRequest, parseId, sign, type Id, type SigningKeys } from "@renga/core";
+import {
+  NAMES,
+  PROTOCOL,
+  canonicalRequest,
+  isGeneration,
+  parseId,
+  sign,
+  type Generation,
+  type Id,
+  type SigningKeys,
+} from "@renga/core";
 
 export type HubSigner = { readonly device: Id | "recovery"; readonly keys: SigningKeys };
 
@@ -17,6 +27,8 @@ export type Method = "GET" | "POST" | "PUT" | "DELETE";
 export type HubClient = {
   readonly url: string;
   readonly incarnation: Id;
+  readonly protocol: Generation;
+  readonly under: (protocol: Generation) => HubClient;
   readonly call: (
     method: Method,
     path: string,
@@ -208,7 +220,9 @@ async function send(
   return response;
 }
 
-function versionOf(body: Record<string, unknown>): { min: number; max: number; incarnation: Id } {
+type Spoken = { readonly min: number; readonly max: number; readonly incarnation: Id };
+
+function versionOf(body: Record<string, unknown>): Spoken {
   const { min, max, incarnation } = body;
   if (typeof min !== "number" || typeof max !== "number" || typeof incarnation !== "string")
     throw new Offline("the hub's version answer does not parse");
@@ -218,6 +232,14 @@ function versionOf(body: Record<string, unknown>): { min: number; max: number; i
   } catch {
     throw new Offline("the hub's version answer does not parse");
   }
+}
+
+function highestShared(spoken: Spoken): Generation {
+  const highest = Math.min(PROTOCOL, spoken.max);
+  if (!isGeneration(highest) || highest < spoken.min)
+    throw new Offline(`hub speaks ${spoken.min}..${spoken.max}, this release speaks ${PROTOCOL}`);
+
+  return highest;
 }
 
 export async function connect(
@@ -230,7 +252,7 @@ export async function connect(
 ): Promise<HubClient> {
   const url = hubUrl(raw);
   const origin = url.origin;
-  async function version(until = deadline): Promise<Id> {
+  async function version(until = deadline): Promise<Spoken & { protocol: Generation }> {
     const reply = await send(
       fetcher,
       await admitted(url, network, resolve, until, clock),
@@ -241,10 +263,7 @@ export async function connect(
     );
 
     const spoken = versionOf(await parsed(reply));
-    if (PROTOCOL < spoken.min || PROTOCOL > spoken.max)
-      throw new Offline(`hub speaks ${spoken.min}..${spoken.max}, this release speaks ${PROTOCOL}`);
-
-    return spoken.incarnation;
+    return { ...spoken, protocol: highestShared(spoken) };
   }
 
   async function once(
@@ -252,13 +271,15 @@ export async function connect(
     path: string,
     text: string,
     signer: HubSigner | undefined,
+    protocol: Generation,
     incarnation: Id,
     until: number,
   ): Promise<Response> {
     const target = await admitted(url, network, resolve, until, clock);
+    const prefix = NAMES[protocol].header;
     const headers: Record<string, string> = {
       "content-type": "application/json",
-      "x-skills-protocol": String(PROTOCOL),
+      [`${prefix}protocol`]: String(protocol),
     };
 
     if (signer !== undefined) {
@@ -272,10 +293,10 @@ export async function connect(
         incarnation,
       });
 
-      headers["x-skills-device"] = signer.device;
-      headers["x-skills-time"] = String(time);
-      headers["x-skills-signature"] = Buffer.from(
-        await sign(1, "request", signer.keys, message),
+      headers[`${prefix}device`] = signer.device;
+      headers[`${prefix}time`] = String(time);
+      headers[`${prefix}signature`] = Buffer.from(
+        await sign(protocol, "request", signer.keys, message),
       ).toString("base64");
     }
 
@@ -289,21 +310,35 @@ export async function connect(
     );
   }
 
-  let incarnation = await version();
-  return {
-    url: origin,
-    get incarnation() {
-      return incarnation;
-    },
-    async call(method, path, body, signer, until = deadline) {
-      const text = body === undefined ? "" : JSON.stringify(body);
-      const response = await once(method, path, text, signer, incarnation, until);
-      const answered = response.headers.get("x-skills-incarnation");
-      if (signer === undefined || answered === null || answered === incarnation || response.ok)
-        return parsed(response);
+  let { incarnation, protocol } = await version();
 
-      incarnation = await version(until);
-      return parsed(await once(method, path, text, signer, incarnation, until));
-    },
-  };
+  function client(pinned: Generation | undefined): HubClient {
+    const speaking = () => pinned ?? protocol;
+
+    return {
+      url: origin,
+      get incarnation() {
+        return incarnation;
+      },
+      get protocol() {
+        return speaking();
+      },
+      under: client,
+      async call(method, path, body, signer, until = deadline) {
+        const text = body === undefined ? "" : JSON.stringify(body);
+        const sent = speaking();
+        const response = await once(method, path, text, signer, sent, incarnation, until);
+
+        const answered = response.headers.get(`${NAMES[sent].header}incarnation`);
+        const outranged = response.status === 426 && pinned === undefined;
+        const moved = signer !== undefined && answered !== null && answered !== incarnation;
+        if (response.ok || !(outranged || moved)) return parsed(response);
+
+        ({ incarnation, protocol } = await version(until));
+        return parsed(await once(method, path, text, signer, speaking(), incarnation, until));
+      },
+    };
+  }
+
+  return client(undefined);
 }
