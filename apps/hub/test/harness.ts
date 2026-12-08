@@ -4,6 +4,7 @@ import {
   epochKey,
   hex,
   leaseKey,
+  NAMES,
   randomId,
   recoveryKeys,
   recoverySecret,
@@ -20,6 +21,7 @@ import {
   type AuthorTail,
   type Bytes,
   type EpochKey,
+  type Generation,
   type Id,
   type LaterDraft,
   type Membership,
@@ -30,7 +32,11 @@ import { Database } from "bun:sqlite";
 import { afterEach, setSystemTime } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { startHubFixture, type HubFixture } from "../../../packages/cli/src/test/hub-fixture.ts";
+import {
+  startHubFixture,
+  type HubFixture,
+  type HubFixtureOptions,
+} from "../../../packages/cli/src/test/hub-fixture.ts";
 import { ChainMemo } from "../src/chain.ts";
 import { SKEW } from "../src/store.ts";
 import { toBase64 } from "../src/wire.ts";
@@ -68,12 +74,16 @@ export type Reply = {
   readonly text: string;
   readonly json: Record<string, unknown>;
   readonly incarnation: string | null;
+  readonly headers: Headers;
 };
 
 export type SignOptions = {
   readonly time?: number;
   readonly incarnation?: Id;
   readonly protocol?: string;
+  readonly wire?: Generation;
+  readonly domain?: Generation;
+  readonly headers?: Record<string, string>;
 };
 
 let lastTime = 0;
@@ -134,7 +144,15 @@ export async function prepare(
   options: SignOptions = {},
 ): Promise<Prepared> {
   const text = body === undefined ? "" : JSON.stringify(body);
-  const headers: Record<string, string> = { "content-type": "application/json" };
+  const wire = options.wire ?? 1;
+  const prefix = NAMES[wire].header;
+  const protocol = options.protocol ?? String(wire);
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    ...(options.wire === undefined ? {} : { [`${prefix}protocol`]: protocol }),
+    ...options.headers,
+  };
+
   if (signer === undefined) return { method, path, body: text, headers };
 
   const time = options.time ?? freshTime();
@@ -154,10 +172,12 @@ export async function prepare(
     body: text,
     headers: {
       ...headers,
-      "x-skills-protocol": options.protocol ?? "1",
-      "x-skills-device": device,
-      "x-skills-time": String(time),
-      "x-skills-signature": toBase64(await sign(1, "request", signer.sign, message)),
+      [`${prefix}protocol`]: protocol,
+      [`${prefix}device`]: device,
+      [`${prefix}time`]: String(time),
+      [`${prefix}signature`]: toBase64(
+        await sign(options.domain ?? wire, "request", signer.sign, message),
+      ),
     },
   };
 }
@@ -183,6 +203,7 @@ export async function deliver(hub: HubFixture, prepared: Prepared): Promise<Repl
     text,
     json,
     incarnation: response.headers.get("x-skills-incarnation"),
+    headers: response.headers,
   };
 }
 
@@ -363,7 +384,12 @@ export async function leaseOf(vault: Vault, project: string, plan: string): Prom
   return leaseKey(await subkey(1, first, "leases"), project, plan);
 }
 
-export async function joinBody(device: Device, invite: Id, expires = Date.now() + 60 * 60 * 1000) {
+export async function joinBody(
+  device: Device,
+  invite: Id,
+  expires = Date.now() + 60 * 60 * 1000,
+  domain: Generation = 1,
+) {
   const request = {
     invite,
     device: device.id,
@@ -372,7 +398,7 @@ export async function joinBody(device: Device, invite: Id, expires = Date.now() 
     nonce: randomId(),
   };
 
-  const signature = await sign(1, "join", device.sign, canonicalJoin(request));
+  const signature = await sign(domain, "join", device.sign, canonicalJoin(request));
   return {
     request: {
       ...request,
@@ -392,8 +418,8 @@ export function hubPool() {
     await Promise.all(hubs.splice(0).map((hub) => hub.stop()));
   });
 
-  const hub = async () => {
-    const started = await startHubFixture();
+  const hub = async (options?: HubFixtureOptions) => {
+    const started = await startHubFixture(options);
     hubs.push(started);
     return started;
   };

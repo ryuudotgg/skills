@@ -1,4 +1,5 @@
-import { CryptoRefusal, PROTOCOL, type RefusalReason } from "@renga/core";
+import { CryptoRefusal, type RefusalReason } from "@renga/core";
+import type { Range } from "./protocol.ts";
 
 const HUB_REASONS = {
   malformed: [400, "the request does not parse"],
@@ -101,8 +102,8 @@ export function asRefusal(error: unknown, detail: Detail = {}): Refusal | undefi
   return undefined;
 }
 
-export function protocolSentence(spoken: string): string {
-  return `hub speaks ${PROTOCOL}..${PROTOCOL}, this release speaks ${spoken}`;
+export function protocolSentence(range: Range, spoken: string): string {
+  return `hub speaks ${range.min}..${range.max}, this release speaks ${spoken}`;
 }
 
 export function refusalJson(refusal: Refusal): Readonly<Record<string, unknown>> {
