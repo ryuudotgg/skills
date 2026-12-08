@@ -394,6 +394,18 @@ describe("keychain", () => {
     expect(held("skills-hub", device)).toEqual(bytes(former));
   });
 
+  test("an unreadable skills-hub item does not block a complete renga pair", async () => {
+    const device = randomId();
+    const kept = await fresh();
+    seed("renga", device, kept);
+    mkdirSync(join(env.STUB_ITEMS ?? "", "skills-hub"), { recursive: true });
+    writeFileSync(join(env.STUB_ITEMS ?? "", "skills-hub", `${device}.sign`), "zz");
+
+    expect(same(await keyStore(env, "darwin").read(device), kept)).toBe(true);
+    expect(held("renga", device)).toEqual(bytes(kept));
+    expect(held("skills-hub", device)).toEqual({ sign: digest("zz") });
+  });
+
   test("a renga half pair that differs from skills-hub is refused, not replaced", async () => {
     const device = randomId();
     const half = await fresh();

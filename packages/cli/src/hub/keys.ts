@@ -262,11 +262,10 @@ async function find(store: Backend | undefined, device: Id): Promise<Pair> {
 }
 
 async function look(stores: Stores, device: Id): Promise<Found> {
-  const [current, former] = await Promise.all([
-    find(stores.current, device),
-    find(stores.former, device),
-  ]);
+  const current = await find(stores.current, device);
+  if (!complete(current)) return { current, former: await find(stores.former, device) };
 
+  const former = await find(stores.former, device).catch(() => ({}));
   return { current, former };
 }
 
