@@ -685,6 +685,21 @@ test("a run that never starts the agent records no eval event", async () => {
   expect(result.code).toBe(2);
   expect(storedEvents(plans, "eval")).toEqual([]);
 
+  const unnamed = codexCase("codex-nomodel");
+  const nomodel = await run(unnamed, ["--host", "codex", "--grade"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "nomodel",
+  });
+
+  expect(nomodel.code).toBe(1);
+  expect(nomodel.stderr).toBe(
+    `eval failed: the transcript names no model (${output(unnamed)}); events: ${output(unnamed)}/events.jsonl\n`,
+  );
+
+  expect(existsSync(join(output(unnamed), "grade.md"))).toBe(false);
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
   const header = codexCase("codex-header");
   const started = await run(header, ["--host", "codex"], {
     ...codexEnv(),
@@ -812,6 +827,21 @@ test("a withheld run stores no event and a full run of the same case stores one"
   expect(withheld.stdout).toStartWith("without: tdd\n");
   expect(storedEvents(plans, "eval")).toEqual([]);
 
+  const unnamed = codexCase("codex-nomodel");
+  const nomodel = await run(unnamed, ["--host", "codex", "--grade"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "nomodel",
+  });
+
+  expect(nomodel.code).toBe(1);
+  expect(nomodel.stderr).toBe(
+    `eval failed: the transcript names no model (${output(unnamed)}); events: ${output(unnamed)}/events.jsonl\n`,
+  );
+
+  expect(existsSync(join(output(unnamed), "grade.md"))).toBe(false);
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
   const header = codexCase("codex-header");
   const started = await run(header, ["--host", "codex"], {
     ...codexEnv(),
@@ -898,6 +928,21 @@ test("withheld trials count their grades and store no event", async () => {
   expect(trialLines(result.stdout)).toHaveLength(2);
   expect(result.stdout).toEndWith("\ntrials: 2/2 pass\n");
   expect(runDirectories(directory)).toHaveLength(2);
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
+  const unnamed = codexCase("codex-nomodel");
+  const nomodel = await run(unnamed, ["--host", "codex", "--grade"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "nomodel",
+  });
+
+  expect(nomodel.code).toBe(1);
+  expect(nomodel.stderr).toBe(
+    `eval failed: the transcript names no model (${output(unnamed)}); events: ${output(unnamed)}/events.jsonl\n`,
+  );
+
+  expect(existsSync(join(output(unnamed), "grade.md"))).toBe(false);
   expect(storedEvents(plans, "eval")).toEqual([]);
 
   const header = codexCase("codex-header");
@@ -1755,7 +1800,9 @@ if [ "\${EVAL_CODEX_LEAD:-plain}" = header ]; then
 elif [ "\${EVAL_CODEX_LEAD:-plain}" != norollout ]; then
   {
     printf '%s\\n' '{"type":"session_meta","payload":{"id":"lead-thread"}}'
-    printf '%s\\n' '{"type":"turn_context","payload":{"model":"gpt-stub"}}'
+    if [ "\${EVAL_CODEX_LEAD:-plain}" != nomodel ]; then
+      printf '%s\\n' '{"type":"turn_context","payload":{"model":"gpt-stub"}}'
+    fi
     printf '%s\\n' '{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"c1","input":"cat .agents/skills/playbook/SKILL.md"}}' '{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c1","output":"{\\"exit_code\\":0,\\"output\\":\\"name: playbook\\"}"}}'
     printf '%s\\n' '{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"done"}}'
   } > "$sessions/rollout-2026-12-09T00-00-01-lead-thread.jsonl"
@@ -1942,6 +1989,21 @@ test("a codex lead that leaves no rollout fails the trial", async () => {
 
   expect(storedEvents(plans, "eval")).toEqual([]);
 
+  const unnamed = codexCase("codex-nomodel");
+  const nomodel = await run(unnamed, ["--host", "codex", "--grade"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "nomodel",
+  });
+
+  expect(nomodel.code).toBe(1);
+  expect(nomodel.stderr).toBe(
+    `eval failed: the transcript names no model (${output(unnamed)}); events: ${output(unnamed)}/events.jsonl\n`,
+  );
+
+  expect(existsSync(join(output(unnamed), "grade.md"))).toBe(false);
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
   const header = codexCase("codex-header");
   const started = await run(header, ["--host", "codex"], {
     ...codexEnv(),
@@ -2113,4 +2175,34 @@ test("a case that lists codex beside claude flags or hide still runs on claude",
   const flagged = codexCase("claude-flags");
   writeFileSync(join(flagged, "flags"), "--verbose\n");
   expect((await run(flagged)).code).toBe(0);
+});
+
+test("a paired codex run links each side's text, counts no agents and points hooks at that side", async () => {
+  const repo = await pairedRepo();
+  const directory = codexCase("codex-paired");
+  const rule = join(temporary, "rule.md");
+  writeFileSync(rule, "keep rule\n");
+
+  const result = await runPaired(
+    repo,
+    directory,
+    ["--host", "codex", "--grade", "--trials", "2", "--against", "HEAD", "--rule", rule],
+    codexEnv(),
+  );
+
+  const outs = trialLines(result.stdout).map(trialOut);
+
+  expect(result.code).toBe(0);
+  expect(outs).toHaveLength(4);
+
+  for (const [index, out] of outs.entries()) {
+    const alpha = readFileSync(join(out, "work/app/.agents/skills/alpha/SKILL.md"), "utf8");
+    expect(alpha).toContain(index < 2 ? "tree text" : "ref\n");
+
+    expect(readFileSync(join(out, "text.txt"), "utf8")).not.toContain(" agents/");
+    expect(existsSync(join(out, "work/app/.claude"))).toBe(false);
+    expect(readFileSync(join(out, "codex-home/hooks.json"), "utf8")).toContain(
+      ` '--root' ${shellQuote(join(out, "text/skills"))} hook session-start`,
+    );
+  }
 });

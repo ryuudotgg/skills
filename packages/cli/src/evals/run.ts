@@ -1064,6 +1064,11 @@ async function executeEval(
     return 1;
   }
 
+  if (selected.host !== "claude" && !leads[selected.host].models(transcript).length) {
+    reject(`eval failed: the transcript names no model (${out}); events: ${out}/events.jsonl`);
+    return 1;
+  }
+
   for (const [file, argv] of [
     ["status.txt", ["status", "--short"]],
     ["commits.txt", ["rev-list", "--count", "--all", "--not", baseline]],
