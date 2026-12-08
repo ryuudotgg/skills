@@ -180,9 +180,6 @@ async function extendChain(
       : await verified(all);
 
   const fresh = next.kind === "founded" ? next.membership.entries.slice(stored.length) : [];
-  const later = fresh.find((entry) => entry.generation !== 1);
-  if (later !== undefined) throw new Refusal("malformed", { entry: later.index });
-
   sealedLabels(fresh);
 
   return { chain: next, fresh };
