@@ -96,7 +96,7 @@ export function readLocal(store: Store): Local {
 export async function verifiedLocal(local: Local): Promise<Membership | undefined> {
   if (local.checkpoint === undefined) return undefined;
   if (local.wires.length !== local.checkpoint.length) throw new ForkDetected();
-  return verifyChain(local.wires, local.checkpoint);
+  return verifyChain(1, local.wires, local.checkpoint);
 }
 
 export function setDevice(store: Store, device: Id): void {
@@ -235,7 +235,7 @@ export async function epochKeys(
 ): Promise<Map<number, EpochKey>> {
   const keys = new Map<number, EpochKey>();
   for (const wrap of membership.wraps.get(recipient) ?? [])
-    for (const key of await unwrapBundle(wrapping, wrap)) keys.set(key.epoch, key);
+    for (const key of await unwrapBundle(1, wrapping, wrap)) keys.set(key.epoch, key);
 
   return keys;
 }
@@ -266,7 +266,7 @@ function labelData(device: Id): string {
 }
 
 export async function sealLabel(key: EpochKey, device: Id, label: string): Promise<Bytes> {
-  return seal(await subkey(key, "labels"), new TextEncoder().encode(label), labelData(device));
+  return seal(await subkey(1, key, "labels"), new TextEncoder().encode(label), labelData(device));
 }
 
 export async function openLabel(
@@ -278,7 +278,7 @@ export async function openLabel(
     if (key === undefined) return undefined;
 
     const text = new TextDecoder().decode(
-      await open(await subkey(key, "labels"), member.label, labelData(member.id)),
+      await open(await subkey(1, key, "labels"), member.label, labelData(member.id)),
     );
 
     return text === "" ? undefined : text;

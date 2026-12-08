@@ -12,15 +12,13 @@ import {
   type Id,
 } from "./bytes.ts";
 import { EpochKey, envelopeEpoch, hkdf, openWith, sealWith } from "./envelope.ts";
-import { DOMAINS, LABELS, LAYOUT, checkEpoch, refuse } from "./protocol.ts";
+import { LAYOUT, NAMES, checkEpoch, refuse, type Domain, type Generation } from "./protocol.ts";
 
 type Curve = "Ed25519" | "X25519";
 
 export type SigningKeys = { readonly privateKey: CryptoKey; readonly publicKey: Bytes };
 
 export type WrappingKeys = { readonly privateKey: CryptoKey; readonly publicKey: Bytes };
-
-export type Domain = keyof typeof DOMAINS;
 
 export type Recipient = Id | "recovery";
 
@@ -115,11 +113,12 @@ export function importWrapping(pkcs8: Uint8Array): Promise<WrappingKeys> {
   return seeded("X25519", seedOf("X25519", pkcs8), true);
 }
 
-function domainMessage(domain: Domain, message: Uint8Array): Bytes {
-  return concat(utf8(DOMAINS[domain]), [0], message);
+function domainMessage(generation: Generation, domain: Domain, message: Uint8Array): Bytes {
+  return concat(utf8(NAMES[generation].domains[domain]), [0], message);
 }
 
 export async function signAs(
+  generation: Generation,
   domain: Domain,
   keys: SigningKeys,
   message: Uint8Array,
@@ -127,13 +126,14 @@ export async function signAs(
   const signature = await crypto.subtle.sign(
     "Ed25519",
     keys.privateKey,
-    domainMessage(domain, message),
+    domainMessage(generation, domain, message),
   );
 
   return new Uint8Array(signature);
 }
 
 export async function verifies(
+  generation: Generation,
   domain: Domain,
   publicKey: Uint8Array,
   message: Uint8Array,
@@ -147,7 +147,7 @@ export async function verifies(
       "Ed25519",
       key,
       own(signature),
-      domainMessage(domain, message),
+      domainMessage(generation, domain, message),
     );
   } catch {
     return false;
@@ -155,23 +155,26 @@ export async function verifies(
 }
 
 export function sign(
+  generation: Generation,
   domain: "request" | "join",
   keys: SigningKeys,
   message: Uint8Array,
 ): Promise<Bytes> {
-  return signAs(domain, keys, message);
+  return signAs(generation, domain, keys, message);
 }
 
 export async function verify(
+  generation: Generation,
   domain: "request" | "join",
   publicKey: Uint8Array,
   message: Uint8Array,
   signature: Uint8Array,
 ): Promise<void> {
-  if (!(await verifies(domain, publicKey, message, signature))) refuse("signature");
+  if (!(await verifies(generation, domain, publicKey, message, signature))) refuse("signature");
 }
 
 async function wrapKey(
+  generation: Generation,
   privateKey: CryptoKey,
   peer: Uint8Array,
   ephemeral: Uint8Array,
@@ -184,7 +187,7 @@ async function wrapKey(
     256,
   );
 
-  return hkdf(new Uint8Array(shared), LABELS.wrap, concat(ephemeral, recipient));
+  return hkdf(new Uint8Array(shared), NAMES[generation].labels.wrap, concat(ephemeral, recipient));
 }
 
 function wrapAssociated(epoch: number, recipient: Recipient): string {
@@ -204,6 +207,7 @@ export function bundlePlaintext(keys: readonly EpochKey[]): Bytes {
 
 export async function wrapBundleWith(
   entropy: Entropy,
+  generation: Generation,
   recipient: { readonly id: Recipient; readonly wrapping: Uint8Array },
   keys: readonly EpochKey[],
 ): Promise<Wrap> {
@@ -211,6 +215,7 @@ export async function wrapBundleWith(
   const epoch = keys.at(-1)?.epoch ?? 0;
   const ephemeral = await seeded("X25519", entropy(LAYOUT.key), false);
   const key = await wrapKey(
+    generation,
     ephemeral.privateKey,
     recipient.wrapping,
     ephemeral.publicKey,
@@ -229,17 +234,26 @@ export async function wrapBundleWith(
 }
 
 export function wrapBundle(
+  generation: Generation,
   recipient: { readonly id: Recipient; readonly wrapping: Uint8Array },
   keys: readonly EpochKey[],
 ): Promise<Wrap> {
-  return wrapBundleWith(systemEntropy, recipient, keys);
+  return wrapBundleWith(systemEntropy, generation, recipient, keys);
 }
 
-export async function unwrapBundle(keys: WrappingKeys, wrap: Wrap): Promise<EpochKey[]> {
+export async function unwrapBundle(
+  generation: Generation,
+  keys: WrappingKeys,
+  wrap: Wrap,
+): Promise<EpochKey[]> {
   const epoch = envelopeEpoch(wrap.envelope);
-  const key = await wrapKey(keys.privateKey, wrap.ephemeral, wrap.ephemeral, keys.publicKey).catch(
-    () => refuse("bundle-malformed"),
-  );
+  const key = await wrapKey(
+    generation,
+    keys.privateKey,
+    wrap.ephemeral,
+    wrap.ephemeral,
+    keys.publicKey,
+  ).catch(() => refuse("bundle-malformed"));
 
   const plaintext = await openWith(
     key,

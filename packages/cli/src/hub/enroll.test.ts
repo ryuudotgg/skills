@@ -148,7 +148,7 @@ async function postJoin(url: string, line: string, forged: Forged = {}): Promise
     body: JSON.stringify({
       request: { ...request, signing: base64(request.signing), wrapping: base64(request.wrapping) },
       mac: base64(mac),
-      signature: base64(await sign("join", signing, canonicalJoin(request))),
+      signature: base64(await sign(1, "join", signing, canonicalJoin(request))),
       expires: parsed.expires,
     }),
   });
@@ -497,13 +497,14 @@ async function forkUnder(b: Machine, a: Machine, url: string, code: string): Pro
   const theirs = new Set([own, readLocal(b.deps.store).device]);
   const c = [...membership.devices.keys()].find((id) => !theirs.has(id)) ?? "";
   const wire = await signEntry(
+    1,
     { kind: "device", id: own, keys: keys.sign },
     { kind: "revocation", revoked: c as never, cutoff: null, key: epochKey(2) },
     membership,
   );
 
   const wires = [...local.wires, wire];
-  adopt(b.deps.store, wires, await verifyChain(wires, membership.checkpoint));
+  adopt(b.deps.store, wires, await verifyChain(1, wires, membership.checkpoint));
 }
 
 test("join with lost keys still checks the chain", async () => {

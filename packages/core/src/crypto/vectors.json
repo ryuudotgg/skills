@@ -1,4 +1,51 @@
 {
+  "names": {
+    "entropy": [
+      "2909ec355ddce665d7916bb84efc300efc2d98d2a4ba766cd43c4bc9268b7cf1",
+      "19d7848fc89bbee5c3ec447f2670619ab404cc50807803e9a56320673964b114",
+      "d03fca3a345992e2355df990fbfd5eb9d306c6d77541a06c695bd3fa0c531c6a",
+      "dbcb95cd9e18933a8c4d1c99608f3a084b45a77ddd803e4b30424068b76f8b42"
+    ],
+    "secret": "2909ec355ddce665d7916bb84efc300efc2d98d2a4ba766cd43c4bc9268b7cf1",
+    "signingPublic": "b79ecf5c53fc4842972faabaacaa3853c3f1c0250eed459b9cc8ae3c76b0cf16",
+    "wrappingPublic": "a06bebf467b2285ce24413e017f8b0cbe4175efaa433fc762380f703aa45417c",
+    "ephemeral": "54e52ca082c5af1b2eb2610a2e7385b0b13742667777202f3904d4b6ca55e93b",
+    "message": "the names one generation signs under",
+    "labels": {
+      "1": {
+        "events": "4e3cbe605f889b878ab773443d6a5692bdcff49f53977486ab2b981c73355a24",
+        "blobs": "a6a3e737d33d9dbc0c560a02aa65096970fafa38d62c7f70fcd4431f64cc31c6",
+        "labels": "0a55caa1bb632fb57bd781e9fba8e8e5ad07504f178ce22c07c327926df2ae05",
+        "leases": "297cbb84054de4758d5dd5d45d6d6a4cdd1cb324876bb1aa9e18ed52227f53c9",
+        "wrap": "6655ec266ebf34c8abb1939b07ef5029d97f5610305d901980d39da9465af0ad",
+        "recoverSign": "085f02a9293f5d1d8577710841e99b649c336f2ce5340d46f7397d41bad8a1d8",
+        "recoverWrap": "da7f3295ef44b6e3a2f6fcf89b76a79ecd19f51d62ac5af1629f279878c072d1"
+      },
+      "2": {
+        "events": "b22fc46b7d5043e07a2e5e5daf354b8a8ea96b8326511fc1edc2e8279fcb8573",
+        "blobs": "fa5498f132eef678c5b5c15827aec43f6c9702c7b67417ea40c061e1014acb70",
+        "labels": "b23a922c60ccccb2c1d8c2dd4a4fe20a65b18dc5bef418b80d35760111235383",
+        "leases": "f41e39c2a347d32a20e6eae9d2b837a8463e1a7d1bf4a964bfbd9f5b74f06d42",
+        "wrap": "888062ea40bec9042fcffe1e60394bcb0ce0b881d80c7a541f6094e4a3e85f20",
+        "recoverSign": "8d88c8fc9cf27b2d47dd3d226a7d3baa282ba1402c39b2e0c9cf58906bc18c23",
+        "recoverWrap": "69903e4ef810286e628c7862a3f21c40f002181f62fc37fcfcaa06537bcb1a0f"
+      }
+    },
+    "signatures": {
+      "1": {
+        "request": "a8f7f199e6e3e1e3909c78c410d491a3eefcccfe296a31d4d8e7a789c1d4608c7d3cf4572af784d50dc1fa498b341ee7eb5366138f9f9ff8d8f302f40fdfef0b",
+        "join": "c4459a9833297b9758321acdb95709f8d9ae38223d4b80a896033ab4ebdc71ca10d0544fc209eaf0aeab6d6ea01c792b956d8be9b62307060197a7accfeb9d0c",
+        "event": "01a356d0717cfdc84d13b17a9c33828eaa6f3cf41e1ca0c19cf2d6f2aca9d641150f0e035e63ef1dd273627eb37809e98ed63cf52ee8888d4b5e74c0f34a660e",
+        "entry": "48da31bbdb4fc93160d4539a5a114b0f164d7a1c6253b18c5aa5cc6e9fdcc38c74f683ebc0267581dc0373a48fd73c1ebbfaf361db1a6421498c777f6c29e608"
+      },
+      "2": {
+        "request": "d1c4a5b31b4c81971ba9da83e4ff4e71d1ccdbbbf74dc513a92534d288e5d5b18895d70d9f60436d5757c89091702e1ffc612a09edadeab2125f6773fbdfb90f",
+        "join": "a3db4418df1304c903c5fbdb5ac5d455207dc770e969bca1a5944d144858351d07038adb5f56f957880cd8c463a223911d125222ba3ca68e9fe45dd85c3d650f",
+        "event": "2b14a54d66d5b04481975c69cc0e09d008ec67b45f0e80be710eebb1c895d4ea273e73e4bf903fc26d8122bdddd03d44bd3977411d6850aa5556f6b6ae8faa0e",
+        "entry": "73edf4a47ff3772b459ee7c1dc72420c0fbf9b79191e95e2ca3d301538c9405b6c8171a7cd10cdfa679344dad9b1ded27293fb48aa91efeeb5d490a11768b304"
+      }
+    }
+  },
   "envelope": {
     "entropy": [
       "2101c54fd1d01ab22574cb378aaef5b10808911933b9eb4ff229a5e4db3e5714",

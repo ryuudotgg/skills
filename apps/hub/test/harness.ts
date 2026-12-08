@@ -113,7 +113,7 @@ export async function newDevice(name: string): Promise<Device> {
 }
 
 export async function sealedLabel(key: EpochKey, device: Id, name: string): Promise<Bytes> {
-  return seal(await subkey(key, "labels"), new TextEncoder().encode(name), `label/${device}`);
+  return seal(await subkey(1, key, "labels"), new TextEncoder().encode(name), `label/${device}`);
 }
 
 export async function card(key: EpochKey, device: Device) {
@@ -157,7 +157,7 @@ export async function prepare(
       "x-skills-protocol": options.protocol ?? "1",
       "x-skills-device": device,
       "x-skills-time": String(time),
-      "x-skills-signature": toBase64(await sign("request", signer.sign, message)),
+      "x-skills-signature": toBase64(await sign(1, "request", signer.sign, message)),
     },
   };
 }
@@ -200,10 +200,11 @@ export async function send(
 export async function foundingEntry() {
   const founder = await newDevice("founder");
   const secret = recoverySecret();
-  const recoveryPair = await recoveryKeys(secret);
+  const recoveryPair = await recoveryKeys(1, secret);
   const recovery = { sign: recoveryPair.signing, wrap: recoveryPair.wrapping };
   const key = epochKey(1);
   const founding = await signEntry(
+    1,
     { kind: "device", id: founder.id, keys: founder.sign },
     {
       kind: "founding",
@@ -218,7 +219,7 @@ export async function foundingEntry() {
 
 export async function foundVault(hub: HubFixture): Promise<Vault> {
   const { founder, recovery, key, founding } = await foundingEntry();
-  const membership = await verifyChain([founding], {
+  const membership = await verifyChain(1, [founding], {
     fingerprint: await rootFingerprint(founding),
   });
 
@@ -239,12 +240,17 @@ export function currentKey(vault: Vault): EpochKey {
 }
 
 export async function draftEntry(vault: Vault, signer: Device, draft: LaterDraft): Promise<Bytes> {
-  return signEntry({ kind: "device", id: signer.id, keys: signer.sign }, draft, vault.membership);
+  return signEntry(
+    1,
+    { kind: "device", id: signer.id, keys: signer.sign },
+    draft,
+    vault.membership,
+  );
 }
 
 export async function adopt(vault: Vault, entry: Bytes): Promise<void> {
   vault.entries = [...vault.entries, entry];
-  vault.membership = await verifyChain(vault.entries, vault.membership.checkpoint);
+  vault.membership = await verifyChain(1, vault.entries, vault.membership.checkpoint);
 }
 
 export async function extend(
@@ -307,12 +313,13 @@ export async function authored(
   id: string = Bun.randomUUIDv7("hex"),
 ): Promise<AuthoredEvent> {
   const envelope = await seal(
-    await subkey(key, "events"),
+    await subkey(1, key, "events"),
     new TextEncoder().encode(JSON.stringify(plaintext)),
     id,
   );
 
   const { event, tail } = await signEvent(
+    1,
     { id: author.id, keys: author.sign },
     id,
     envelope,
@@ -347,13 +354,13 @@ export async function push(
 }
 
 export async function sealBlob(key: EpochKey, id: Id, content: string): Promise<string> {
-  return toBase64(await seal(await subkey(key, "blobs"), new TextEncoder().encode(content), id));
+  return toBase64(await seal(await subkey(1, key, "blobs"), new TextEncoder().encode(content), id));
 }
 
 export async function leaseOf(vault: Vault, project: string, plan: string): Promise<string> {
   const first = vault.keys[0];
   if (first === undefined) throw new Error("a vault holds epoch 1");
-  return leaseKey(await subkey(first, "leases"), project, plan);
+  return leaseKey(await subkey(1, first, "leases"), project, plan);
 }
 
 export async function joinBody(device: Device, invite: Id, expires = Date.now() + 60 * 60 * 1000) {
@@ -365,7 +372,7 @@ export async function joinBody(device: Device, invite: Id, expires = Date.now() 
     nonce: randomId(),
   };
 
-  const signature = await sign("join", device.sign, canonicalJoin(request));
+  const signature = await sign(1, "join", device.sign, canonicalJoin(request));
   return {
     request: {
       ...request,

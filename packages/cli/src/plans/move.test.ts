@@ -347,7 +347,7 @@ async function hubPack(m: Machine, fixture: HubFixture, moved: Moved): Promise<U
     const key = current.epochKeys.get(envelopeEpoch(envelope));
     if (key === undefined) throw new Error("no key for the blob's epoch");
 
-    parts.push(await open(await subkey(key, "blobs"), envelope, locator));
+    parts.push(await open(await subkey(1, key, "blobs"), envelope, locator));
   }
 
   return new Uint8Array(Buffer.concat(parts));

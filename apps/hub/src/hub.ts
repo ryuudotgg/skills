@@ -188,7 +188,7 @@ async function signedUnder(
   signature: Bytes,
 ): Promise<boolean> {
   try {
-    await verify("request", signing, await canonicalRequest(parts), signature);
+    await verify(1, "request", signing, await canonicalRequest(parts), signature);
     return true;
   } catch {
     return false;

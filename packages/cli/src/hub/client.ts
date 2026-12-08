@@ -275,7 +275,7 @@ export async function connect(
       headers["x-skills-device"] = signer.device;
       headers["x-skills-time"] = String(time);
       headers["x-skills-signature"] = Buffer.from(
-        await sign("request", signer.keys, message),
+        await sign(1, "request", signer.keys, message),
       ).toString("base64");
     }
 

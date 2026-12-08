@@ -1,15 +1,15 @@
 export {
   CryptoRefusal,
-  DOMAINS,
   ENTRY_KINDS,
   ENVELOPE,
   INVITE,
-  LABELS,
   LAYOUT,
   MAX_EPOCH,
+  NAMES,
   PROTOCOL,
   RECOVERY,
   REFUSALS,
+  type Generation,
   type RefusalReason,
 } from "./protocol.ts";
 export {

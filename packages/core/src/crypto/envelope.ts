@@ -1,5 +1,5 @@
 import { concat, hex, own, systemEntropy, u16, utf8, type Bytes, type Entropy } from "./bytes.ts";
-import { ENVELOPE, LABELS, LAYOUT, checkEpoch, refuse } from "./protocol.ts";
+import { ENVELOPE, LAYOUT, NAMES, checkEpoch, refuse, type Generation } from "./protocol.ts";
 
 export class EpochKey {
   readonly epoch: number;
@@ -56,11 +56,16 @@ export async function hkdf(
   return crypto.subtle.deriveKey(params, base, into.algorithm, false, into.usages);
 }
 
-export async function subkey<P extends Purpose>(key: EpochKey, purpose: P): Promise<Subkey<P>> {
+export async function subkey<P extends Purpose>(
+  generation: Generation,
+  key: EpochKey,
+  purpose: P,
+): Promise<Subkey<P>> {
   if (purpose === "leases" && key.epoch !== 1) refuse("epoch-mismatch");
 
   const into = purpose === "leases" ? DERIVED.hmac : DERIVED.aes;
-  const derived = await hkdf(key.secret, LABELS[purpose], new Uint8Array(), into);
+  const label = NAMES[generation].labels[purpose];
+  const derived = await hkdf(key.secret, label, new Uint8Array(), into);
   return { purpose, epoch: key.epoch, key: derived };
 }
 
