@@ -19,11 +19,13 @@ const groups = [
   {
     title: "Principles",
     skills: [
+      "principle-attack-the-premise",
       "principle-boundary-discipline",
       "principle-build-the-lever",
       "principle-encode-lessons-in-structure",
       "principle-exhaust-the-design-space",
       "principle-experience-first",
+      "principle-explain-the-number",
       "principle-fix-root-causes",
       "principle-foundational-thinking",
       "principle-guard-the-context-window",
@@ -39,6 +41,7 @@ const groups = [
       "principle-separate-before-serializing-shared-state",
       "principle-sequence-verifiable-units",
       "principle-subtract-before-you-add",
+      "principle-test-behavior-not-implementation",
       "principle-type-system-discipline",
     ],
   },
