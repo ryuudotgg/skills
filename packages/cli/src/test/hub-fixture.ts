@@ -16,10 +16,13 @@ export type HubFixture = {
   }) => Promise<void>;
 };
 
-export async function startHubFixture(): Promise<HubFixture> {
+export type HubFixtureOptions = { readonly protocolMax?: string };
+
+export async function startHubFixture(options: HubFixtureOptions = {}): Promise<HubFixture> {
   const dir = mkdtempSync(join(tmpdir(), "renga-hub-"));
   const log = (line: string) => appendFileSync(join(dir, "hub.log"), `${line}\n`);
-  const launch = (port: number) => startHub({ data: dir, listen: `127.0.0.1:${port}`, log });
+  const launch = (port: number) =>
+    startHub({ data: dir, listen: `127.0.0.1:${port}`, log, protocolMax: options.protocolMax });
 
   let hub: RunningHub = await launch(0);
   let stopped = false;

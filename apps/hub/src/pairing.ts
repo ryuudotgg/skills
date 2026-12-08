@@ -25,6 +25,7 @@ type PendingRow = {
   mac: Uint8Array;
   signature: Uint8Array;
   expires: number;
+  protocol: number;
 };
 
 function joinOf(value: unknown): JoinRequest {
@@ -45,7 +46,8 @@ function sameRow(left: PendingRow, right: PendingRow): boolean {
     same(left.wrapping, right.wrapping) &&
     left.nonce === right.nonce &&
     same(left.mac, right.mac) &&
-    same(left.signature, right.signature)
+    same(left.signature, right.signature) &&
+    left.protocol === right.protocol
   );
 }
 
@@ -104,7 +106,7 @@ async function postPair(context: Context): Promise<Effect> {
   const mac = base64(body.mac, "mac", LAYOUT.hash);
   const signature = base64(body.signature, "signature", LAYOUT.signature);
   try {
-    await verify(1, "join", request.signing, canonicalJoin(request), signature);
+    await verify(context.protocol, "join", request.signing, canonicalJoin(request), signature);
   } catch {
     throw new Refusal("join-signature");
   }
@@ -124,6 +126,7 @@ async function postPair(context: Context): Promise<Effect> {
     mac,
     signature,
     expires: Math.min(claimed, now + WEEK),
+    protocol: context.protocol,
   };
 
   return (tx) => {
@@ -143,7 +146,7 @@ async function postPair(context: Context): Promise<Effect> {
       return pendingFull();
 
     tx.query<never, PendingRow>(
-      "INSERT INTO pending (invite, device, signing, wrapping, nonce, mac, signature, expires) VALUES ($invite, $device, $signing, $wrapping, $nonce, $mac, $signature, $expires)",
+      "INSERT INTO pending (invite, device, signing, wrapping, nonce, mac, signature, expires, protocol) VALUES ($invite, $device, $signing, $wrapping, $nonce, $mac, $signature, $expires, $protocol)",
     ).run(row);
 
     return { status: 202, body: { state: "pending" } };

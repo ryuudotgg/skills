@@ -20,6 +20,8 @@ const ENVELOPE = `CHECK (length(envelope) >= 31 AND hex(substr(envelope, 1, 1)) 
 
 const EPOCH = "CHECK (epoch BETWEEN 1 AND 65535)";
 
+const PENDING_PROTOCOL = "protocol INTEGER NOT NULL DEFAULT 1 CHECK (protocol IN (1, 2))";
+
 const EVENT_ID = `CHECK ((length(id) = 32 AND id NOT GLOB '*[^0-9a-f]*') OR (length(id) = 36 AND id GLOB '????????-????-????-????-????????????' AND replace(id, '-', '') NOT GLOB '*[^0-9a-f]*' AND length(replace(id, '-', '')) = 32))`;
 
 const SCHEMA = `
@@ -43,6 +45,7 @@ CREATE TABLE IF NOT EXISTS pending (
   mac BLOB NOT NULL ${BYTES("mac", 32)},
   signature BLOB NOT NULL ${BYTES("signature", 64)},
   expires INTEGER NOT NULL CHECK (expires >= 0),
+  ${PENDING_PROTOCOL},
   PRIMARY KEY (invite, device),
   UNIQUE (device)
 ) STRICT;
@@ -111,6 +114,7 @@ export function openStore(dir: string): { db: Database; incarnations: Incarnatio
   db.exec("PRAGMA busy_timeout = 5000");
 
   db.exec(SCHEMA);
+  db.transaction(() => addPendingProtocol(db)).immediate();
 
   const marker = join(dir, RESTORE_MARKER);
   const restored = existsSync(marker);
@@ -119,6 +123,15 @@ export function openStore(dir: string): { db: Database; incarnations: Incarnatio
   if (restored) rmSync(marker, { force: true });
 
   return { db, incarnations };
+}
+
+function addPendingProtocol(db: Database): void {
+  const columns = db
+    .query<{ name: string }, []>("SELECT name FROM pragma_table_info('pending')")
+    .all();
+
+  if (!columns.some((column) => column.name === "protocol"))
+    db.exec(`ALTER TABLE pending ADD COLUMN ${PENDING_PROTOCOL}`);
 }
 
 function metaValue(db: Database, key: "incarnation" | "previous"): Id | undefined {

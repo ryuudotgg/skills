@@ -122,7 +122,7 @@ test("no file the hub writes names the project or the label it stores", async ()
 
   expect(hits(running)).toEqual([]);
   expect(readFileSync(join(v.hub.dir, "hub.log"), "utf8")).toContain(
-    `PUT /v1/blobs/${blob} 201 ${mac.id}`,
+    `PUT /v1/blobs/${blob} 201 ${mac.id} 1`,
   );
 
   await v.hub.stop();

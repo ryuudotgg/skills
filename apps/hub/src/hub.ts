@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 import {
   LAYOUT,
-  PROTOCOL,
   canonicalRequest,
   toBase32,
   verify,
   type Bytes,
+  type Generation,
   type Id,
 } from "@renga/core";
 import { blobRoutes } from "./blobs.ts";
@@ -22,6 +22,7 @@ import {
 import { eventRoutes } from "./events.ts";
 import { leaseRoutes } from "./leases.ts";
 import { pairingRoutes } from "./pairing.ts";
+import { checkProtocol, prefixOf, rangeOf, spokenOf, wireOf, type Range } from "./protocol.ts";
 import { asRefusal, protocolSentence, Refusal, refusalJson } from "./refusal.ts";
 import type { Answer, Caller, Effect, HubState, Method, Route } from "./route.ts";
 import { commit, openStore, savepoint, SKEW, spend, type Incarnations } from "./store.ts";
@@ -31,6 +32,7 @@ export type HubOptions = {
   readonly data: string;
   readonly listen: string;
   readonly log: (line: string) => void;
+  readonly protocolMax?: string | undefined;
 };
 
 export type RunningHub = {
@@ -45,9 +47,10 @@ type Hub = HubState & {
   readonly db: Database;
   readonly memo: ChainMemo;
   readonly log: (line: string) => void;
+  readonly range: Range;
 };
 
-type Trace = { method: string; path: string; device: string };
+type Trace = { method: string; path: string; device: string; wire: Generation; protocol: string };
 
 type Matched = {
   readonly route: Route;
@@ -107,26 +110,19 @@ function loggedPath(pattern: string, params: Record<string, string>): string {
   });
 }
 
-function match(method: string, path: string, trace: Trace): Matched {
+function match(method: string, path: string, trace: Trace): Matched | Refusal {
   const candidates = ROUTES.flatMap((route) => {
     const params = matchPattern(route.pattern, path);
     return params === undefined ? [] : [{ route, params }];
   });
 
   const found = candidates.find((candidate) => candidate.route.method === method) ?? candidates[0];
-  if (found === undefined) throw new Refusal("route");
+  if (found === undefined) return new Refusal("route");
 
   trace.path = loggedPath(found.route.pattern, found.params);
-  if (found.route.method !== method) throw new Refusal("method");
+  if (found.route.method !== method) return new Refusal("method");
 
   return found;
-}
-
-function checkProtocol(headers: Headers): void {
-  const spoken = headers.get("x-skills-protocol");
-  if (spoken === null) return;
-  if (!/^\d{1,6}$/.test(spoken)) malformed("x-skills-protocol");
-  if (Number(spoken) !== PROTOCOL) throw new Refusal("protocol", { spoken });
 }
 
 class Aborted extends Error {
@@ -161,34 +157,33 @@ type Signed = {
   readonly signature: Bytes;
 };
 
-function signatureHeaders(headers: Headers): Signed {
-  const values = [
-    "x-skills-protocol",
-    "x-skills-device",
-    "x-skills-time",
-    "x-skills-signature",
-  ].map((name) => headers.get(name));
+function signatureHeaders(headers: Headers, protocol: Generation): Signed {
+  const prefix = prefixOf(protocol);
+  const values = ["protocol", "device", "time", "signature"].map((name) =>
+    headers.get(prefix + name),
+  );
 
   const [, device, time, signature] = values;
   if (values.some((value) => value === null) || device == null || time == null || signature == null)
     throw new Refusal("unsigned");
 
-  if (!/^\d{1,16}$/.test(time)) malformed("x-skills-time");
+  if (!/^\d{1,16}$/.test(time)) malformed(`${prefix}time`);
 
   return {
-    device: device === "recovery" ? device : idOf(device, "x-skills-device"),
+    device: device === "recovery" ? device : idOf(device, `${prefix}device`),
     time: Number(time),
-    signature: base64(signature, "x-skills-signature", LAYOUT.signature),
+    signature: base64(signature, `${prefix}signature`, LAYOUT.signature),
   };
 }
 
 async function signedUnder(
+  protocol: Generation,
   signing: Bytes,
   parts: Parameters<typeof canonicalRequest>[0],
   signature: Bytes,
 ): Promise<boolean> {
   try {
-    await verify(1, "request", signing, await canonicalRequest(parts), signature);
+    await verify(protocol, "request", signing, await canonicalRequest(parts), signature);
     return true;
   } catch {
     return false;
@@ -196,6 +191,7 @@ async function signedUnder(
 }
 
 async function authenticate(
+  protocol: Generation,
   candidate: Candidate,
   chain: Chain,
   parts: Omit<Parameters<typeof canonicalRequest>[0], "incarnation">,
@@ -203,16 +199,18 @@ async function authenticate(
   incarnations: Incarnations,
 ): Promise<Principal> {
   const current = { ...parts, incarnation: incarnations.current };
-  if (await signedUnder(candidate.signing, current, signature)) return candidate.principal;
+  if (await signedUnder(protocol, candidate.signing, current, signature))
+    return candidate.principal;
 
   if (candidate.principal.kind === "recovery" && chain.kind === "founded")
     for (const retired of chain.retired)
-      if (await signedUnder(retired, current, signature)) return { kind: "retired-recovery" };
+      if (await signedUnder(protocol, retired, current, signature))
+        return { kind: "retired-recovery" };
 
   const { previous } = incarnations;
   if (
     previous !== undefined &&
-    (await signedUnder(candidate.signing, { ...parts, incarnation: previous }, signature))
+    (await signedUnder(protocol, candidate.signing, { ...parts, incarnation: previous }, signature))
   )
     throw new Refusal("incarnation");
 
@@ -298,13 +296,14 @@ function candidateOf(hub: Hub, chain: Chain, device: Id | "recovery"): Candidate
   return candidate;
 }
 
-function respond(answer: Answer, incarnation: Id): Response {
-  const headers = { "x-skills-incarnation": incarnation };
+function respond(hub: Hub, answer: Answer, wire: Generation): Response {
+  const refused = answer instanceof Refusal && answer.reason === "protocol";
+  const headers = { [`${prefixOf(refused ? 1 : wire)}incarnation`]: hub.incarnations.current };
   if (!(answer instanceof Refusal))
     return Response.json(answer.body, { status: answer.status, headers });
 
-  if (answer.reason === "protocol")
-    return new Response(protocolSentence(String(answer.detail.spoken)), {
+  if (refused)
+    return new Response(protocolSentence(hub.range, String(answer.detail.spoken)), {
       status: answer.status,
       headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
     });
@@ -314,15 +313,26 @@ function respond(answer: Answer, incarnation: Id): Response {
 
 async function admit(hub: Hub, request: Request, trace: Trace): Promise<Answer> {
   const url = new URL(request.url);
-  const { route, params } = match(request.method, url.pathname, trace);
+  const wire = wireOf(request.headers);
+  if (wire !== "mixed") trace.wire = wire;
+
+  const matched = match(request.method, url.pathname, trace);
+  if (wire === "mixed") malformed("prefix");
+
+  const spoken = spokenOf(request.headers, wire);
+  trace.protocol = spoken;
+
+  if (matched instanceof Refusal) throw matched;
+
+  const { route, params } = matched;
   if (route.access.kind === "open")
     return {
       status: 200,
-      body: { min: PROTOCOL, max: PROTOCOL, incarnation: hub.incarnations.current },
+      body: { min: hub.range.min, max: hub.range.max, incarnation: hub.incarnations.current },
     };
 
-  checkProtocol(request.headers);
-  const base = { params, query: url.searchParams, hub };
+  const protocol = checkProtocol(spoken, wire, hub.range);
+  const base = { params, query: url.searchParams, hub, protocol };
 
   if (route.access.kind === "unsigned") {
     const chain = await hub.memo.current(hub.db);
@@ -334,7 +344,7 @@ async function admit(hub: Hub, request: Request, trace: Trace): Promise<Answer> 
     );
   }
 
-  const signed = signatureHeaders(request.headers);
+  const signed = signatureHeaders(request.headers, protocol);
   if (Math.abs(hub.now() - signed.time) > SKEW) throw new Refusal("clock");
 
   const chain = await hub.memo.current(hub.db);
@@ -354,6 +364,7 @@ async function admit(hub: Hub, request: Request, trace: Trace): Promise<Answer> 
   return answered(hub, { digest, time: signed.time }, chain, async (current) => {
     const candidate = current === chain ? first : candidateOf(hub, current, signed.device);
     const principal = await authenticate(
+      protocol,
       candidate,
       current,
       parts,
@@ -379,6 +390,8 @@ async function handle(hub: Hub, request: Request): Promise<Response> {
     method: isMethod(request.method) ? request.method : "-",
     path: "-",
     device: "-",
+    wire: 1,
+    protocol: "-",
   };
 
   let answer: Answer;
@@ -394,9 +407,9 @@ async function handle(hub: Hub, request: Request): Promise<Response> {
     answer = refusal ?? new Refusal("internal");
   }
 
-  const response = respond(answer, hub.incarnations.current);
+  const response = respond(hub, answer, trace.wire);
   const status = request.signal.aborted ? "aborted" : response.status;
-  hub.log(`${trace.method} ${trace.path} ${status} ${trace.device}`);
+  hub.log(`${trace.method} ${trace.path} ${status} ${trace.device} ${trace.protocol}`);
 
   return response;
 }
@@ -413,6 +426,7 @@ function listenOn(listen: string): { hostname: string; port: number } {
 
 export async function startHub(options: HubOptions): Promise<RunningHub> {
   const { hostname, port } = listenOn(options.listen);
+  const range = rangeOf(options.protocolMax);
   const { db, incarnations } = openStore(options.data);
 
   let server: ReturnType<typeof Bun.serve> | undefined;
@@ -422,7 +436,7 @@ export async function startHub(options: HubOptions): Promise<RunningHub> {
     const initCode =
       chain.kind === "empty" ? toBase32(crypto.getRandomValues(new Uint8Array(16))) : undefined;
 
-    const hub: Hub = { db, memo, incarnations, initCode, now: Date.now, log: options.log };
+    const hub: Hub = { db, memo, incarnations, initCode, now: Date.now, log: options.log, range };
     server = Bun.serve({
       hostname,
       port,
