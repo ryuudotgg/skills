@@ -104,7 +104,7 @@ async function postPair(context: Context): Promise<Effect> {
   const mac = base64(body.mac, "mac", LAYOUT.hash);
   const signature = base64(body.signature, "signature", LAYOUT.signature);
   try {
-    await verify("join", request.signing, canonicalJoin(request), signature);
+    await verify(1, "join", request.signing, canonicalJoin(request), signature);
   } catch {
     throw new Refusal("join-signature");
   }

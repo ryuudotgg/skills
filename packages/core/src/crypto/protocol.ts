@@ -27,22 +27,66 @@ export const LAYOUT = {
   fingerprint: 16,
 } as const;
 
-export const LABELS = {
-  events: "skills-hub/events/v1",
-  blobs: "skills-hub/blobs/v1",
-  labels: "skills-hub/labels/v1",
-  leases: "skills-hub/leases/v1",
-  wrap: "skills-hub/wrap/v1",
-  recoverSign: "skills-hub/recover/sign/v1",
-  recoverWrap: "skills-hub/recover/wrap/v1",
-} as const;
+export type Label =
+  | "events"
+  | "blobs"
+  | "labels"
+  | "leases"
+  | "wrap"
+  | "recoverSign"
+  | "recoverWrap";
 
-export const DOMAINS = {
-  request: "skills-hub/request/v1",
-  join: "skills-hub/join/v1",
-  event: "skills-hub/event/v1",
-  entry: "skills-hub/entry/v1",
-} as const;
+export type Domain = "request" | "join" | "event" | "entry";
+
+export type Names = {
+  readonly labels: Readonly<Record<Label, string>>;
+  readonly domains: Readonly<Record<Domain, string>>;
+  readonly header: string;
+  readonly keychain: string;
+};
+
+export const NAMES = {
+  1: {
+    labels: {
+      events: "skills-hub/events/v1",
+      blobs: "skills-hub/blobs/v1",
+      labels: "skills-hub/labels/v1",
+      leases: "skills-hub/leases/v1",
+      wrap: "skills-hub/wrap/v1",
+      recoverSign: "skills-hub/recover/sign/v1",
+      recoverWrap: "skills-hub/recover/wrap/v1",
+    },
+    domains: {
+      request: "skills-hub/request/v1",
+      join: "skills-hub/join/v1",
+      event: "skills-hub/event/v1",
+      entry: "skills-hub/entry/v1",
+    },
+    header: "x-skills-",
+    keychain: "skills-hub",
+  },
+  2: {
+    labels: {
+      events: "renga/events/v2",
+      blobs: "renga/blobs/v2",
+      labels: "renga/labels/v2",
+      leases: "renga/leases/v2",
+      wrap: "renga/wrap/v2",
+      recoverSign: "renga/recover/sign/v2",
+      recoverWrap: "renga/recover/wrap/v2",
+    },
+    domains: {
+      request: "renga/request/v2",
+      join: "renga/join/v2",
+      event: "renga/event/v2",
+      entry: "renga/entry/v2",
+    },
+    header: "x-renga-",
+    keychain: "renga",
+  },
+} as const satisfies Record<number, Names>;
+
+export type Generation = keyof typeof NAMES;
 
 export const ENTRY_KINDS = ["founding", "device", "revocation", "epoch", "recovery"] as const;
 

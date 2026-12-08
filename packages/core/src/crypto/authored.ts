@@ -2,7 +2,7 @@ import { concat, equal, hex, own, parseId, sha256, utf8, type Bytes, type Id } f
 import { envelopeEpoch } from "./envelope.ts";
 import { signAs, verifies, type SigningKeys } from "./keys.ts";
 import type { Membership } from "./membership.ts";
-import { LAYOUT, refuse } from "./protocol.ts";
+import { LAYOUT, refuse, type Generation } from "./protocol.ts";
 
 export type AuthorTail = { readonly sequence: number; readonly hash: Bytes };
 
@@ -30,6 +30,7 @@ export function eventHash(event: AuthoredEvent): Promise<Bytes> {
 }
 
 export async function signEvent(
+  generation: Generation,
   author: { readonly id: Id; readonly keys: SigningKeys },
   id: string,
   envelope: Uint8Array,
@@ -45,11 +46,15 @@ export async function signEvent(
   };
 
   const body = eventBody(unsigned);
-  const signature = await signAs("event", author.keys, body);
+  const signature = await signAs(generation, "event", author.keys, body);
   return { event: { ...unsigned, signature }, tail: { sequence, hash: await sha256(body) } };
 }
 
-export async function verifyEvent(membership: Membership, event: AuthoredEvent): Promise<void> {
+export async function verifyEvent(
+  generation: Generation,
+  membership: Membership,
+  event: AuthoredEvent,
+): Promise<void> {
   const member = membership.devices.get(event.author);
   if (member === undefined) return refuse("event-author");
 
@@ -59,7 +64,8 @@ export async function verifyEvent(membership: Membership, event: AuthoredEvent):
   if (revoked !== undefined && epoch >= revoked.epoch) refuse("event-epoch");
 
   const body = eventBody(event);
-  if (!(await verifies("event", member.signing, body, event.signature))) refuse("event-signature");
+  if (!(await verifies(generation, "event", member.signing, body, event.signature)))
+    refuse("event-signature");
 
   const { sequence, previous } = event;
   if (!Number.isSafeInteger(sequence) || sequence < 1) refuse("event-chain");

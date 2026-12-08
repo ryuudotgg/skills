@@ -33,6 +33,7 @@ import {
   SIGNERS,
   checkEpoch,
   refuse,
+  type Generation,
 } from "./protocol.ts";
 
 export type DeviceCard = {
@@ -389,16 +390,18 @@ function append(
 }
 
 async function apply(
+  generation: Generation,
   state: Membership | undefined,
   decoded: Decoded,
   progress: Progress,
 ): Promise<Membership> {
-  const next = await transition(state, decoded, progress);
+  const next = await transition(generation, state, decoded, progress);
   for (const key of cardKeys(decoded.entry.change)) progress.used.add(hex(key));
   return next;
 }
 
 async function transition(
+  generation: Generation,
   state: Membership | undefined,
   decoded: Decoded,
   { used, entries }: Progress,
@@ -408,7 +411,8 @@ async function transition(
   if (!equal(entry.previous, state?.checkpoint.head ?? NO_HASH)) refuse("chain-link", index);
 
   const key = signerKey(state, decoded);
-  if (!(await verifies("entry", key, unsigned, signature))) refuse("entry-signature", index);
+  if (!(await verifies(generation, "entry", key, unsigned, signature)))
+    refuse("entry-signature", index);
 
   entries.push(entry);
   const checkpointOf = (epoch: number): Checkpoint => ({
@@ -521,6 +525,7 @@ export async function rootFingerprint(founding: Uint8Array): Promise<Bytes> {
 }
 
 export async function verifyChain(
+  generation: Generation,
   entries: readonly Uint8Array[],
   trusted: Checkpoint | { readonly fingerprint: Uint8Array },
 ): Promise<Membership> {
@@ -535,7 +540,7 @@ export async function verifyChain(
 
   let state: Membership | undefined;
   for (const [index, wire] of entries.entries()) {
-    state = await apply(state, await decodeEntry(wire, index), progress);
+    state = await apply(generation, state, await decodeEntry(wire, index), progress);
     if ("head" in trusted && index === trusted.length - 1) {
       const { head, epoch } = state.checkpoint;
       if (!equal(head, trusted.head) || epoch !== trusted.epoch) refuse("chain-fork");
@@ -549,16 +554,20 @@ export async function verifyChain(
 
 async function wrapTo(
   entropy: Entropy,
+  generation: Generation,
   recipients: readonly { id: Recipient; wrapping: Uint8Array }[],
   keys: readonly EpochKey[],
 ): Promise<Wrap[]> {
   const wraps: Wrap[] = [];
-  for (const recipient of recipients) wraps.push(await wrapBundleWith(entropy, recipient, keys));
+  for (const recipient of recipients)
+    wraps.push(await wrapBundleWith(entropy, generation, recipient, keys));
+
   return wraps;
 }
 
 async function changeOf(
   entropy: Entropy,
+  generation: Generation,
   draft: FoundingDraft | LaterDraft,
   after: Membership | undefined,
 ): Promise<EntryChange> {
@@ -568,7 +577,7 @@ async function changeOf(
       { id: "recovery" as const, wrapping: draft.recovery.wrapping },
     ];
 
-    const wraps = await wrapTo(entropy, recipients, [draft.key]);
+    const wraps = await wrapTo(entropy, generation, recipients, [draft.key]);
     return { kind: "founding", device: draft.device, recovery: draft.recovery, wraps };
   }
 
@@ -580,6 +589,7 @@ async function changeOf(
   if (draft.kind === "device") {
     const [wrap] = await wrapTo(
       entropy,
+      generation,
       [{ id: draft.device.id, wrapping: draft.device.wrapping }],
       draft.keys,
     );
@@ -590,7 +600,7 @@ async function changeOf(
 
   if (draft.kind === "revocation") {
     const remaining = devices.filter((device) => device.id !== draft.revoked);
-    const wraps = await wrapTo(entropy, [...remaining, recovery], [draft.key]);
+    const wraps = await wrapTo(entropy, generation, [...remaining, recovery], [draft.key]);
     const cutoff = draft.cutoff ?? { sequence: 0, hash: NO_HASH };
     return { kind: "revocation", revoked: draft.revoked, cutoff, epoch: draft.key.epoch, wraps };
   }
@@ -599,15 +609,20 @@ async function changeOf(
     return {
       kind: "epoch",
       epoch: draft.key.epoch,
-      wraps: await wrapTo(entropy, [...devices, recovery], [draft.key]),
+      wraps: await wrapTo(entropy, generation, [...devices, recovery], [draft.key]),
     };
 
   const newest = draft.keys.at(-1);
   if (newest === undefined) throw new TypeError("a recovery rotation wraps at least the new epoch");
 
   const wraps = [
-    ...(await wrapTo(entropy, devices, [newest])),
-    ...(await wrapTo(entropy, [{ id: "recovery", wrapping: draft.recovery.wrapping }], draft.keys)),
+    ...(await wrapTo(entropy, generation, devices, [newest])),
+    ...(await wrapTo(
+      entropy,
+      generation,
+      [{ id: "recovery", wrapping: draft.recovery.wrapping }],
+      draft.keys,
+    )),
   ];
 
   return { kind: "recovery", recovery: draft.recovery, epoch: newest.epoch, wraps };
@@ -615,28 +630,41 @@ async function changeOf(
 
 export async function signEntryWith(
   entropy: Entropy,
+  generation: Generation,
   signer: Signer,
   draft: FoundingDraft | LaterDraft,
   after: Membership | undefined,
 ): Promise<Bytes> {
-  const change = await changeOf(entropy, draft, after);
+  const change = await changeOf(entropy, generation, draft, after);
   const ref: SignerRef =
     signer.kind === "device" ? { kind: "device", id: signer.id } : { kind: "recovery" };
 
   const unsigned = encodeUnsigned(after?.checkpoint.head ?? NO_HASH, ref, change);
-  const wire = concat(unsigned, await signAs("entry", signer.keys, unsigned));
-
-  await apply(after, await decodeEntry(wire, after?.checkpoint.length ?? 0), progressOf(after));
+  const wire = concat(unsigned, await signAs(generation, "entry", signer.keys, unsigned));
+  const decoded = await decodeEntry(wire, after?.checkpoint.length ?? 0);
+  await apply(generation, after, decoded, progressOf(after));
 
   return wire;
 }
 
-export function signEntry(signer: Signer, draft: FoundingDraft): Promise<Bytes>;
-export function signEntry(signer: Signer, draft: LaterDraft, after: Membership): Promise<Bytes>;
 export function signEntry(
+  generation: Generation,
+  signer: Signer,
+  draft: FoundingDraft,
+): Promise<Bytes>;
+
+export function signEntry(
+  generation: Generation,
+  signer: Signer,
+  draft: LaterDraft,
+  after: Membership,
+): Promise<Bytes>;
+
+export function signEntry(
+  generation: Generation,
   signer: Signer,
   draft: FoundingDraft | LaterDraft,
   after?: Membership,
 ): Promise<Bytes> {
-  return signEntryWith(systemEntropy, signer, draft, after);
+  return signEntryWith(systemEntropy, generation, signer, draft, after);
 }

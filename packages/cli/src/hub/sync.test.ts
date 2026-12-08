@@ -1053,7 +1053,7 @@ test("a signed sequence 2 event with a zero previous hash is stored malformed", 
 
   const zero = { sequence: 1, hash: new Uint8Array(32) };
   const signer = { id: author.device as Id, keys: author.keys.sign };
-  const { event } = await signEvent(signer, first.id, first.envelope, zero);
+  const { event } = await signEvent(1, signer, first.id, first.envelope, zero);
   const forged = { ...event, previous: hex(event.previous) };
 
   const reader = await enrolled(b.deps, fixture.url, false);

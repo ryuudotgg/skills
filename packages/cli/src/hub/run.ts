@@ -351,7 +351,7 @@ export class Keys {
     const known = this.#cache.get(name);
     if (known !== undefined) return known;
 
-    const derived = subkey(key, purpose);
+    const derived = subkey(1, key, purpose);
     this.#cache.set(name, derived);
     return derived;
   }
@@ -384,7 +384,7 @@ export function verifierFor(current: Enrolled, keys: Keys): Verifier {
   return {
     async open(event) {
       try {
-        await verifyEvent(membership, coreEvent(event));
+        await verifyEvent(1, membership, coreEvent(event));
       } catch (error) {
         if (!(error instanceof CryptoRefusal) || !READABLE.has(error.reason)) return undefined;
       }

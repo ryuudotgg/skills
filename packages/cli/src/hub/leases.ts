@@ -222,7 +222,7 @@ export async function leaserOf(current: Enrolled, call: Call): Promise<Leaser | 
   return {
     device: current.device,
     call,
-    leases: await subkey(founding, "leases"),
+    leases: await subkey(1, founding, "leases"),
     label: (device) => labelOf(current.membership, current.epochKeys, device as Id),
   };
 }

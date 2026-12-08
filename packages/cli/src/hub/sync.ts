@@ -233,7 +233,7 @@ async function sealBatch(run: Run): Promise<number> {
   for (const { seq, record } of batch) {
     const envelope = await seal(key, new TextEncoder().encode(JSON.stringify(record)), record.id);
     const previous = tail && { sequence: tail.sequence, hash: fromHex(tail.hash) };
-    const signed = await signEvent(author, record.id, envelope, previous);
+    const signed = await signEvent(1, author, record.id, envelope, previous);
 
     sealed.push({
       seq,

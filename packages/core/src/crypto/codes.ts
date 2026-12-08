@@ -24,7 +24,15 @@ import {
   type Id,
 } from "./bytes.ts";
 import { seeded, type SigningKeys, type WrappingKeys } from "./keys.ts";
-import { INVITE, LABELS, LAYOUT, RECOVERY, checkEpoch, refuse } from "./protocol.ts";
+import {
+  INVITE,
+  LAYOUT,
+  NAMES,
+  RECOVERY,
+  checkEpoch,
+  refuse,
+  type Generation,
+} from "./protocol.ts";
 
 export type Checkpoint = {
   readonly fingerprint: Bytes;
@@ -116,10 +124,12 @@ async function recoverySeed(secret: Uint8Array, label: string): Promise<Bytes> {
 }
 
 export async function recoveryKeys(
+  generation: Generation,
   secret: Uint8Array,
 ): Promise<{ signing: SigningKeys; wrapping: WrappingKeys }> {
-  const signing = await seeded("Ed25519", await recoverySeed(secret, LABELS.recoverSign), false);
-  const wrapping = await seeded("X25519", await recoverySeed(secret, LABELS.recoverWrap), false);
+  const { recoverSign, recoverWrap } = NAMES[generation].labels;
+  const signing = await seeded("Ed25519", await recoverySeed(secret, recoverSign), false);
+  const wrapping = await seeded("X25519", await recoverySeed(secret, recoverWrap), false);
   return { signing, wrapping };
 }
 
