@@ -1195,6 +1195,31 @@ test("a paired trial that fails to grade ends the run with no report lines", asy
   expect(directories).toHaveLength(4);
 });
 
+test("a paired run refuses symlinked text on either side before any run directory", async () => {
+  const repo = await pairedRepo();
+  const directory = makeCase("paired-symlinked");
+  const rule = join(temporary, "rule.md");
+  writeFileSync(rule, "rule\n");
+
+  const args = ["--grade", "--trials", "2", "--against", "HEAD", "--rule", rule];
+  symlinkSync("SKILL.md", join(repo, "skills/alpha/LINK.md"));
+
+  const tree = await runPaired(repo, directory, args);
+
+  expect(tree.code).toBe(2);
+  expect(tree.stderr).toBe("symlinked text is not supported: skills/alpha/LINK.md\n");
+
+  await git(repo, "add", "skills/alpha/LINK.md");
+  await git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "link");
+  rmSync(join(repo, "skills/alpha/LINK.md"));
+
+  const ref = await runPaired(repo, directory, args);
+
+  expect(ref.code).toBe(2);
+  expect(ref.stderr).toBe("symlinked text is not supported: skills/alpha/LINK.md\n");
+  expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
+});
+
 test("each paired run refusal prints one line before any run directory", async () => {
   const repo = await pairedRepo();
   const directory = makeCase("paired-refused");

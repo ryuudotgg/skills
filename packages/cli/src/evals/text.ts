@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { skillTextVerdict } from "../delivery.ts";
-import { isFile } from "../io.ts";
+import { isDirectory, isFile } from "../io.ts";
 import type { Context } from "../registry.ts";
 import { shellQuote } from "../shell.ts";
 
@@ -54,40 +54,47 @@ function blobId(format: "sha1" | "sha256", body: Buffer): string {
   return new Bun.CryptoHasher(format).update(`blob ${body.length}\0`).update(body).digest("hex");
 }
 
-function markdownUnder(directory: string, prefix: string): { path: string; source: string }[] {
-  const found: { path: string; source: string }[] = [];
+type Found = { files: { path: string; source: string }[]; symlinks: string[] };
+
+function markdownUnder(directory: string, prefix: string, found: Found): void {
   for (const name of readdirSync(directory).sort()) {
     const source = join(directory, name);
+    const path = `${prefix}/${name}`;
     const stat = lstatSync(source);
-    if (stat.isDirectory()) found.push(...markdownUnder(source, `${prefix}/${name}`));
-    else if (stat.isFile() && name.endsWith(".md"))
-      found.push({ path: `${prefix}/${name}`, source });
+    if (stat.isSymbolicLink()) {
+      if (name.endsWith(".md") || isDirectory(source)) found.symlinks.push(path);
+    } else if (stat.isDirectory()) markdownUnder(source, path, found);
+    else if (stat.isFile() && name.endsWith(".md")) found.files.push({ path, source });
   }
-
-  return found;
 }
 
-function treeText(ctx: Context, format: "sha1" | "sha256"): TextFile[] {
-  const found = [
-    ...markdownUnder(ctx.root, "skills"),
-    ...(lstatSync(join(ctx.repo, "agents"), { throwIfNoEntry: false })?.isDirectory()
-      ? markdownUnder(join(ctx.repo, "agents"), "agents")
-      : []),
-  ];
+function symlinked(path: string): string {
+  return `symlinked text is not supported: ${path}`;
+}
 
-  return found.map(({ path, source }) => {
+function treeText(ctx: Context, format: "sha1" | "sha256"): TextFile[] | string {
+  const found: Found = { files: [], symlinks: [] };
+  markdownUnder(ctx.root, "skills", found);
+
+  if (lstatSync(join(ctx.repo, "agents"), { throwIfNoEntry: false })?.isDirectory())
+    markdownUnder(join(ctx.repo, "agents"), "agents", found);
+
+  if (found.symlinks.length) return symlinked(found.symlinks[0]!);
+
+  return found.files.map(({ path, source }) => {
     const body = readFileSync(source);
     return { path, blob: blobId(format, body), body };
   });
 }
 
-function refText(repo: string, env: NodeJS.ProcessEnv, commit: string): TextFile[] {
+function refText(repo: string, env: NodeJS.ProcessEnv, commit: string): TextFile[] | string {
   const listing = git(repo, env, ["ls-tree", "-r", "-z", commit, "--", "skills", "agents"]);
   if (!listing) throw new Error(`git ls-tree ${commit} failed in ${repo}`);
 
   const entries: { blob: string; path: string }[] = [];
   for (const entry of listing.toString().split("\0")) {
-    const match = /^(100644|100755) blob (\w+)\t(.+\.md)$/su.exec(entry);
+    const match = /^(100644|100755|120000) blob (\w+)\t(.+\.md)$/su.exec(entry);
+    if (match?.[1] === "120000") return symlinked(match[3]!);
     if (match) entries.push({ blob: match[2]!, path: match[3]! });
   }
 
@@ -172,11 +179,17 @@ export function readPairing(
   if (format !== "sha1" && format !== "sha256")
     throw new Error(`unknown object format in ${ctx.repo}: ${format}`);
 
+  const tree = treeText(ctx, format);
+  if (typeof tree === "string") return tree;
+
+  const ref = refText(ctx.repo, env, commit);
+  if (typeof ref === "string") return ref;
+
   return {
     rule,
     sides: [
-      { kind: "tree", label: "tree", ...ran(treeText(ctx, format), extensions) },
-      { kind: "ref", label: against, commit, ...ran(refText(ctx.repo, env, commit), extensions) },
+      { kind: "tree", label: "tree", ...ran(tree, extensions) },
+      { kind: "ref", label: against, commit, ...ran(ref, extensions) },
     ],
   };
 }
