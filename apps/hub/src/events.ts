@@ -106,7 +106,7 @@ async function pushEvents(context: Context): Promise<Effect> {
     if (!history && event.author !== caller) throw new Refusal("event-not-own", detail);
 
     try {
-      await verifyEvent(1, chain.membership, event);
+      await verifyEvent(chain.membership, event);
     } catch (error) {
       throw asRefusal(error, detail) ?? error;
     }

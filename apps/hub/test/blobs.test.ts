@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { BLOB_MAX, epochKey, randomId, type Id } from "@renga/core";
+import { BLOB_MAX, epochKey, randomId, seal, signEvent, subkey, type Id } from "@renga/core";
 import {
   authored,
   count,
@@ -14,6 +14,7 @@ import {
   wire,
 } from "./harness.ts";
 import { recordStatements } from "./statements.ts";
+import { toBase64 } from "../src/wire.ts";
 
 const { vault } = hubPool();
 
@@ -195,4 +196,23 @@ test("have loads no envelope", async () => {
   expect(recording.sql.filter((text) => text.includes("envelope"))).toEqual([]);
   expect(blobRows).toHaveLength(2);
   expect(blobRows.filter((row) => "envelope" in (row as object))).toEqual([]);
+});
+
+test("a blob or an event sealed under generation 2 is refused until the hub stores it", async () => {
+  const v = await vault();
+  const id = randomId();
+  const plain = new TextEncoder().encode("plan text");
+  const blob = await seal(await subkey(2, currentKey(v), "blobs"), plain, id);
+  const stored = await send(v.hub, v.founder, "PUT", `/v1/blobs/${id}`, {
+    envelope: toBase64(blob),
+  });
+
+  const sealed = await seal(await subkey(2, currentKey(v), "events"), plain, id);
+  const author = { id: v.founder.id, keys: v.founder.sign };
+  const { event } = await signEvent(2, author, id, sealed, undefined);
+  const pushed = await push(v, v.founder, [event]);
+
+  expect([stored.status, stored.json.reason]).toEqual([400, "envelope-version"]);
+  expect([pushed.status, pushed.json.reason]).toEqual([400, "envelope-version"]);
+  expect([count(v.hub, "blobs"), count(v.hub, "events")]).toEqual([0, 0]);
 });

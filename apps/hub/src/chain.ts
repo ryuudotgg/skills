@@ -124,7 +124,7 @@ async function verified(wires: readonly Bytes[]): Promise<Chain> {
   const first = wires[0];
   if (first === undefined) return { kind: "empty", length: 0 };
 
-  const membership = await verifyChain(1, wires, { fingerprint: await rootFingerprint(first) });
+  const membership = await verifyChain(wires, { fingerprint: await rootFingerprint(first) });
   return founded(wires, membership);
 }
 
@@ -176,10 +176,13 @@ async function extendChain(
   const all = [...stored, ...added];
   const next =
     chain.kind === "founded"
-      ? await founded(all, await verifyChain(1, all, chain.membership.checkpoint))
+      ? await founded(all, await verifyChain(all, chain.membership.checkpoint))
       : await verified(all);
 
   const fresh = next.kind === "founded" ? next.membership.entries.slice(stored.length) : [];
+  const later = fresh.find((entry) => entry.generation !== 1);
+  if (later !== undefined) throw new Refusal("malformed", { entry: later.index });
+
   sealedLabels(fresh);
 
   return { chain: next, fresh };

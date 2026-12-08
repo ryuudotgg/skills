@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import * as fs from "node:fs";
 import { dirname, join } from "node:path";
-import { envelopeEpoch, leasePlan, movedFrom, open, subkey, type Moved } from "@renga/core";
+import { envelopeEpoch, leasePlan, movedFrom, open, type Moved } from "@renga/core";
 import { record as recordBeat } from "../hooks/heartbeat-store.ts";
 import { enrolled } from "../hub/enroll.ts";
 import { leaseSession, pinPlans } from "../hub/plan-leases.ts";
@@ -347,7 +347,7 @@ async function hubPack(m: Machine, fixture: HubFixture, moved: Moved): Promise<U
     const key = current.epochKeys.get(envelopeEpoch(envelope));
     if (key === undefined) throw new Error("no key for the blob's epoch");
 
-    parts.push(await open(await subkey(1, key, "blobs"), envelope, locator));
+    parts.push(await open(key, "blobs", envelope, locator));
   }
 
   return new Uint8Array(Buffer.concat(parts));
