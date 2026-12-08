@@ -1,4 +1,4 @@
-import type { EvalRecord, PlanEvent } from "./events.ts";
+import { isHost, type EvalRecord, type Host, type PlanEvent } from "./events.ts";
 import { fields, isText } from "./payload.ts";
 
 export type EvalResult = "pass" | "fail" | "ungraded";
@@ -30,15 +30,30 @@ export function evalFrom(payload: unknown): EvalRecord | undefined {
   const record = fields(payload);
   if (!record) return undefined;
 
-  const { case: name, models, roster, exit, verdict, grade, duration } = record;
+  const { case: name, models, roster, exit, verdict, grade, duration, host } = record;
   if (!isText(name) || !Array.isArray(models) || !models.every(isText)) return undefined;
   if (typeof roster !== "string" || !Number.isInteger(exit) || !isVerdict(verdict))
     return undefined;
 
   if (grade !== null && typeof grade !== "string") return undefined;
   if (typeof duration !== "number" || !Number.isFinite(duration) || duration < 0) return undefined;
+  if (host !== undefined && (!isHost(host) || host === "claude")) return undefined;
 
-  return { case: name, models, roster, exit: exit as number, verdict, grade, duration };
+  const parsed: EvalRecord = {
+    case: name,
+    models,
+    roster,
+    exit: exit as number,
+    verdict,
+    grade,
+    duration,
+  };
+
+  return host === undefined ? parsed : { ...parsed, host };
+}
+
+export function evalHost(record: EvalRecord): Host {
+  return record.host ?? "claude";
 }
 
 export function evalResult(record: EvalRecord): EvalResult {
@@ -78,7 +93,8 @@ export function evalHistory(events: Iterable<PlanEvent>, filter: EvalFilter): Ev
     if (!kept(filter, run.record)) continue;
 
     const runs = cases.get(run.record.case) ?? [];
-    const regressed = run.result === "fail" && runs.at(-1)?.result === "pass";
+    const previous = runs.findLast((earlier) => evalHost(earlier.record) === evalHost(run.record));
+    const regressed = run.result === "fail" && previous?.result === "pass";
 
     cases.set(run.record.case, runs);
     runs.push({ ...run, regressed });

@@ -114,6 +114,7 @@ export type EvalRecord = {
   verdict: "pass" | "fail" | null;
   grade: string | null;
   duration: number;
+  host?: Exclude<Host, "claude">;
 };
 
 export type DigestRecord = { week: string; markdown: string };

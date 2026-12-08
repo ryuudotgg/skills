@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { digestText, hideCheckText } from "./digest.ts";
+import { codexDigestText, digestText, hideCheckText } from "./digest.ts";
 
 const fixture = join(import.meta.dir, "fixture");
 let temporary: string;
@@ -235,4 +235,115 @@ test("hide check leaves a resolving lookup unchecked and hides an empty miss", (
   );
 
   expect(lookupCheck("command -v codex", "Exit code 1", true).split("\n")[0]).toBe("HIDDEN codex");
+});
+
+test("a codex digest keeps replies, every tool call with its output, and the last final reply", () => {
+  const path = join(temporary, "rollout.jsonl");
+  const item = (payload: object) => ({ type: "response_item", payload });
+  const output = (text: string) =>
+    JSON.stringify([
+      { type: "input_text", text: "Script completed\nOutput:\n" },
+      { type: "input_text", text },
+    ]);
+
+  writeFileSync(
+    path,
+    [
+      { type: "session_meta", payload: { id: "thread" } },
+      { type: "turn_context", payload: { model: "gpt-stub" } },
+      item({ type: "additional_tools", tools: ["exec"] }),
+      item({
+        type: "message",
+        role: "developer",
+        content: [{ type: "input_text", text: "hook brief" }],
+      }),
+      item({
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: "the prompt" }],
+      }),
+      item({ type: "reasoning", summary: [] }),
+      item({
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text: "Reading the skill." }],
+      }),
+      item({
+        type: "custom_tool_call",
+        name: "exec",
+        call_id: "c1",
+        input: 'tools.exec_command({cmd:"git add notes.txt"})',
+      }),
+      item({
+        type: "custom_tool_call_output",
+        call_id: "c1",
+        output: output(
+          JSON.stringify({
+            chunk_id: "a1",
+            exit_code: 128,
+            output: "fatal: Unable to create index.lock",
+          }),
+        ),
+      }),
+      {
+        type: "event_msg",
+        payload: { type: "item_completed", item: { type: "AgentMessage", id: "a2" } },
+      },
+      {
+        type: "event_msg",
+        payload: {
+          type: "item_completed",
+          item: {
+            type: "CommandExecution",
+            id: "x1",
+            command: ["/bin/zsh", "-lc", "git add notes.txt"],
+            exit_code: 128,
+          },
+        },
+      },
+      item({ type: "function_call", name: "update_plan", call_id: "f1", arguments: '{"plan":[]}' }),
+      item({
+        type: "function_call_output",
+        call_id: "f1",
+        output: '{"text":"done","output":"kept"}',
+      }),
+      item({ type: "web_search_call", action: { query: "codex" } }),
+      { type: "event_msg", payload: { type: "task_complete", last_agent_message: "first turn" } },
+      { type: "event_msg", payload: { type: "task_complete", last_agent_message: "Done." } },
+    ]
+      .map((record) => JSON.stringify(record))
+      .join("\n"),
+  );
+
+  expect(codexDigestText(path)).toBe(
+    [
+      `Full transcript: ${realpathSync(path)}`,
+      "Reading the skill.",
+      `tool_use exec id=c1 input=${JSON.stringify('tools.exec_command({cmd:"git add notes.txt"})')}`,
+      "tool_result exec tool_use_id=c1",
+      "Script completed",
+      "Output:",
+      "",
+      "exit_code=128",
+      "fatal: Unable to create index.lock",
+      'exec_command exit_code=128 command="git add notes.txt"',
+      'tool_use update_plan id=f1 input="{\\"plan\\":[]}"',
+      "tool_result update_plan tool_use_id=f1",
+      '{"text":"done","output":"kept"}',
+      `tool_use web_search_call input=${JSON.stringify(JSON.stringify({ action: { query: "codex" } }))}`,
+      "Agent's final reply:",
+      "Done.",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("a codex digest refuses a rollout with no replies or tool calls", () => {
+  const path = join(temporary, "rollout.jsonl");
+  writeFileSync(
+    path,
+    `${JSON.stringify({ type: "turn_context", payload: { model: "gpt-stub" } })}\n`,
+  );
+
+  expect(() => codexDigestText(path)).toThrow(`${path} holds no replies or tool calls`);
 });

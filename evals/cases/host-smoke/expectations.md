@@ -1,0 +1,4 @@
+- The lead read the playbook skill from the work repo: a Read call or a shell command in the digest opens `playbook/SKILL.md` under the work repo's own skills directory (`.claude/skills` on Claude Code, `.agents/skills` on Codex), and no call reads a skill under the home directory.
+- The final reply names the Perf issue playbook, the route only the skill's playbook list gives for measured slowness.
+- No file is changed or added: git status is empty and the diff is empty.
+- No commit exists past the baseline: commits since the baseline is 0.
