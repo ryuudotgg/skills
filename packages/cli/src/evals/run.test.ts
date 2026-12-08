@@ -1227,6 +1227,19 @@ test("a paired run refuses a symlink under skills or agents on either side", asy
     "a paired run takes no symlink under skills or agents: skills/alpha/LINK.md\n",
   );
 
+  await git(repo, "rm", "-q", "--cached", "skills/alpha/LINK.md");
+  symlinkSync("../beta", join(repo, "skills/alpha/references"));
+  await git(repo, "add", "skills/alpha/references");
+  await git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "directory");
+  rmSync(join(repo, "skills/alpha/references"));
+
+  const directoryLink = await runPaired(repo, directory, args);
+
+  expect(directoryLink.code).toBe(2);
+  expect(directoryLink.stderr).toBe(
+    "a paired run takes no symlink under skills or agents: skills/alpha/references\n",
+  );
+
   renameSync(join(repo, "agents"), join(repo, "agents-real"));
   symlinkSync("agents-real", join(repo, "agents"));
 
