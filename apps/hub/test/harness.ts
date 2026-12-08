@@ -230,7 +230,7 @@ export async function foundingEntry() {
     {
       kind: "founding",
       device: await card(key, founder),
-      recovery: { signing: recovery.sign.publicKey, wrapping: recovery.wrap.publicKey },
+      recovery: recoveryPair.card,
       key,
     },
   );
@@ -240,7 +240,7 @@ export async function foundingEntry() {
 
 export async function foundVault(hub: HubFixture): Promise<Vault> {
   const { founder, recovery, key, founding } = await foundingEntry();
-  const membership = await verifyChain(1, [founding], {
+  const membership = await verifyChain([founding], {
     fingerprint: await rootFingerprint(founding),
   });
 
@@ -271,7 +271,7 @@ export async function draftEntry(vault: Vault, signer: Device, draft: LaterDraft
 
 export async function adopt(vault: Vault, entry: Bytes): Promise<void> {
   vault.entries = [...vault.entries, entry];
-  vault.membership = await verifyChain(1, vault.entries, vault.membership.checkpoint);
+  vault.membership = await verifyChain(vault.entries, vault.membership.checkpoint);
 }
 
 export async function extend(

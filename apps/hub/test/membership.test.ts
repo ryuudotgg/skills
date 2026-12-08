@@ -534,3 +534,18 @@ test("a joiner whose invite another device consumed reads expired", async () => 
   expect([pending.status, pending.json]).toEqual([200, { state: "pending" }]);
   expect([polled.status, polled.json]).toEqual([200, { state: "expired" }]);
 });
+
+test("an entry under generation 2 is refused until the hub stores it", async () => {
+  const v = await vault();
+  const entry = await signEntry(
+    2,
+    { kind: "device", id: v.founder.id, keys: v.founder.sign },
+    { kind: "epoch", key: epochKey(2) },
+    v.membership,
+  );
+
+  const refused = await extend(v, entry);
+
+  expect([refused.status, refused.json.reason, refused.json.entry]).toEqual([400, "malformed", 1]);
+  expect(count(v.hub, "membership")).toBe(1);
+});

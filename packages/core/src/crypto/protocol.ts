@@ -7,7 +7,6 @@ const NONCE = 12;
 const TAG = 16;
 
 export const ENVELOPE = {
-  version: 0x01,
   header: HEADER,
   nonce: NONCE,
   tag: TAG,
@@ -88,6 +87,10 @@ export const NAMES = {
 
 export type Generation = keyof typeof NAMES;
 
+export function isGeneration(marker: number): marker is Generation {
+  return Object.hasOwn(NAMES, marker);
+}
+
 export const ENTRY_KINDS = ["founding", "device", "revocation", "epoch", "recovery"] as const;
 
 export const SIGNERS = ["device", "recovery"] as const;
@@ -134,7 +137,7 @@ const MESSAGES: Record<RefusalReason, string> = {
   signature: "the signature does not verify",
   "bundle-malformed": "the wrapped bundle holds no valid epoch keys",
   "event-author": "the event author is not a member",
-  "event-epoch": "the event epoch is outside its author's membership",
+  "event-epoch": "the event epoch is outside its author's membership or of another generation",
   "event-signature": "the event signature does not verify",
   "event-chain": "the event does not extend its author's chain",
   "event-cutoff": "the event is past its revoked author's committed cutoff",

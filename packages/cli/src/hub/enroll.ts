@@ -176,7 +176,7 @@ async function extend(
   membership: Membership,
   wires: readonly Bytes[],
 ): Promise<{ wires: Bytes[]; membership: Membership }> {
-  const next = await verifyChain(1, wires, membership.checkpoint).catch(
+  const next = await verifyChain(wires, membership.checkpoint).catch(
     chainRefusal(membership.checkpoint.length),
   );
 
@@ -459,7 +459,7 @@ async function claimOwnFounding(
   const founding = wires[0];
   if (founding === undefined) return undefined;
 
-  const membership = await verifyChain(1, wires, { fingerprint: await rootFingerprint(founding) });
+  const membership = await verifyChain(wires, { fingerprint: await rootFingerprint(founding) });
   const first = membership.entries[0]?.change;
   const member = membership.devices.get(device);
   if (
@@ -515,13 +515,13 @@ export async function init(
         wrapping: keys.wrap.publicKey,
         label: await sealLabel(key, device, label),
       },
-      recovery: { signing: recovery.signing.publicKey, wrapping: recovery.wrapping.publicKey },
+      recovery: recovery.card,
       key,
     },
   );
 
   const fingerprint = await rootFingerprint(wire);
-  const membership = await verifyChain(1, [wire], { fingerprint });
+  const membership = await verifyChain([wire], { fingerprint });
 
   try {
     await client.call("POST", "/v1/vault", { code, entries: [base64(wire)] }, undefined);
@@ -774,7 +774,7 @@ async function verifyJoined(
 ): Promise<Membership> {
   let membership: Membership;
   try {
-    membership = await verifyChain(1, wires, invite.checkpoint);
+    membership = await verifyChain(wires, invite.checkpoint);
   } catch (error) {
     if (!(error instanceof CryptoRefusal)) throw error;
     if (error.reason === "chain-root")
@@ -787,7 +787,7 @@ async function verifyJoined(
   }
 
   if (local.checkpoint !== undefined)
-    await verifyChain(1, wires, local.checkpoint).catch(chainRefusal(local.checkpoint.length));
+    await verifyChain(wires, local.checkpoint).catch(chainRefusal(local.checkpoint.length));
 
   return membership;
 }
@@ -1025,7 +1025,7 @@ export async function rotateRecovery(deps: Deps, url: string): Promise<void> {
   const current = await enrolled(deps, url);
   const secret = recoverySecret();
   const recovery = await recoveryKeys(1, secret);
-  const card = { signing: recovery.signing.publicKey, wrapping: recovery.wrapping.publicKey };
+  const { card } = recovery;
   const posted = await post(deps, current, async (latest) => {
     const keys = [...allEpochs(latest), epochKey(latest.membership.checkpoint.epoch + 1)];
     return signEntry(
@@ -1061,7 +1061,7 @@ async function recoveryEntry(
 ): Promise<Bytes | undefined> {
   if (outgoing === undefined || outgoing.from !== membership.checkpoint.length) return undefined;
 
-  const extended = await verifyChain(1, [...wires, outgoing.wire], membership.checkpoint).catch(
+  const extended = await verifyChain([...wires, outgoing.wire], membership.checkpoint).catch(
     () => undefined,
   );
 
@@ -1092,7 +1092,7 @@ export async function recover(deps: Deps, url: string, text: string, label: stri
 
   let membership: Membership;
   try {
-    membership = await verifyChain(1, wires, { fingerprint: code.fingerprint });
+    membership = await verifyChain(wires, { fingerprint: code.fingerprint });
   } catch (error) {
     if (error instanceof CryptoRefusal && error.reason === "chain-root")
       refuse("the hub's founding entry is not the one the recovery code names");
@@ -1101,7 +1101,7 @@ export async function recover(deps: Deps, url: string, text: string, label: stri
   }
 
   if (local.checkpoint !== undefined)
-    await verifyChain(1, wires, local.checkpoint).catch(chainRefusal(local.checkpoint.length));
+    await verifyChain(wires, local.checkpoint).catch(chainRefusal(local.checkpoint.length));
 
   if (!equal(membership.recovery.signing, identity.signing.publicKey))
     refuse("recovery identity revoked");
@@ -1161,7 +1161,7 @@ export async function recover(deps: Deps, url: string, text: string, label: stri
   await client.call("POST", "/v1/recover", { entry: base64(wire) }, signer);
 
   const all = [...wires, wire];
-  const extended = await verifyChain(1, all, membership.checkpoint);
+  const extended = await verifyChain(all, membership.checkpoint);
   if (extended.devices.get(device)?.revoked !== undefined || !extended.devices.has(device))
     refuse("the recovered entry does not name this device");
 

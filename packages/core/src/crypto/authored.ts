@@ -1,5 +1,5 @@
 import { concat, equal, hex, own, parseId, sha256, utf8, type Bytes, type Id } from "./bytes.ts";
-import { envelopeEpoch } from "./envelope.ts";
+import { envelopeHeader } from "./envelope.ts";
 import { signAs, verifies, type SigningKeys } from "./keys.ts";
 import type { Membership } from "./membership.ts";
 import { LAYOUT, refuse, type Generation } from "./protocol.ts";
@@ -45,20 +45,21 @@ export async function signEvent(
     envelope: own(envelope),
   };
 
+  if (envelopeHeader(envelope).generation !== generation)
+    throw new TypeError("an event signs under the generation its envelope was sealed under");
+
   const body = eventBody(unsigned);
   const signature = await signAs(generation, "event", author.keys, body);
   return { event: { ...unsigned, signature }, tail: { sequence, hash: await sha256(body) } };
 }
 
-export async function verifyEvent(
-  generation: Generation,
-  membership: Membership,
-  event: AuthoredEvent,
-): Promise<void> {
+export async function verifyEvent(membership: Membership, event: AuthoredEvent): Promise<void> {
   const member = membership.devices.get(event.author);
   if (member === undefined) return refuse("event-author");
 
-  const epoch = envelopeEpoch(event.envelope);
+  const { generation, epoch } = envelopeHeader(event.envelope);
+  if (membership.generations.get(epoch) !== generation) refuse("event-epoch");
+
   const { revoked } = member;
   if (epoch < member.joined.epoch || epoch > membership.checkpoint.epoch) refuse("event-epoch");
   if (revoked !== undefined && epoch >= revoked.epoch) refuse("event-epoch");

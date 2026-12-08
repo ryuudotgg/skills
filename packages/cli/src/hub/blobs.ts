@@ -1,4 +1,4 @@
-import { CryptoRefusal, ENVELOPE, envelopeEpoch, open, seal } from "@renga/core";
+import { CryptoRefusal, ENVELOPE, envelopeEpoch, envelopeHeader, open, seal } from "@renga/core";
 import {
   blobFor,
   deletionSent,
@@ -213,10 +213,12 @@ export async function fetchOne(run: Run, locator: string): Promise<Fetched> {
   try {
     const body = await call(run, "GET", `/v1/blobs/${locator}`);
     const envelope = bytes(body.envelope);
-    const key = run.keys.get(envelopeEpoch(envelope), "blobs");
-    if (key === undefined) return FAILED;
+    const { generation, epoch } = envelopeHeader(envelope);
+    const key = run.keys.held(epoch);
+    if (key === undefined || run.current.membership.generations.get(epoch) !== generation)
+      return FAILED;
 
-    return { kind: "bytes", plain: await open(await key, envelope, locator) };
+    return { kind: "bytes", plain: await open(key, "blobs", envelope, locator) };
   } catch (error) {
     if (error instanceof HubRefusal && error.status !== 426) return tombstoneOf(error);
     if (error instanceof CryptoRefusal) return FAILED;

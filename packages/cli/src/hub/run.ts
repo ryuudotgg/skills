@@ -336,32 +336,22 @@ export function chunks<T>(items: readonly T[], size: number): T[][] {
 }
 
 export class Keys {
-  readonly #cache = new Map<string, Promise<Subkey<"events" | "blobs">>>();
   readonly #keys: ReadonlyMap<number, EpochKey>;
 
   constructor(keys: ReadonlyMap<number, EpochKey>) {
     this.#keys = keys;
   }
 
-  get(epoch: number, purpose: "events" | "blobs"): Promise<Subkey<"events" | "blobs">> | undefined {
-    const key = this.#keys.get(epoch);
-    if (key === undefined) return undefined;
-
-    const name = `${purpose}/${epoch}`;
-    const known = this.#cache.get(name);
-    if (known !== undefined) return known;
-
-    const derived = subkey(1, key, purpose);
-    this.#cache.set(name, derived);
-    return derived;
+  held(epoch: number): EpochKey | undefined {
+    return this.#keys.get(epoch);
   }
 
   current(epoch: number, purpose: "events" | "blobs"): Promise<Subkey<"events" | "blobs">> {
-    const found = this.get(epoch, purpose);
-    if (found === undefined)
+    const key = this.#keys.get(epoch);
+    if (key === undefined)
       throw new EnrollRefusal("this device holds no key for the current epoch");
 
-    return found;
+    return subkey(1, key, purpose);
   }
 }
 
@@ -384,16 +374,16 @@ export function verifierFor(current: Enrolled, keys: Keys): Verifier {
   return {
     async open(event) {
       try {
-        await verifyEvent(1, membership, coreEvent(event));
+        await verifyEvent(membership, coreEvent(event));
       } catch (error) {
         if (!(error instanceof CryptoRefusal) || !READABLE.has(error.reason)) return undefined;
       }
 
       try {
-        const key = keys.get(envelopeEpoch(event.envelope), "events");
+        const key = keys.held(envelopeEpoch(event.envelope));
         if (key === undefined) return undefined;
 
-        const plain = await open(await key, event.envelope, event.id);
+        const plain = await open(key, "events", event.envelope, event.id);
         return JSON.parse(new TextDecoder().decode(plain)) as RemoteRecord;
       } catch {
         return undefined;

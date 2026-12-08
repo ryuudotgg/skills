@@ -11,7 +11,7 @@ import {
   type Entropy,
   type Id,
 } from "./bytes.ts";
-import { EpochKey, envelopeEpoch, hkdf, openWith, sealWith } from "./envelope.ts";
+import { EpochKey, envelopeHeader, hkdf, openWith, sealWith } from "./envelope.ts";
 import { LAYOUT, NAMES, checkEpoch, refuse, type Domain, type Generation } from "./protocol.ts";
 
 type Curve = "Ed25519" | "X25519";
@@ -224,6 +224,7 @@ export async function wrapBundleWith(
 
   const envelope = await sealWith(
     entropy,
+    generation,
     key,
     epoch,
     plaintext,
@@ -241,12 +242,9 @@ export function wrapBundle(
   return wrapBundleWith(systemEntropy, generation, recipient, keys);
 }
 
-export async function unwrapBundle(
-  generation: Generation,
-  keys: WrappingKeys,
-  wrap: Wrap,
-): Promise<EpochKey[]> {
-  const epoch = envelopeEpoch(wrap.envelope);
+export async function unwrapBundle(keys: WrappingKeys, wrap: Wrap): Promise<EpochKey[]> {
+  const envelope = own(wrap.envelope);
+  const { generation, epoch } = envelopeHeader(envelope);
   const key = await wrapKey(
     generation,
     keys.privateKey,
@@ -255,12 +253,7 @@ export async function unwrapBundle(
     keys.publicKey,
   ).catch(() => refuse("bundle-malformed"));
 
-  const plaintext = await openWith(
-    key,
-    epoch,
-    wrap.envelope,
-    wrapAssociated(epoch, wrap.recipient),
-  );
+  const plaintext = await openWith(key, epoch, envelope, wrapAssociated(epoch, wrap.recipient));
 
   const reader = new Reader(plaintext);
   const count = reader.u16();

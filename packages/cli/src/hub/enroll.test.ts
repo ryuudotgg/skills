@@ -504,7 +504,7 @@ async function forkUnder(b: Machine, a: Machine, url: string, code: string): Pro
   );
 
   const wires = [...local.wires, wire];
-  adopt(b.deps.store, wires, await verifyChain(1, wires, membership.checkpoint));
+  adopt(b.deps.store, wires, await verifyChain(wires, membership.checkpoint));
 }
 
 test("join with lost keys still checks the chain", async () => {

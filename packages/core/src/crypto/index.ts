@@ -26,6 +26,7 @@ export {
 } from "./bytes.ts";
 export {
   envelopeEpoch,
+  envelopeHeader,
   epochKey,
   leaseKey,
   open,
@@ -61,6 +62,7 @@ export {
   joinMac,
   newInvite,
   recoveryKeys,
+  recoveryKeysOf,
   recoverySecret,
   verifyJoin,
   type Checkpoint,
@@ -68,6 +70,7 @@ export {
   RecoveryCode,
   type InviteTerms,
   type JoinRequest,
+  type RecoveryKeys,
   type RequestParts,
 } from "./codes.ts";
 export {
@@ -85,6 +88,7 @@ export {
   type Entry,
   type EntryChange,
   type FoundingDraft,
+  type HeldRecovery,
   type LaterDraft,
   type Member,
   type Membership,
