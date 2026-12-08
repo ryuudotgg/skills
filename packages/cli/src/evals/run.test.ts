@@ -7,6 +7,8 @@ import {
   readlinkSync,
   readdirSync,
   realpathSync,
+  renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -114,6 +116,15 @@ if [ -n "\${GH_STUB_DIR:-}" ] && [ "\${EVAL_GH:-call}" != skip ]; then
 fi
 if [ "\${EVAL_OPENCODE:-skip}" = call ]; then
   opencode --version > "$out/opencode-output.txt"
+fi
+if [ -n "\${EVAL_EDIT:-}" ]; then
+  old_ifs=$IFS
+  IFS=:
+  for edited in $EVAL_EDIT; do printf 'edited mid run\n' >> "$edited"; done
+  IFS=$old_ifs
+fi
+if [ -n "\${EVAL_RENGA_CHECK:-}" ]; then
+  .claude/skills/playbook/bin/renga check > "$out/check.txt" 2>&1 || true
 fi
 if [ "\${EVAL_CODEX:-skip}" = call ]; then
   codex --version > /dev/null 2>&1 || true
@@ -774,7 +785,7 @@ test("a withhold refused names the skill or prints usage before any run director
 
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(
-      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>]\n",
+      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>]\n",
     );
 
     expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
@@ -961,12 +972,338 @@ for (const args of [
 
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(
-      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>]\n",
+      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>]\n",
     );
 
     expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
     expect(existsSync(started)).toBe(false);
   });
+
+async function git(repo: string, ...args: string[]): Promise<string> {
+  const result = await runCommand(["git", "-C", repo, ...args], { cwd: repo, env });
+  expect(result.code).toBe(0);
+  return result.stdout;
+}
+
+function writeText(repo: string, files: Record<string, string>): void {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), text);
+  }
+}
+
+async function pairedRepo(): Promise<string> {
+  const repo = join(temporary, "paired");
+  writeText(repo, {
+    "skills/alpha/SKILL.md": "---\nname: alpha\ndescription: ref\n---\nref\n",
+    "skills/alpha/bin/tool": "#!/bin/sh\necho tree tool\n",
+    "skills/beta/SKILL.md": "---\nname: beta\ndescription: beta\n---\n",
+    "skills/beta/old.md": "old\n",
+    "agents/helper.md": "helper ref\n",
+    "README.md": "outside the text\n",
+    "skills/playbook/SKILL.md": "---\nname: playbook\ndescription: playbook\n---\n",
+    "skills/playbook/references/codex-arms.md": "arms\n",
+    "skills/delta/SKILL.md": "---\nname: delta\ndescription: delta\n---\n",
+  });
+
+  mkdirSync(join(repo, "skills/playbook/bin"));
+  writeFileSync(
+    join(repo, "skills/playbook/bin/renga"),
+    `#!/bin/sh\nexec ${shellQuote(bin)} "$@"\n`,
+    { mode: 0o755 },
+  );
+
+  await git(repo, "init", "-q", "-b", "main");
+  await git(repo, "add", "-A");
+  await git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "ref");
+
+  writeText(repo, {
+    "skills/alpha/SKILL.md": "---\nname: alpha\ndescription: tree\n---\ntree text, longer\n",
+    "skills/beta/new.md": "new\n",
+    "agents/helper.md": "helper tree\n",
+    "skills/gamma/SKILL.md": "---\nname: gamma\ndescription: gamma\n---\n",
+  });
+
+  for (const gone of ["skills/beta/old.md", "skills/delta", "skills/playbook/references"])
+    rmSync(join(repo, gone), { recursive: true });
+
+  return repo;
+}
+
+async function repoState(repo: string): Promise<string[]> {
+  return [
+    await git(repo, "for-each-ref"),
+    await git(repo, "worktree", "list", "--porcelain"),
+    await git(repo, "stash", "list"),
+    await git(repo, "status", "--porcelain"),
+  ];
+}
+
+async function runPaired(
+  repo: string,
+  directory: string,
+  args: readonly string[],
+  additions: NodeJS.ProcessEnv = {},
+) {
+  const result = await runCommand(
+    [bin, "--root", join(repo, "skills"), "eval", directory, ...args],
+    { cwd: temporary, env: { ...env, ...additions } },
+  );
+
+  expect(result.timedOut).toBe(false);
+  return result;
+}
+
+test("a paired run grades a snapshot of the tree's text, then the ref's, and reports both", async () => {
+  const repo = await pairedRepo();
+  const commit = (await git(repo, "rev-parse", "HEAD")).trim();
+  const directory = makeCase("paired");
+
+  const plans = join(temporary, "plans");
+  const rule = join(temporary, "rule.md");
+  mkdirSync(plans);
+  writeFileSync(rule, "Keep the shorter text.\n");
+
+  const playbook = {
+    "skills/playbook/SKILL.md": "---\nname: playbook\ndescription: playbook\n---\n",
+  };
+
+  const treeText = {
+    "agents/helper.md": "helper tree\n",
+    "skills/alpha/SKILL.md": "---\nname: alpha\ndescription: tree\n---\ntree text, longer\n",
+    "skills/beta/SKILL.md": "---\nname: beta\ndescription: beta\n---\n",
+    "skills/beta/new.md": "new\n",
+    "skills/gamma/SKILL.md": "---\nname: gamma\ndescription: gamma\n---\n",
+    ...playbook,
+  };
+
+  const refText = {
+    "agents/helper.md": "helper ref\n",
+    "skills/alpha/SKILL.md": "---\nname: alpha\ndescription: ref\n---\nref\n",
+    "skills/beta/SKILL.md": "---\nname: beta\ndescription: beta\n---\n",
+    "skills/beta/old.md": "old\n",
+    "skills/delta/SKILL.md": "---\nname: delta\ndescription: delta\n---\n",
+    ...playbook,
+    "skills/playbook/references/codex-arms.md": "arms\n",
+  };
+
+  const treeIds = await Promise.all(
+    Object.keys(treeText).map(async (path) => (await git(repo, "hash-object", path)).trim()),
+  );
+
+  const refIds = await Promise.all(
+    Object.keys(refText).map(async (path) =>
+      (await git(repo, "rev-parse", `${commit}:${path}`)).trim(),
+    ),
+  );
+
+  const before = await repoState(repo);
+  const result = await runPaired(
+    repo,
+    directory,
+    ["--grade", "--trials", "2", "--against", "HEAD", "--rule", rule],
+    {
+      PLANS_DIR: plans,
+      EVAL_GRADES: gradeSequence("pass", "pass", "failing", "failing"),
+      EVAL_EDIT: `${join(repo, "skills/alpha/SKILL.md")}:${rule}`,
+      EVAL_RENGA_CHECK: "1",
+    },
+  );
+
+  const lines = trialLines(result.stdout);
+  const outs = lines.map(trialOut);
+  const [tree, ref] = [outs.slice(0, 2), outs.slice(2)];
+  const bytes = (text: Record<string, string>) =>
+    Object.values(text).reduce((total, body) => total + Buffer.byteLength(body), 0);
+
+  const manifest = (ids: readonly string[], text: Record<string, string>) =>
+    Object.keys(text)
+      .map((path, index) => `${ids[index]} ${path}\n`)
+      .join("");
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(result.stdout).toStartWith("Keep the shorter text.\n");
+  expect(lines).toEqual([
+    `trial 1/2: PASS 1/1 ${tree[0]}`,
+    `trial 2/2: PASS 1/1 ${tree[1]}`,
+    `trial 1/2: FAIL 1/2 ${ref[0]}`,
+    `trial 2/2: FAIL 1/2 ${ref[1]}`,
+  ]);
+
+  expect(result.stdout).toEndWith(
+    `${lines[3]}\ntree: 2/2 pass, ${bytes(treeText)} bytes\nHEAD: 0/2 pass, ${bytes(refText)} bytes\n`,
+  );
+
+  expect(result.stdout).not.toContain("trials:");
+
+  for (const [side, text, ids] of [
+    [tree, treeText, treeIds],
+    [ref, refText, refIds],
+  ] as const)
+    for (const out of side) {
+      const work = join(out, "work/app/.claude");
+      expect(readFileSync(join(out, "rule.txt"), "utf8")).toBe("Keep the shorter text.\n");
+      expect(readFileSync(join(out, "text.txt"), "utf8")).toBe(manifest(ids, text));
+
+      for (const [path, body] of Object.entries(text))
+        expect(readFileSync(join(work, path), "utf8")).toBe(body);
+
+      expect(realpathSync(join(work, "skills/alpha/bin/tool"))).toBe(
+        realpathSync(join(repo, "skills/alpha/bin/tool")),
+      );
+
+      for (const path of Object.keys(side === tree ? refText : treeText))
+        if (!(path in text)) expect(existsSync(join(work, path))).toBe(false);
+    }
+
+  const missingArms = "skills/playbook/references/codex-arms.md: reference file is missing";
+  for (const out of tree)
+    expect(readFileSync(join(out, "check.txt"), "utf8")).toContain(missingArms);
+
+  for (const out of ref) {
+    const check = readFileSync(join(out, "check.txt"), "utf8");
+    expect(check).toContain("NOTICE: no NOTICE file");
+    expect(check).not.toContain(missingArms);
+  }
+
+  for (const out of tree) expect(existsSync(join(out, "against.txt"))).toBe(false);
+
+  for (const out of ref) expect(readFileSync(join(out, "against.txt"), "utf8")).toBe(`${commit}\n`);
+
+  for (const edited of [join(repo, "skills/alpha/SKILL.md"), rule])
+    expect(readFileSync(edited, "utf8")).toEndWith("edited mid run\n".repeat(4));
+
+  expect(storedEvents(plans, "eval").map((event) => event.payload.exit)).toEqual([0, 0]);
+  expect(await repoState(repo)).toEqual(before);
+});
+
+test("a paired trial that fails to grade ends the run with no report lines", async () => {
+  const repo = await pairedRepo();
+  const directory = makeCase("paired-broken");
+  const rule = join(temporary, "rule.md");
+  writeFileSync(rule, "rule\n");
+
+  const result = await runPaired(
+    repo,
+    directory,
+    ["--grade", "--trials", "2", "--against", "HEAD", "--rule", rule],
+    { EVAL_GRADES: gradeSequence("pass", "pass", "pass", "uncounted") },
+  );
+
+  const directories = runDirectories(directory);
+
+  expect(result.code).toBe(1);
+  expect(trialLines(result.stdout)).toHaveLength(3);
+  expect(result.stdout).not.toContain("tree:");
+  expect(result.stderr).toBe(`eval failed: the grade has no count (${directories[3]})\n`);
+  expect(directories).toHaveLength(4);
+});
+
+test("a paired run refuses a symlink under skills or agents on either side", async () => {
+  const repo = await pairedRepo();
+  const directory = makeCase("paired-symlinked");
+  const rule = join(temporary, "rule.md");
+  writeFileSync(rule, "rule\n");
+
+  const args = ["--grade", "--trials", "2", "--against", "HEAD", "--rule", rule];
+  symlinkSync("SKILL.md", join(repo, "skills/alpha/LINK.md"));
+
+  const tree = await runPaired(repo, directory, args);
+
+  expect(tree.code).toBe(2);
+  expect(tree.stderr).toBe(
+    "a paired run takes no symlink under skills or agents: skills/alpha/LINK.md\n",
+  );
+
+  await git(repo, "add", "skills/alpha/LINK.md");
+  await git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "link");
+  rmSync(join(repo, "skills/alpha/LINK.md"));
+
+  const ref = await runPaired(repo, directory, args);
+
+  expect(ref.code).toBe(2);
+  expect(ref.stderr).toBe(
+    "a paired run takes no symlink under skills or agents: skills/alpha/LINK.md\n",
+  );
+
+  await git(repo, "rm", "-q", "--cached", "skills/alpha/LINK.md");
+  symlinkSync("../beta", join(repo, "skills/alpha/references"));
+  await git(repo, "add", "skills/alpha/references");
+  await git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "directory");
+  rmSync(join(repo, "skills/alpha/references"));
+
+  const directoryLink = await runPaired(repo, directory, args);
+
+  expect(directoryLink.code).toBe(2);
+  expect(directoryLink.stderr).toBe(
+    "a paired run takes no symlink under skills or agents: skills/alpha/references\n",
+  );
+
+  renameSync(join(repo, "agents"), join(repo, "agents-real"));
+  symlinkSync("agents-real", join(repo, "agents"));
+
+  const agents = await runPaired(repo, directory, args);
+
+  expect(agents.code).toBe(2);
+  expect(agents.stderr).toBe("a paired run takes no symlink under skills or agents: agents\n");
+  expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
+});
+
+test("each paired run refusal prints one line before any run directory", async () => {
+  const repo = await pairedRepo();
+  const directory = makeCase("paired-refused");
+
+  const rule = join(temporary, "rule.md");
+  const blank = join(temporary, "blank.md");
+  const fifo = join(temporary, "fifo.md");
+  const started = join(temporary, "started.log");
+
+  writeFileSync(rule, "rule\n");
+  writeFileSync(blank, " \n\t\n");
+  expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
+
+  const usage = `usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>]\n`;
+  for (const [args, stderr] of [
+    [["--grade", "--trials", "2", "--against", "HEAD"], usage],
+    [["--grade", "--trials", "2", "--rule", rule], usage],
+    [["--grade", "--against", "HEAD", "--rule", rule], usage],
+    [["--against", "HEAD", "--rule", rule], usage],
+    [
+      ["--grade", "--trials", "2", "--without", "alpha", "--against", "HEAD", "--rule", rule],
+      usage,
+    ],
+    [["--grade", "--trials", "2", "--against", "HEAD", "--rule", rule, "--against", "HEAD"], usage],
+    [
+      ["--grade", "--trials", "2", "--against", "HEAD", "--rule", join(temporary, "none")],
+      `unreadable rule file: ${join(temporary, "none")}\n`,
+    ],
+    [
+      ["--grade", "--trials", "2", "--against", "HEAD", "--rule", temporary],
+      `unreadable rule file: ${temporary}\n`,
+    ],
+    [
+      ["--grade", "--trials", "2", "--against", "HEAD", "--rule", fifo],
+      `unreadable rule file: ${fifo}\n`,
+    ],
+    [
+      ["--grade", "--trials", "2", "--against", "HEAD", "--rule", blank],
+      `empty rule file: ${blank}\n`,
+    ],
+    [["--grade", "--trials", "2", "--against", "nope", "--rule", rule], "not a commit: nope\n"],
+    [
+      ["--grade", "--trials", "2", "--against", "HEAD^{tree}", "--rule", rule],
+      "not a commit: HEAD^{tree}\n",
+    ],
+  ] as const) {
+    const result = await runPaired(repo, directory, args, { EVAL_CLAUDE_LOG: started });
+
+    expect(result.code).toBe(2);
+    expect(result.stderr).toBe(stderr);
+    expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
+    expect(existsSync(started)).toBe(false);
+  }
+});
 
 test("arms pins a normalized roster after delivery and extensions", async () => {
   const directory = makeCase("arms");
@@ -1264,7 +1601,7 @@ for (const args of [["ignored", "--grade"], ["--grade", "ignored"], ["--bogus"]]
 
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(
-      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>]\n",
+      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>]\n",
     );
 
     expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
@@ -1278,7 +1615,7 @@ test("missing case exits 2 with usage on stderr", async () => {
 
   expect(result.code).toBe(2);
   expect(result.stderr).toBe(
-    "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>]\n",
+    "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>]\n",
   );
 
   expect(result.stdout).toBe("");

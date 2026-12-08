@@ -1,6 +1,7 @@
 import type { Area } from "../registry.ts";
 
-export const evalUsage = "renga eval <case> [--grade] [--without <skills>] [--trials <n>]";
+export const evalUsage =
+  "renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>]";
 
 export const logUsage = "renga log <file> <project> <plan> <branch> <evidence> <result>";
 
@@ -50,6 +51,7 @@ export const tools: Area = {
         "  result: <text>",
         "trial <i>/<n>: <grade> <path>",
         "trials: <passed>/<n> pass",
+        "<side>: <passed>/<n> pass, <bytes> bytes",
       ],
       sync: true,
       async run(args, ctx) {

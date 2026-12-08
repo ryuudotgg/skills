@@ -183,6 +183,17 @@ describe("brief", () => {
     });
   });
 
+  test("the playbooks line names the skills root the brief read, not the CLI's own", async () => {
+    const root = await mkdtemp(join(tmpdir(), "brief-playbooks-root-"));
+    try {
+      cpSync(join(skills, "playbook"), join(root, "playbook"), { recursive: true });
+      const lines = compileBrief(plan("S"), "feature", { ...setup("prs"), skills: root });
+      expect(values(lines, "playbooks")).toEqual([join(root, "playbook/playbooks")]);
+    } finally {
+      await removeTemporary(root);
+    }
+  });
+
   test.each(["hands-off", "prs"] as const)("the %s handback keeps only its own bullet", (mode) => {
     const text = renderBrief(compile("S", "feature", mode));
     const other = mode === "prs" ? "   - **hands-off**" : "   - **prs**, you own the task";

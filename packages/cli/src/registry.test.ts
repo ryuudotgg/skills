@@ -232,6 +232,8 @@ test("grammars match sample printed lines", () => {
       "  result: /usr/local/bin/gh",
       "trial 2/3: FAIL 1/2 /tmp/evals/case/20261208T120000Z-2",
       "trials: 2/3 pass",
+      "tree: 3/3 pass, 22621 bytes",
+      "3f1c2b9: 2/3 pass, 1207 bytes",
     ],
     audit: ["Note: gh pr list failed"],
     dash: [
