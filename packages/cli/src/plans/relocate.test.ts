@@ -2078,6 +2078,23 @@ describe("a checkout skills are linked from", () => {
     },
   );
 
+  test("a move whose rename fails keeps no list of links and can be run again", async () => {
+    mkdirSync(join(checkout, "skills/plans"), { recursive: true });
+    symlinkSync(join(checkout, "skills/plans"), join(agents, "plans"));
+    renameFolder = () => {
+      throw new Error("no rename today");
+    };
+
+    expectRefused(await relocate("work/Demo", "work/back"), /cannot move .*: no rename today/);
+    expect(existsSync(join(checkout, ".git/renga-relinks"))).toBe(false);
+
+    renameFolder = undefined;
+    const again = await relocate("work/Demo", "work/back");
+
+    expect(again.code).toBe(0);
+    expect(readlinkSync(join(agents, "plans"))).toBe(join(root, "work/back/skills/plans"));
+  });
+
   test("a checkout an earlier move still has links to point at refuses", async () => {
     writeFileSync(
       join(checkout, ".git/renga-relinks"),

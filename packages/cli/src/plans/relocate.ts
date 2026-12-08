@@ -1028,8 +1028,6 @@ function missingParents(path: string): string[] {
 }
 
 function rename(move: Move, renameFolder: (from: string, to: string) => void): void {
-  planRelinks(move.from.physical, move.relinks);
-
   const record = join(move.plans, RELOCATIONS);
   const before = present(record) ? readFileSync(record) : undefined;
   writePending(move.plans, move.spellings, move.to.physical);
@@ -1037,13 +1035,14 @@ function rename(move: Move, renameFolder: (from: string, to: string) => void): v
   const parent = dirname(move.to.given);
   const made = missingParents(parent);
   try {
+    planRelinks(move.from.physical, move.relinks);
     mkdirSync(parent, { recursive: true });
     renameFolder(move.from.physical, move.to.physical);
   } catch (error) {
+    rmSync(join(move.from.physical, RELINKS), { force: true });
+
     if (before === undefined) rmSync(record, { force: true });
     else replaceDurably(record, before);
-
-    rmSync(join(move.from.physical, RELINKS), { force: true });
 
     for (const folder of made)
       try {
