@@ -7,6 +7,7 @@ import {
   readlinkSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -1006,7 +1007,11 @@ async function pairedRepo(): Promise<string> {
   });
 
   mkdirSync(join(repo, "skills/playbook/bin"));
-  symlinkSync(bin, join(repo, "skills/playbook/bin/renga"));
+  writeFileSync(
+    join(repo, "skills/playbook/bin/renga"),
+    `#!/bin/sh\nexec ${shellQuote(bin)} "$@"\n`,
+    { mode: 0o755 },
+  );
 
   await git(repo, "init", "-q", "-b", "main");
   await git(repo, "add", "-A");
@@ -1195,7 +1200,7 @@ test("a paired trial that fails to grade ends the run with no report lines", asy
   expect(directories).toHaveLength(4);
 });
 
-test("a paired run refuses symlinked text on either side before any run directory", async () => {
+test("a paired run refuses a symlink under skills or agents on either side", async () => {
   const repo = await pairedRepo();
   const directory = makeCase("paired-symlinked");
   const rule = join(temporary, "rule.md");
@@ -1207,7 +1212,9 @@ test("a paired run refuses symlinked text on either side before any run director
   const tree = await runPaired(repo, directory, args);
 
   expect(tree.code).toBe(2);
-  expect(tree.stderr).toBe("symlinked text is not supported: skills/alpha/LINK.md\n");
+  expect(tree.stderr).toBe(
+    "a paired run takes no symlink under skills or agents: skills/alpha/LINK.md\n",
+  );
 
   await git(repo, "add", "skills/alpha/LINK.md");
   await git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "link");
@@ -1216,7 +1223,17 @@ test("a paired run refuses symlinked text on either side before any run director
   const ref = await runPaired(repo, directory, args);
 
   expect(ref.code).toBe(2);
-  expect(ref.stderr).toBe("symlinked text is not supported: skills/alpha/LINK.md\n");
+  expect(ref.stderr).toBe(
+    "a paired run takes no symlink under skills or agents: skills/alpha/LINK.md\n",
+  );
+
+  renameSync(join(repo, "agents"), join(repo, "agents-real"));
+  symlinkSync("agents-real", join(repo, "agents"));
+
+  const agents = await runPaired(repo, directory, args);
+
+  expect(agents.code).toBe(2);
+  expect(agents.stderr).toBe("a paired run takes no symlink under skills or agents: agents\n");
   expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
 });
 

@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { skillTextVerdict } from "../delivery.ts";
-import { isDirectory, isFile } from "../io.ts";
+import { isFile } from "../io.ts";
 import type { Context } from "../registry.ts";
 import { shellQuote } from "../shell.ts";
 
@@ -61,23 +61,23 @@ function markdownUnder(directory: string, prefix: string, found: Found): void {
     const source = join(directory, name);
     const path = `${prefix}/${name}`;
     const stat = lstatSync(source);
-    if (stat.isSymbolicLink()) {
-      if (name.endsWith(".md") || isDirectory(source)) found.symlinks.push(path);
-    } else if (stat.isDirectory()) markdownUnder(source, path, found);
+    if (stat.isSymbolicLink()) found.symlinks.push(path);
+    else if (stat.isDirectory()) markdownUnder(source, path, found);
     else if (stat.isFile() && name.endsWith(".md")) found.files.push({ path, source });
   }
 }
 
 function symlinked(path: string): string {
-  return `symlinked text is not supported: ${path}`;
+  return `a paired run takes no symlink under skills or agents: ${path}`;
 }
 
 function treeText(ctx: Context, format: "sha1" | "sha256"): TextFile[] | string {
   const found: Found = { files: [], symlinks: [] };
   markdownUnder(ctx.root, "skills", found);
 
-  if (lstatSync(join(ctx.repo, "agents"), { throwIfNoEntry: false })?.isDirectory())
-    markdownUnder(join(ctx.repo, "agents"), "agents", found);
+  const agents = lstatSync(join(ctx.repo, "agents"), { throwIfNoEntry: false });
+  if (agents?.isSymbolicLink()) found.symlinks.push("agents");
+  else if (agents?.isDirectory()) markdownUnder(join(ctx.repo, "agents"), "agents", found);
 
   if (found.symlinks.length) return symlinked(found.symlinks[0]!);
 
@@ -93,9 +93,10 @@ function refText(repo: string, env: NodeJS.ProcessEnv, commit: string): TextFile
 
   const entries: { blob: string; path: string }[] = [];
   for (const entry of listing.toString().split("\0")) {
-    const match = /^(100644|100755|120000) blob (\w+)\t(.+\.md)$/su.exec(entry);
+    const match = /^(\d+) blob (\w+)\t(.+)$/su.exec(entry);
     if (match?.[1] === "120000") return symlinked(match[3]!);
-    if (match) entries.push({ blob: match[2]!, path: match[3]! });
+    if ((match?.[1] === "100644" || match?.[1] === "100755") && match[3]!.endsWith(".md"))
+      entries.push({ blob: match[2]!, path: match[3]! });
   }
 
   if (!entries.length) return [];
