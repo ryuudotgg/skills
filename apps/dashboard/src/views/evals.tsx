@@ -3,6 +3,8 @@ import {
   durationText,
   evalChoices,
   evalHistory,
+  evalHost,
+  isHost,
   machineLabel,
   machineLabels,
   type EvalCase,
@@ -28,7 +30,17 @@ const MARKS: Record<EvalResult, ReactElement> = {
   ),
 };
 
-const COLUMNS = ["Time", "Models", "Roster", "Exit", "Result", "Grade", "Duration", "Machine"];
+const COLUMNS = [
+  "Time",
+  "Host",
+  "Models",
+  "Roster",
+  "Exit",
+  "Result",
+  "Grade",
+  "Duration",
+  "Machine",
+];
 
 export type EvalHistoryProps = {
   events: readonly PlanEvent[];
@@ -39,20 +51,27 @@ export type EvalHistoryProps = {
 function filterValue(filter: EvalFilter): string {
   if (filter.kind === "model") return `model:${filter.model}`;
   if (filter.kind === "roster") return `roster:${filter.roster}`;
+  if (filter.kind === "host") return `host:${filter.host}`;
   return "";
 }
 
 function filterOf(value: string): EvalFilter {
   const split = value.indexOf(":");
+  if (split <= 0) return { kind: "all" };
+
   const kind = value.slice(0, split);
   const name = value.slice(split + 1);
-  if (split > 0 && kind === "model") return { kind, model: name };
-  if (split > 0 && kind === "roster") return { kind, roster: name };
+  if (kind === "model") return { kind, model: name };
+  if (kind === "roster") return { kind, roster: name };
+  if (kind === "host" && isHost(name)) return { kind, host: name };
 
   return { kind: "all" };
 }
 
-function withSelected(names: readonly string[], selected: string | undefined): string[] {
+function withSelected<Name extends string>(
+  names: readonly Name[],
+  selected: Name | undefined,
+): Name[] {
   return selected === undefined || names.includes(selected) ? [...names] : [...names, selected];
 }
 
@@ -75,6 +94,7 @@ type PickerProps = {
 };
 
 function Picker({ choices, filter, onFilter }: PickerProps) {
+  const hosts = withSelected(choices.hosts, filter.kind === "host" ? filter.host : undefined);
   const models = withSelected(choices.models, filter.kind === "model" ? filter.model : undefined);
   const rosters = withSelected(
     choices.rosters,
@@ -90,6 +110,13 @@ function Picker({ choices, filter, onFilter }: PickerProps) {
         className="w-full max-w-sm min-w-0 truncate rounded border border-hairline bg-surface px-2 py-1 text-ink focus:outline-2 focus:outline-focus"
       >
         <option value="">every run</option>
+        <optgroup label="Host">
+          {hosts.map((host) => (
+            <option key={host} value={`host:${host}`}>
+              {`${host} (host)`}
+            </option>
+          ))}
+        </optgroup>
         <optgroup label="Model">
           {models.map((model) => (
             <option key={model} value={`model:${model}`}>
@@ -160,6 +187,7 @@ function Runs({ runs, labels }: { runs: readonly EvalRun[]; labels: ReadonlyMap<
               <td className="py-1 pr-4 font-mono whitespace-nowrap tabular-nums">
                 <time dateTime={run.ts}>{run.ts}</time>
               </td>
+              <td className="py-1 pr-4">{evalHost(run.record)}</td>
               <td className="py-1 pr-4">{orDash(run.record.models.join(" "))}</td>
               <td className="py-1 pr-4">{orDash(run.record.roster)}</td>
               <td className="py-1 pr-4 font-mono tabular-nums">{run.record.exit}</td>

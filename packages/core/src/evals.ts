@@ -1,4 +1,4 @@
-import { isHost, type EvalRecord, type Host, type PlanEvent } from "./events.ts";
+import { HOSTS, isHost, type EvalRecord, type Host, type PlanEvent } from "./events.ts";
 import { fields, isText } from "./payload.ts";
 
 export type EvalResult = "pass" | "fail" | "ungraded";
@@ -6,7 +6,8 @@ export type EvalResult = "pass" | "fail" | "ungraded";
 export type EvalFilter =
   | { kind: "all" }
   | { kind: "model"; model: string }
-  | { kind: "roster"; roster: string };
+  | { kind: "roster"; roster: string }
+  | { kind: "host"; host: Host };
 
 export type EvalRun = {
   record: EvalRecord;
@@ -18,7 +19,7 @@ export type EvalRun = {
 
 export type EvalCase = { name: string; runs: EvalRun[]; regressed: boolean };
 
-export type EvalChoices = { models: string[]; rosters: string[] };
+export type EvalChoices = { models: string[]; rosters: string[]; hosts: Host[] };
 
 type Recorded = Omit<EvalRun, "regressed">;
 
@@ -77,6 +78,7 @@ function recordedRuns(events: Iterable<PlanEvent>): Recorded[] {
 function kept(filter: EvalFilter, record: EvalRecord): boolean {
   if (filter.kind === "model") return record.models.includes(filter.model);
   if (filter.kind === "roster") return record.roster === filter.roster;
+  if (filter.kind === "host") return evalHost(record) === filter.host;
   return true;
 }
 
@@ -84,7 +86,12 @@ export function evalChoices(events: Iterable<PlanEvent>): EvalChoices {
   const runs = recordedRuns(events);
   const models = new Set(runs.flatMap(({ record }) => record.models));
   const rosters = new Set(runs.map(({ record }) => record.roster));
-  return { models: [...models].sort(), rosters: [...rosters].sort() };
+  const hosts = new Set(runs.map(({ record }) => evalHost(record)));
+  return {
+    models: [...models].sort(),
+    rosters: [...rosters].sort(),
+    hosts: HOSTS.filter((host) => hosts.has(host)),
+  };
 }
 
 export function evalHistory(events: Iterable<PlanEvent>, filter: EvalFilter): EvalCase[] {

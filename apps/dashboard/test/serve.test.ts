@@ -363,3 +363,46 @@ test("an open session page shows a prompt added after the page opened once its t
     await page.close();
   }
 }, 45_000);
+
+async function recordEval(host: string | undefined, at: number): Promise<void> {
+  const payload = {
+    case: "host-pick",
+    models: ["opus"],
+    roster: "",
+    exit: 0,
+    verdict: "pass",
+    grade: "PASS 1/1",
+    duration: at,
+    ...(host === undefined ? {} : { host }),
+  };
+
+  const record = join(repo, "packages/cli/src/plans/record.ts");
+  const script = `const { recordEvent } = await import(${JSON.stringify(record)});
+await recordEvent("eval", ${JSON.stringify(payload)}, { project: "-", plan: "-" }, process.env);`;
+
+  const child = Bun.spawn(["bun", "-e", script], { cwd: repo, env, stderr: "pipe" });
+  if ((await child.exited) !== 0) throw new Error(await new Response(child.stderr).text());
+}
+
+test("picking a host in the evals filter lists only that host's runs", async () => {
+  await recordEval("opencode", 1_000);
+  await recordEval("codex", 2_000);
+  await recordEval(undefined, 3_000);
+
+  const page = await browser.newPage();
+  const hosts = page.locator('section[data-case="host-pick"] tbody tr td:nth-child(2)');
+  try {
+    await page.goto(dash.url.replace("/#", "/evals#"));
+    await hosts.nth(2).waitFor({ timeout: 15_000 });
+    expect(await hosts.allTextContents()).toEqual(["claude", "codex", "opencode"]);
+
+    for (const host of ["claude", "codex", "opencode"]) {
+      await page.getByLabel("Show").selectOption({ label: `${host} (host)` });
+      await hosts.filter({ hasText: host }).waitFor();
+      await hosts.nth(1).waitFor({ state: "detached" });
+      expect(await hosts.allTextContents()).toEqual([host]);
+    }
+  } finally {
+    await page.close();
+  }
+}, 45_000);
