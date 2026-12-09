@@ -564,6 +564,15 @@ async function transition(
   };
 }
 
+export function generationOf(
+  membership: Membership,
+  epoch = membership.checkpoint.epoch,
+): Generation {
+  const generation = membership.generations.get(epoch);
+  if (generation === undefined) return refuse("epoch-range");
+  return generation;
+}
+
 export async function rootFingerprint(founding: Uint8Array): Promise<Bytes> {
   if (founding.length <= LAYOUT.signature) refuse("malformed");
   return (await sha256(founding.slice(0, -LAYOUT.signature))).slice(0, LAYOUT.fingerprint);

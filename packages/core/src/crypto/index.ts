@@ -82,6 +82,7 @@ export {
   type AuthoredEvent,
 } from "./authored.ts";
 export {
+  generationOf,
   rootFingerprint,
   signEntry,
   verifyChain,

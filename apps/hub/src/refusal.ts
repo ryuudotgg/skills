@@ -1,5 +1,4 @@
 import { CryptoRefusal, type RefusalReason } from "@renga/core";
-import type { Range } from "./protocol.ts";
 
 const HUB_REASONS = {
   malformed: [400, "the request does not parse"],
@@ -33,6 +32,7 @@ const HUB_REASONS = {
   "sequence-taken": [409, "the author already used that sequence for another event"],
   "epoch-ahead": [409, "the envelope is sealed under an epoch the chain has not started"],
   "envelope-generation": [409, "the envelope names another generation than its epoch's"],
+  "entry-generation": [409, "the entry names a later generation than the request's protocol"],
   "blob-conflict": [409, "the hub holds other bytes under that blob id"],
   "tombstone-event": [409, "the hub holds no event by that id"],
   "lease-held": [409, "another device holds the lease"],
@@ -103,8 +103,8 @@ export function asRefusal(error: unknown, detail: Detail = {}): Refusal | undefi
   return undefined;
 }
 
-export function protocolSentence(range: Range, spoken: string): string {
-  return `hub speaks ${range.min}..${range.max}, this release speaks ${spoken}`;
+export function protocolSentence(detail: Detail): string {
+  return `hub speaks ${String(detail.min)}..${String(detail.max)}, this release speaks ${String(detail.spoken)}`;
 }
 
 export function refusalJson(refusal: Refusal): Readonly<Record<string, unknown>> {

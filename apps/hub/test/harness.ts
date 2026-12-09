@@ -60,7 +60,12 @@ export type Vault = {
   readonly keys: EpochKey[];
   entries: Bytes[];
   membership: Membership;
+  wire?: Generation;
 };
+
+export function spoken(vault: Vault): SignOptions | undefined {
+  return vault.wire === undefined ? undefined : { wire: vault.wire };
+}
 
 export type Prepared = {
   readonly method: string;
@@ -279,10 +284,14 @@ export async function extend(
   entry: Bytes,
   signer: Signer = vault.founder,
 ): Promise<Reply> {
-  const reply = await send(vault.hub, signer, "POST", "/v1/membership", {
-    from: vault.entries.length,
-    entries: [toBase64(entry)],
-  });
+  const reply = await send(
+    vault.hub,
+    signer,
+    "POST",
+    "/v1/membership",
+    { from: vault.entries.length, entries: [toBase64(entry)] },
+    spoken(vault),
+  );
 
   if (reply.status === 200) await adopt(vault, entry);
   return reply;
@@ -369,9 +378,14 @@ export async function push(
   events: readonly AuthoredEvent[],
   history = false,
 ): Promise<Reply> {
-  return send(vault.hub, device, "POST", history ? "/v1/events?history=1" : "/v1/events", {
-    events: events.map(wire),
-  });
+  return send(
+    vault.hub,
+    device,
+    "POST",
+    history ? "/v1/events?history=1" : "/v1/events",
+    { events: events.map(wire) },
+    spoken(vault),
+  );
 }
 
 export async function sealBlob(key: EpochKey, id: Id, content: string): Promise<string> {

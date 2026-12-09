@@ -1,13 +1,13 @@
 import {
   envelopeEpoch,
   fromHex,
+  generationOf,
   hex,
   open,
   subkey,
   verifyEvent,
   CryptoRefusal,
   type AuthoredEvent as CoreEvent,
-  type EpochKey,
   type Id,
   type RefusalReason,
   type Subkey,
@@ -335,24 +335,13 @@ export function chunks<T>(items: readonly T[], size: number): T[][] {
   );
 }
 
-export class Keys {
-  readonly #keys: ReadonlyMap<number, EpochKey>;
-
-  constructor(keys: ReadonlyMap<number, EpochKey>) {
-    this.#keys = keys;
-  }
-
-  held(epoch: number): EpochKey | undefined {
-    return this.#keys.get(epoch);
-  }
-
-  current(epoch: number, purpose: "events" | "blobs"): Promise<Subkey<"events" | "blobs">> {
-    const key = this.#keys.get(epoch);
-    if (key === undefined)
-      throw new EnrollRefusal("this device holds no key for the current epoch");
-
-    return subkey(1, key, purpose);
-  }
+export function sealKey<P extends "events" | "blobs">(
+  current: Enrolled,
+  purpose: P,
+): Promise<Subkey<P>> {
+  const key = current.epochKeys.get(current.membership.checkpoint.epoch);
+  if (key === undefined) throw new EnrollRefusal("this device holds no key for the current epoch");
+  return subkey(generationOf(current.membership), key, purpose);
 }
 
 // reasonFor in plans/sync.ts quarantines these as malformed or revoked, never as signature.
@@ -369,8 +358,8 @@ function coreEvent(event: AuthoredEvent): CoreEvent {
   };
 }
 
-export function verifierFor(current: Enrolled, keys: Keys): Verifier {
-  const { membership } = current;
+export function verifierFor(current: Enrolled): Verifier {
+  const { membership, epochKeys } = current;
   return {
     async open(event) {
       try {
@@ -380,7 +369,7 @@ export function verifierFor(current: Enrolled, keys: Keys): Verifier {
       }
 
       try {
-        const key = keys.held(envelopeEpoch(event.envelope));
+        const key = epochKeys.get(envelopeEpoch(event.envelope));
         if (key === undefined) return undefined;
 
         const plain = await open(key, "events", event.envelope, event.id);
@@ -405,7 +394,6 @@ export type Run = {
   readonly root: string;
   readonly relocations: RelocationRecord;
   readonly budget: Budget;
-  keys: Keys;
   current: Enrolled;
   readonly report: SyncReport;
   head?: number;

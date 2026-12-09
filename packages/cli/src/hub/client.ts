@@ -28,7 +28,6 @@ export type HubClient = {
   readonly url: string;
   readonly incarnation: Id;
   readonly protocol: Generation;
-  readonly under: (protocol: Generation) => HubClient;
   readonly call: (
     method: Method,
     path: string,
@@ -312,34 +311,27 @@ export async function connect(
 
   let { incarnation, protocol } = await version();
 
-  function client(pinned: Generation | undefined): HubClient {
-    const speaking = () => pinned ?? protocol;
+  return {
+    url: origin,
+    get incarnation() {
+      return incarnation;
+    },
+    get protocol() {
+      return protocol;
+    },
+    async call(method, path, body, signer, until = deadline) {
+      const text = body === undefined ? "" : JSON.stringify(body);
+      const sent = protocol;
+      const carried = incarnation;
+      const response = await once(method, path, text, signer, sent, carried, until);
 
-    return {
-      url: origin,
-      get incarnation() {
-        return incarnation;
-      },
-      get protocol() {
-        return speaking();
-      },
-      under: client,
-      async call(method, path, body, signer, until = deadline) {
-        const text = body === undefined ? "" : JSON.stringify(body);
-        const sent = speaking();
-        const carried = incarnation;
-        const response = await once(method, path, text, signer, sent, carried, until);
+      const answered = response.headers.get(`${NAMES[sent].header}incarnation`);
+      const outranged = response.status === 426;
+      const moved = signer !== undefined && answered !== null && answered !== carried;
+      if (response.ok || !(outranged || moved)) return parsed(response);
 
-        const answered = response.headers.get(`${NAMES[sent].header}incarnation`);
-        const outranged = response.status === 426 && pinned === undefined;
-        const moved = signer !== undefined && answered !== null && answered !== carried;
-        if (response.ok || !(outranged || moved)) return parsed(response);
-
-        ({ incarnation, protocol } = await version(until));
-        return parsed(await once(method, path, text, signer, speaking(), incarnation, until));
-      },
-    };
-  }
-
-  return client(undefined);
+      ({ incarnation, protocol } = await version(until));
+      return parsed(await once(method, path, text, signer, protocol, incarnation, until));
+    },
+  };
 }
