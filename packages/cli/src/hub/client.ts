@@ -327,11 +327,12 @@ export async function connect(
       async call(method, path, body, signer, until = deadline) {
         const text = body === undefined ? "" : JSON.stringify(body);
         const sent = speaking();
-        const response = await once(method, path, text, signer, sent, incarnation, until);
+        const carried = incarnation;
+        const response = await once(method, path, text, signer, sent, carried, until);
 
         const answered = response.headers.get(`${NAMES[sent].header}incarnation`);
         const outranged = response.status === 426 && pinned === undefined;
-        const moved = signer !== undefined && answered !== null && answered !== incarnation;
+        const moved = signer !== undefined && answered !== null && answered !== carried;
         if (response.ok || !(outranged || moved)) return parsed(response);
 
         ({ incarnation, protocol } = await version(until));

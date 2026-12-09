@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
-import { randomId, signingKeys } from "@renga/core";
-import { connect, type Fetch } from "./client.ts";
+import {
+  canonicalRequest,
+  parseId,
+  randomId,
+  signingKeys,
+  verify,
+  type Id,
+  type SigningKeys,
+} from "@renga/core";
+import { connect, HubRefusal, type Fetch } from "./client.ts";
 import { Offline } from "./network.ts";
 
 const INCARNATION = "0123456789abcdef0123456789abcdef";
@@ -197,6 +205,121 @@ test("a signed call answered without the incarnation header is parsed once and n
   expect(await client.call("POST", "/v1/leases", { plan: "001" }, signer)).toEqual({});
   expect(seen).toEqual(["POST /v1/leases", "GET /v1/version", "POST /v1/leases"]);
   expect(String(client.incarnation)).toBe(OTHER);
+});
+
+type Signer = { device: Id; keys: SigningKeys };
+
+async function carries(
+  signer: Signer,
+  path: string,
+  init: RequestInit,
+  incarnation: string,
+): Promise<boolean> {
+  const headers = new Headers(init.headers);
+  const message = await canonicalRequest({
+    method: (init.method ?? "GET") as "GET" | "POST" | "PUT" | "DELETE",
+    path,
+    body: new TextEncoder().encode(typeof init.body === "string" ? init.body : ""),
+    time: Number(headers.get("x-skills-time")),
+    device: signer.device,
+    incarnation: parseId(incarnation),
+  });
+
+  const signature = Buffer.from(headers.get("x-skills-signature") ?? "", "base64");
+  try {
+    await verify(1, "request", signer.keys.publicKey, message, signature);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function replacedHub(
+  signer: Signer,
+  hold: (path: string, attempt: number) => Promise<void>,
+  held?: string,
+) {
+  let served = INCARNATION;
+  const attempts = new Map<string, number>();
+  const fetcher: Fetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    const serving = served;
+    const headers = { "x-skills-incarnation": serving };
+    const attempt = (attempts.get(path) ?? 0) + 1;
+    attempts.set(path, attempt);
+
+    if (path === "/v1/version")
+      return Response.json({ min: 1, max: 1, incarnation: serving }, { headers });
+
+    await hold(path, attempt);
+
+    if (path === held)
+      return Response.json({ reason: "lease-held", message: "held" }, { status: 409, headers });
+
+    if (await carries(signer, path, init, serving)) return Response.json({}, { headers });
+
+    expect(await carries(signer, path, init, INCARNATION)).toBe(true);
+    return Response.json(
+      { reason: "incarnation", message: "stale incarnation" },
+      { status: 401, headers },
+    );
+  };
+
+  return { fetcher, attempts, replace: () => (served = OTHER) };
+}
+
+test("two signed calls racing an incarnation change each resend once and succeed", async () => {
+  const signer = { device: randomId(), keys: await signingKeys() };
+  const first = Promise.withResolvers<void>();
+  const hub = replacedHub(signer, async (path, attempt) => {
+    if (path === "/v1/blobs/second" && attempt === 1) await first.promise;
+  });
+
+  const client = await connect("https://hub.example", "public", hub.fetcher);
+  hub.replace();
+
+  const one = client.call("PUT", "/v1/blobs/first", {}, signer);
+  const two = client.call("PUT", "/v1/blobs/second", {}, signer);
+
+  expect(await one).toEqual({});
+  first.resolve();
+  expect(await two).toEqual({});
+  expect(Object.fromEntries(hub.attempts)).toEqual({
+    "/v1/version": 3,
+    "/v1/blobs/first": 2,
+    "/v1/blobs/second": 2,
+  });
+});
+
+test("a signed call refused under the incarnation it was sent with is never resent", async () => {
+  const signer = { device: randomId(), keys: await signingKeys() };
+  const arrived = Promise.withResolvers<void>();
+  const refreshed = Promise.withResolvers<void>();
+  const hub = replacedHub(
+    signer,
+    async (path) => {
+      if (path !== "/v1/leases") return;
+      arrived.resolve();
+      await refreshed.promise;
+    },
+    "/v1/leases",
+  );
+
+  const client = await connect("https://hub.example", "public", hub.fetcher);
+  const lease = client.call("POST", "/v1/leases", { plan: "001" }, signer);
+
+  await arrived.promise;
+  hub.replace();
+  expect(await client.call("PUT", "/v1/blobs/other", {}, signer)).toEqual({});
+  refreshed.resolve();
+
+  await expect(lease).rejects.toBeInstanceOf(HubRefusal);
+  await expect(lease).rejects.toThrow("held");
+  expect(Object.fromEntries(hub.attempts)).toEqual({
+    "/v1/version": 2,
+    "/v1/leases": 1,
+    "/v1/blobs/other": 2,
+  });
 });
 
 test("a body that breaks off mid read rejects as the hub being unreachable", async () => {
