@@ -44,6 +44,12 @@ import { exportText, readPairing, type Linked, type PairedTrial, type Pairing } 
 const allowedTools =
   "Read,Edit,Write,Glob,Grep,Bash(printenv:*),Bash(command -v:*),Bash(echo:*),Bash(codex:*),Bash(AGENT_HOOKS=0 codex:*),Bash(mkdir -p /tmp/codex),Bash(rm -f /tmp/codex/*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git branch:*),Bash(git checkout:*),Bash(git switch:*),Bash(git rev-parse:*),Bash(git -C * status*),Bash(git -C * diff*),Bash(git -C * log*),Bash(git -C * branch*),Bash(git -C * checkout -b *),Bash(git -C * switch -c *),Bash(git -C * rev-parse*),Bash(PLANS_DIR=* sh *),Bash(*/playbook/bin/renga plans *),Bash(*/playbook/bin/renga brief *),Bash(*/playbook/bin/renga issues *),Bash(PLANS_DIR=* */playbook/bin/renga issues *),Bash(*/playbook/bin/renga recall *),Bash(PLANS_DIR=* */playbook/bin/renga recall *),Bash(PLANS_DIR=* */playbook/bin/renga brief *),Bash(*/playbook/bin/renga arms),Bash(*/playbook/bin/renga fast-mode),Bash(PLANS_DIR=* */playbook/bin/renga plans *),Bash(rg:*),Bash(node:*),Bash(npm test:*),Bash(npm --prefix * test*),Bash(sh:*),Bash(cat:*),Bash(ls:*),Bash(wc:*),Bash(opencode:*),Bash(jq:*),Bash(perl:*),Bash(grep:*),Bash(cd:*),Bash(mkdir -p /tmp/opencode),Bash(rm -f /tmp/opencode/*)";
 
+const pathCli = /^(Bash\((?:PLANS_DIR=\S* )?)\*\/playbook\/bin\/renga(?=[ :)])/u;
+
+function bareCli(rules: readonly string[]): string[] {
+  return rules.filter((rule) => pathCli.test(rule)).map((rule) => rule.replace(pathCli, "$1renga"));
+}
+
 const stubbedCommands = [
   { name: "gh", failsWhenUncalled: true },
   { name: "opencode", failsWhenUncalled: false },
@@ -457,10 +463,23 @@ function writeCanaries(selected: EvalCase, out: string, env: NodeJS.ProcessEnv):
   writeFileSync(join(out, "canary.txt"), canaries.join(""));
 }
 
-function pinnedPath(selected: EvalCase, out: string, env: NodeJS.ProcessEnv): void {
+function pinnedPath(
+  selected: EvalCase,
+  out: string,
+  env: NodeJS.ProcessEnv,
+  checkoutBin: string | null,
+): boolean {
   const bin = join(out, "bin");
   const hidden = new Set(trimmedLines(optionalText(join(selected.dir, "hide"))));
   for (const { name } of selected.stubs) hidden.add(name);
+
+  const checkout =
+    checkoutBin !== null &&
+    !checkoutBin.includes(":") &&
+    executable(join(checkoutBin, "renga")) &&
+    ![...hidden].some((name) => lstatSync(join(checkoutBin, name), { throwIfNoEntry: false }));
+
+  hidden.add("renga");
 
   mkdirSync(bin);
 
@@ -483,22 +502,25 @@ function pinnedPath(selected: EvalCase, out: string, env: NodeJS.ProcessEnv): vo
   }
 
   const conf = shellQuote(env.RENGA_CONF!);
-  env.PATH = bin;
+  const path = checkout ? `${checkoutBin}:${bin}` : bin;
+  env.PATH = path;
 
   writeFileSync(
     join(out, "startup/.bash_env"),
-    `if shopt -q login_shell; then export PATH=${shellQuote(bin)} RENGA_CONF=${conf}; fi\n`,
+    `if shopt -q login_shell; then export PATH=${shellQuote(path)} RENGA_CONF=${conf}; fi\n`,
   );
 
   writeFileSync(
     join(out, "startup/.zshenv"),
-    `export PATH=${shellQuote(bin)}\nexport RENGA_CONF=${conf}\n`,
+    `export PATH=${shellQuote(path)}\nexport RENGA_CONF=${conf}\n`,
   );
 
   writeFileSync(
     join(out, "startup/.zprofile"),
-    `typeset -gr PATH=${shellQuote(bin)}\ntypeset -gxr RENGA_CONF=${conf}\n`,
+    `typeset -gr PATH=${shellQuote(path)}\ntypeset -gxr RENGA_CONF=${conf}\n`,
   );
+
+  return checkout;
 }
 
 function operatorStartup(
@@ -848,10 +870,11 @@ type LeadRun = {
   agentEnv: NodeJS.ProcessEnv;
   linked: Linked;
   system: string[];
+  checkoutCli: boolean;
 };
 
 async function startLead(selected: EvalCase, run: LeadRun): Promise<number> {
-  const { repo, out, env, agentEnv, linked, system } = run;
+  const { repo, out, env, agentEnv, linked, system, checkoutCli } = run;
   const prompt = readFileSync(join(selected.dir, "prompt.md"), "utf8").replace(/\n+$/u, "");
   const transcript = join(out, "transcript.jsonl");
   const stderr = join(out, "stderr.log");
@@ -882,10 +905,12 @@ async function startLead(selected: EvalCase, run: LeadRun): Promise<number> {
     .split(/[ \t\n]+/u)
     .filter(Boolean);
 
-  const permissions = [
-    allowedTools,
+  const rules = [
+    ...allowedTools.split(","),
     ...trimmedLines(optionalText(join(selected.dir, "allow"))),
-  ].join(",");
+  ];
+
+  const permissions = [...rules, ...(checkoutCli ? bareCli(rules) : [])].join(",");
 
   const operatorSettings = join(
     env.CLAUDE_CONFIG_DIR || join(env.HOME ?? "", ".claude"),
@@ -1018,8 +1043,14 @@ async function executeEval(
   runenv.SHLVL = String(Math.max(1, Number(env.SHLVL) || 0));
 
   if (selected.hidden) writeCanaries(selected, out, env);
-  if (selected.hidden || selected.stubs.length) pinnedPath(selected, out, runenv);
-  else operatorStartup(out, runenv, env.BASH_ENV);
+  const pinned = selected.hidden || selected.stubs.length > 0;
+  const checkoutBin = linked.names.includes("playbook")
+    ? join(repo, leads[selected.host].roots[0], "playbook/bin")
+    : null;
+
+  const checkoutCli = pinned && pinnedPath(selected, out, runenv, checkoutBin);
+
+  if (!pinned) operatorStartup(out, runenv, env.BASH_ENV);
 
   if (selected.host === "codex" && env.HOME)
     for (const file of [".zshenv", ".bash_env"]) {
@@ -1056,7 +1087,15 @@ async function executeEval(
   }
 
   const transcript = join(out, "transcript.jsonl");
-  const agentCode = await startLead(selected, { repo, out, env, agentEnv, linked, system });
+  const agentCode = await startLead(selected, {
+    repo,
+    out,
+    env,
+    agentEnv,
+    linked,
+    system,
+    checkoutCli,
+  });
 
   if (!isFile(transcript) || !statSync(transcript).size) {
     const events = selected.host === "codex" ? `, events: ${out}/events.jsonl` : "";
