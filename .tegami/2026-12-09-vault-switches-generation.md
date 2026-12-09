@@ -1,7 +1,7 @@
 ---
 packages:
-  "@renga/cli": minor
-  "@renga/hub": minor
+  "@renga/cli": major
+  "@renga/hub": major
 ---
 
 ### 🚨 Syncing moves the vault to generation 2

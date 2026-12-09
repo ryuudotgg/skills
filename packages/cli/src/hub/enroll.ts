@@ -1138,7 +1138,7 @@ async function readAsRecovery(
   client: HubClient,
   secret: Bytes,
 ): Promise<{ identity: RecoveryKeys; signer: HubSigner; body: Record<string, unknown> }> {
-  const generations = ([2, 1] as const).filter((generation) => generation <= client.protocol);
+  const generations = [2, 1] as const;
   for (const [index, generation] of generations.entries()) {
     const identity = await recoveryKeys(generation, secret);
     const signer: HubSigner = { device: "recovery", keys: identity.signing };
