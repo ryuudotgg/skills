@@ -572,5 +572,5 @@ test("@renga/core exposes no deterministic core that takes a nonce or entropy", 
 
   expect(names.filter((name) => name.endsWith("With"))).toEqual([]);
   expect(names).toContain("PROTOCOL");
-  expect(core.PROTOCOL).toBe(1);
+  expect(core.PROTOCOL).toBe(2);
 });

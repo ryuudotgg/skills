@@ -13,6 +13,7 @@ import {
   type Bytes,
   type Checkpoint,
   type EpochKey,
+  type Generation,
   type Id,
   type Member,
   type Membership,
@@ -28,7 +29,12 @@ export type Local = {
   readonly checkpoint: Checkpoint | undefined;
 };
 
-export type PendingJoin = { readonly invite: Id; readonly device: Id; readonly nonce: Id };
+export type PendingJoin = {
+  readonly invite: Id;
+  readonly device: Id;
+  readonly nonce: Id;
+  readonly protocol: Generation;
+};
 
 export type Outgoing = { readonly from: number; readonly wire: Bytes };
 
@@ -142,7 +148,10 @@ export function adopt(store: Store, wires: readonly Bytes[], membership: Members
 
 export function readPending(store: Store): PendingJoin | undefined {
   const value = metaValue(store.db, PENDING);
-  return value === undefined ? undefined : (JSON.parse(value) as PendingJoin);
+  if (value === undefined) return undefined;
+
+  const stored = JSON.parse(value) as Omit<PendingJoin, "protocol"> & { protocol?: Generation };
+  return { ...stored, protocol: stored.protocol ?? 1 };
 }
 
 export function setPending(store: Store, pending: PendingJoin | undefined): void {

@@ -1,4 +1,4 @@
-export const PROTOCOL = 1;
+export const PROTOCOL: Generation = 2;
 
 export const MAX_EPOCH = 65535;
 

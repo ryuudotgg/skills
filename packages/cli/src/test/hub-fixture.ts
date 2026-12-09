@@ -13,6 +13,7 @@ export type HubFixture = {
   readonly restart: (options?: {
     readonly restored?: boolean;
     readonly stopped?: (dir: string) => void;
+    readonly protocolMax?: string;
   }) => Promise<void>;
 };
 
@@ -21,8 +22,8 @@ export type HubFixtureOptions = { readonly protocolMax?: string };
 export async function startHubFixture(options: HubFixtureOptions = {}): Promise<HubFixture> {
   const dir = mkdtempSync(join(tmpdir(), "renga-hub-"));
   const log = (line: string) => appendFileSync(join(dir, "hub.log"), `${line}\n`);
-  const launch = (port: number) =>
-    startHub({ data: dir, listen: `127.0.0.1:${port}`, log, protocolMax: options.protocolMax });
+  const launch = (port: number, protocolMax = options.protocolMax) =>
+    startHub({ data: dir, listen: `127.0.0.1:${port}`, log, protocolMax });
 
   let hub: RunningHub = await launch(0);
   let stopped = false;
@@ -51,7 +52,7 @@ export async function startHubFixture(options: HubFixtureOptions = {}): Promise<
       await hub.stop();
       restart.stopped?.(dir);
       if (restart.restored === true) writeFileSync(join(dir, ".restored"), "");
-      hub = await launch(hub.port);
+      hub = await launch(hub.port, restart.protocolMax);
     },
   };
 }
