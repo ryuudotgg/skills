@@ -37,8 +37,10 @@ import type { Context } from "../registry.ts";
 import { shellQuote } from "../shell.ts";
 import { commitBaseline } from "./baseline.ts";
 import { handBack, prepareCodex, saveRollout, type SignIn } from "./codex.ts";
-import { codexDigestText, digestText, hideCheckText } from "./digest.ts";
+import { codexDigestText, digestText, hideCheckText, opencodeDigestText } from "./digest.ts";
 import { hasFixtures } from "./gh-fake.ts";
+import { restoreOperator } from "./home.ts";
+import { forgetSignIn, runOpenCode } from "./opencode.ts";
 import { exportText, readPairing, type Linked, type PairedTrial, type Pairing } from "./text.ts";
 
 const allowedTools =
@@ -73,14 +75,12 @@ type CommandOptions = {
 
 const heldSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
-type Lead = Exclude<Host, "opencode">;
-
 type EvalCase = {
   dir: string;
   name: string;
   grade: boolean;
   trials: number;
-  host: Lead;
+  host: Host;
   lead: string;
   claude: string | null;
   shell: string;
@@ -232,7 +232,6 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
   if (!parsed) return reject(`usage: ${evalUsage}`);
 
   const { arg, grade, trials, host } = parsed;
-  if (host === "opencode") return reject("host not supported: opencode");
 
   const path = arg.includes("/") ? resolve(arg) : join(ctx.repo, "evals/cases", arg);
   const name = arg.includes("/") ? basename(path) : arg;
@@ -248,16 +247,16 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
   if (unknown !== undefined || !hosts.length) return reject(`invalid hosts: ${unknown ?? "empty"}`);
   if (!hosts.includes(host)) return reject(`case ${name} does not run on ${host}`);
 
-  if (host === "codex" && isFile(join(dir, "flags")))
-    return reject("invalid hosts: flags holds claude flags, so the case cannot run on codex");
+  if (host !== "claude" && isFile(join(dir, "flags")))
+    return reject(`invalid hosts: flags holds claude flags, so the case cannot run on ${host}`);
 
-  if (host === "codex" && isFile(join(dir, "hide")))
+  if (host !== "claude" && isFile(join(dir, "hide")))
     return reject("invalid hosts: the hide check reads Claude Code transcripts only");
 
   const claude = Bun.which("claude", { PATH: process.env.PATH });
   if (!claude && (grade || host === "claude")) return reject("claude CLI not on PATH");
 
-  const lead = host === "claude" ? claude : Bun.which("codex", { PATH: process.env.PATH });
+  const lead = host === "claude" ? claude : Bun.which(host, { PATH: process.env.PATH });
   if (!lead) return reject(`${host} CLI not on PATH`);
 
   const shell = loginShell();
@@ -338,7 +337,7 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
       extensions,
       parsed.pair.against,
       parsed.pair.rule,
-      host === "claude",
+      host !== "codex",
     );
 
     if (typeof read === "string") return reject(read);
@@ -448,7 +447,7 @@ async function checked(argv: readonly string[], options: CommandOptions): Promis
   return result.stdout;
 }
 
-function linkSkills(linked: Linked, repo: string, host: Lead): void {
+function linkSkills(linked: Linked, repo: string, host: Host): void {
   const skills = join(repo, leads[host].roots[0]);
   mkdirSync(skills, { recursive: true });
 
@@ -673,9 +672,14 @@ async function grade(selected: EvalCase, out: string, env: NodeJS.ProcessEnv): P
   return true;
 }
 
-type ModelLine = { type?: unknown; message?: { model?: unknown }; payload?: { model?: unknown } };
+type ModelLine = {
+  type?: unknown;
+  message?: { model?: unknown };
+  payload?: { model?: unknown };
+  messages?: unknown;
+};
 
-function rankedModels(path: string, pick: (record: ModelLine) => unknown): string[] {
+function rankedModels(path: string, pick: (record: ModelLine) => unknown[]): string[] {
   const counts = new Map<string, number>();
   for (const line of readFileSync(path, "utf8").split("\n")) {
     let record: unknown;
@@ -685,9 +689,9 @@ function rankedModels(path: string, pick: (record: ModelLine) => unknown): strin
       continue;
     }
 
-    const model = pick((record ?? {}) as ModelLine);
-    if (typeof model === "string" && model && !model.startsWith("<"))
-      counts.set(model, (counts.get(model) ?? 0) + 1);
+    for (const model of pick((record ?? {}) as ModelLine))
+      if (typeof model === "string" && model && !model.startsWith("<"))
+        counts.set(model, (counts.get(model) ?? 0) + 1);
   }
 
   return [...counts].sort((left, right) => right[1] - left[1]).map(([model]) => model);
@@ -695,13 +699,27 @@ function rankedModels(path: string, pick: (record: ModelLine) => unknown): strin
 
 export function transcriptModels(path: string): string[] {
   return rankedModels(path, (record) =>
-    record.type === "assistant" ? record.message?.model : undefined,
+    record.type === "assistant" ? [record.message?.model] : [],
   );
 }
 
 function codexModels(path: string): string[] {
   return rankedModels(path, (record) =>
-    record.type === "turn_context" ? record.payload?.model : undefined,
+    record.type === "turn_context" ? [record.payload?.model] : [],
+  );
+}
+
+type OpenCodeMessage = { type?: unknown; model?: { id?: unknown; providerID?: unknown } } | null;
+
+export function opencodeModels(path: string): string[] {
+  return rankedModels(path, (record) =>
+    (Array.isArray(record.messages) ? (record.messages as OpenCodeMessage[]) : []).map((message) =>
+      message?.type === "assistant" &&
+      typeof message.model?.providerID === "string" &&
+      typeof message.model.id === "string"
+        ? `${message.model.providerID}/${message.model.id}`
+        : undefined,
+    ),
   );
 }
 
@@ -711,12 +729,17 @@ type LeadReader = {
   models(path: string): string[];
 };
 
-const leads: { [host in Lead]: LeadReader } = {
+const leads: { [host in Host]: LeadReader } = {
   claude: { roots: [".claude/skills"], digest: digestText, models: transcriptModels },
   codex: {
     roots: [".agents/skills", ".codex/skills"],
     digest: codexDigestText,
     models: codexModels,
+  },
+  opencode: {
+    roots: [".agents/skills", ".opencode/skills", ".claude/skills"],
+    digest: opencodeDigestText,
+    models: opencodeModels,
   },
 };
 
@@ -759,6 +782,8 @@ export async function runEval(
   ctx: Context,
   now: () => Date = () => new Date(),
 ): Promise<number> {
+  forgetSignIn();
+
   const selected = readCase(args, ctx);
   if (!selected) return 2;
   if (selected.pairing) return runPaired(selected, selected.pairing, ctx, now);
@@ -886,6 +911,7 @@ type LeadRun = {
   linked: Linked;
   system: string[];
   checkoutCli: boolean;
+  plugin: string;
 };
 
 function reportHandback(signIn: SignIn, out: string): boolean {
@@ -907,6 +933,10 @@ function reportHandback(signIn: SignIn, out: string): boolean {
   return false;
 }
 
+function hookCli(linked: Linked): string[] {
+  return linked.cli.includes("--root") ? linked.cli : [...linked.cli, "--root", linked.skills];
+}
+
 async function startLead(selected: EvalCase, run: LeadRun): Promise<number | null> {
   const { repo, out, env, agentEnv, linked, system, checkoutCli } = run;
   const prompt = readFileSync(join(selected.dir, "prompt.md"), "utf8").replace(/\n+$/u, "");
@@ -917,7 +947,7 @@ async function startLead(selected: EvalCase, run: LeadRun): Promise<number | nul
       bin: selected.lead,
       repo,
       out,
-      cli: linked.cli.includes("--root") ? linked.cli : [...linked.cli, "--root", linked.skills],
+      cli: hookCli(linked),
       instructions: system.join("\n\n"),
       env: agentEnv,
     });
@@ -938,6 +968,30 @@ async function startLead(selected: EvalCase, run: LeadRun): Promise<number | nul
 
     saveRollout(out);
     return handed ? code : null;
+  }
+
+  if (selected.host === "opencode") {
+    const code = await runOpenCode({
+      bin: selected.lead,
+      repo,
+      out,
+      cli: hookCli(linked),
+      plugin: run.plugin,
+      skills: linked.skills,
+      agents: linked.agents,
+      names: linked.names,
+      instructions: system.join("\n\n"),
+      prompt,
+      env: agentEnv,
+      operator: env,
+    });
+
+    if (typeof code === "string") {
+      reject(`eval failed: ${code} (${out}); stderr: ${stderr}`);
+      return null;
+    }
+
+    return code;
   }
 
   const systemPrompt = system.length ? ["--append-system-prompt", system.join("\n\n")] : [];
@@ -1050,11 +1104,11 @@ async function executeEval(
 
   linkSkills(linked, repo, selected.host);
 
-  if (selected.host === "codex")
+  if (selected.host !== "claude")
     appendFileSync(
       join(repo, ".git/info/exclude"),
       linked.names
-        .map((name) => `/${leads.codex.roots[0]}/${name.replace(/[[\]*?\\]/gu, "\\$&")}\n`)
+        .map((name) => `/${leads[selected.host].roots[0]}/${name.replace(/[[\]*?\\]/gu, "\\$&")}\n`)
         .join(""),
     );
 
@@ -1092,13 +1146,10 @@ async function executeEval(
 
   if (!pinned) operatorStartup(out, runenv, env.BASH_ENV);
 
-  if (selected.host === "codex" && env.HOME)
+  if (selected.host !== "claude")
     for (const file of [".zshenv", ".bash_env"]) {
       const startup = join(out, "startup", file);
-      writeFileSync(
-        startup,
-        `export HOME=${shellQuote(env.HOME)}\n${readFileSync(startup, "utf8")}`,
-      );
+      writeFileSync(startup, `${restoreOperator(env)}${readFileSync(startup, "utf8")}`);
     }
 
   for (const { name } of selected.stubs)
@@ -1135,12 +1186,13 @@ async function executeEval(
     linked,
     system,
     checkoutCli,
+    plugin: join(ctx.root, "playbook/opencode/plugin.ts"),
   });
 
   if (agentCode === null) return 1;
 
   if (!isFile(transcript) || !statSync(transcript).size) {
-    const events = selected.host === "codex" ? `, events: ${out}/events.jsonl` : "";
+    const events = selected.host === "claude" ? "" : `, events: ${out}/events.jsonl`;
     reject(`eval failed: transcript is empty (${out}); stderr: ${out}/stderr.log${events}`);
     return 1;
   }

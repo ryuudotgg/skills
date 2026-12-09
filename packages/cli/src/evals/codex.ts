@@ -22,6 +22,7 @@ import type { JsonObject } from "../install/json.ts";
 import { isFile } from "../io.ts";
 import { object } from "../sessions/jsonl.ts";
 import { shellQuote } from "../shell.ts";
+import { leadHome } from "./home.ts";
 
 export type CodexLead = {
   bin: string;
@@ -187,16 +188,7 @@ export function prepareCodex(lead: CodexLead): {
   env: NodeJS.ProcessEnv;
   signIn: SignIn | null;
 } {
-  const home = join(lead.out, "home");
-  mkdirSync(home);
-
-  // A login bash reads its profile from HOME before any startup file can hand the operator's HOME back.
-  if (lead.env.HOME)
-    writeFileSync(
-      join(home, ".bash_profile"),
-      `export HOME=${shellQuote(lead.env.HOME)}\nfor file in .bash_profile .bash_login .profile; do\n  if [ -f "$HOME/$file" ]; then . "$HOME/$file"; break; fi\ndone\n`,
-    );
-
+  const home = leadHome(lead.out, lead.env);
   const codex = codexHome(lead);
   const instructions = lead.instructions
     ? ["-c", `developer_instructions=${JSON.stringify(lead.instructions)}`]

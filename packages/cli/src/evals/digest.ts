@@ -213,6 +213,78 @@ export function codexDigestText(path: string): string {
   return `${lines.join("\n")}\n`;
 }
 
+function records(value: unknown): RecordObject[] {
+  return Array.isArray(value) ? value.filter(object) : [];
+}
+
+function opencodeTool(part: RecordObject, label: string): string[] {
+  const state = object(part.state) ? part.state : {};
+  const metadata = object(state.metadata) ? state.metadata : {};
+  const name = display(get(part, "name", "unknown"));
+  const id = display(get(part, "id", ""));
+
+  const failed = state.status === "error";
+  const exit = "exit" in metadata ? ` exit_code=${display(metadata.exit)}` : "";
+  const child = typeof metadata.sessionID === "string" ? ` session=${metadata.sessionID}` : "";
+  const output = failed ? get(state, "error", "") : get(state, "content", "");
+  return [
+    `${label}tool_use ${name} id=${id} input=${JSON.stringify(clipped(JSON.stringify(get(state, "input", {})), 1000, 1000))}`,
+    `${label}tool_result ${name} tool_use_id=${id}${failed ? " is_error=true" : ""}${exit}${child}\n${clipped(output)}`,
+  ];
+}
+
+export function opencodeDigestText(path: string): string {
+  const sessions = eventsFromFile(path);
+  const lines = [`Full transcript: ${realpathSync(path)}`];
+
+  let found = 0;
+  let final: string | undefined;
+  for (const [index, session] of sessions.entries()) {
+    const info = object(session.info) ? session.info : {};
+    const label = index === 0 ? "" : `[sub ${display(get(info, "id", "unknown"))}] `;
+    for (const message of records(session.messages)) {
+      if (message.type === "synthetic") {
+        const metadata = object(message.metadata) ? message.metadata : {};
+        lines.push(
+          metadata.source === "subagent"
+            ? `${label}background_result ${display(get(metadata, "agent", "unknown"))}\n${clipped(message.text)}`
+            : `${label}synthetic ${display(get(message, "description", ""))}`,
+        );
+
+        continue;
+      }
+
+      if (message.type !== "assistant") continue;
+
+      const texts: string[] = [];
+      for (const part of records(message.content))
+        if (part.type === "tool") {
+          found++;
+          lines.push(...opencodeTool(part, label));
+        } else if (part.type === "text") {
+          const text = contentText(part.text);
+          if (!text) continue;
+
+          found++;
+          texts.push(text);
+          lines.push(`${label}${text}`);
+        }
+
+      if ("error" in message) {
+        found++;
+        lines.push(`${label}error ${clipped(JSON.stringify(message.error), 1000, 1000)}`);
+      }
+
+      if (index === 0) final = texts.join("\n");
+    }
+  }
+
+  if (!found) throw new Error(`${path} holds no replies or tool calls`);
+  if (final !== undefined) lines.push("Agent's final reply:", final);
+
+  return `${lines.join("\n")}\n`;
+}
+
 function pathName(path: string): string {
   return (
     path
