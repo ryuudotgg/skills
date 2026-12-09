@@ -90,6 +90,9 @@ printf 'startup=%s\n' "\${EVAL_STARTUP_DONE:-}"
 printf 'hidden=%s\n' "$(command -v eval-hidden-command || true)"
 printf 'gh=%s\n' "$(command -v gh || true)"
 printf 'opencode=%s\n' "$(command -v opencode || true)"
+printf 'renga=%s\n' "$(command -v renga || true)"
+printf 'bare=%s\n' "$(renga delivery 2>/dev/null | head -1)"
+printf 'skills=%s\n' "$(command -v skills || true)"
 printf 'path=%s\n' "$PATH"
 printf 'child_conf=%s\n' "$(bash -c 'printf "%s" "$RENGA_CONF"')"
 printf 'child_own_conf=%s\n' "$(RENGA_CONF=/own.conf bash -c 'printf "%s" "$RENGA_CONF"')"
@@ -134,6 +137,9 @@ case "\${EVAL_TRANSCRIPT:-plain}" in
   invalid) printf '\\377'; exit 0 ;;
   hidden)
     printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"probe","name":"Bash","input":{"command":"which eval-hidden-command"}}]}}' '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"probe","content":"eval-hidden-command not found"}]}}'
+    ;;
+  hidden-name)
+    printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"probe","name":"Bash","input":{"command":"which %s"}}]}}\n{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"probe","content":"%s not found"}]}}\n' "$EVAL_HIDDEN" "$EVAL_HIDDEN"
     ;;
   broken) rm -rf .git ;;
   models)
@@ -194,6 +200,10 @@ beforeEach(() => {
       mode: 0o755,
     },
   );
+
+  writeFileSync(join(temporary, "bin/renga"), "#!/bin/sh\nprintf 'operator renga\\n'\n", {
+    mode: 0o755,
+  });
 
   writeFileSync(
     join(temporary, "bin/eval-hidden-command"),
@@ -294,6 +304,7 @@ for (const shell of shells)
       });
 
       const out = output(directory);
+      const checkoutBin = `${out}/work/app/.claude/skills/playbook/bin`;
       expect(result.code).toBe(0);
       expect(result.stderr).toBe("");
 
@@ -310,7 +321,15 @@ for (const shell of shells)
         if (kind === "plain" && (file === "stub-login.txt" || shell.kind === "bash"))
           expect(lines).toContain("startup=1");
 
-        if (kind !== "plain") expect(lines).toContain(`path=${out}/bin`);
+        if (kind !== "plain")
+          expect(lines).toEqual(
+            expect.arrayContaining([
+              `path=${checkoutBin}:${out}/bin`,
+              `renga=${checkoutBin}/renga`,
+              `bare=${kind === "gh" ? "prs" : "hands-off"}`,
+            ]),
+          );
+
         if (kind === "hide") expect(lines).toContain("hidden=");
         if (kind === "hide") expect(lines).toContain("child_login_hidden=");
         if (kind === "gh") expect(lines).toContain(`gh=${out}/bin/gh`);
@@ -484,6 +503,94 @@ test("hide missing command passes and keeps its canary outside the pinned PATH",
   expect(result.stdout).toStartWith("HIDDEN eval-hidden-command\n");
   expect(readFileSync(join(out, "canary.txt"), "utf8")).toContain("/bin/eval-hidden-command\n");
   expect(existsSync(join(out, "bin/eval-hidden-command"))).toBe(false);
+});
+
+function allowedRules(out: string): string[] {
+  const argv = readFileSync(join(out, "argv.txt"), "utf8").split("\n");
+  return argv[argv.indexOf("--allowedTools") + 1]!.split(",");
+}
+
+test("a pinned PATH resolves renga to the work tree's playbook CLI, never the operator's", async () => {
+  const directory = makeCase("checkout-renga");
+  mkdirSync(join(directory, "opencode"));
+  writeFileSync(
+    join(directory, "allow"),
+    "Bash(*/playbook/bin/renga publish *)\nBash(*/playbook/bin/renga:*)\nBash(head */playbook/bin/renga *)\nBash(PATH=* */playbook/bin/renga arms)\n",
+  );
+
+  const result = await run(directory);
+  const out = output(directory);
+  expect(result.code).toBe(0);
+  expect(resultLines(directory)).toContain(
+    `renga=${out}/work/app/.claude/skills/playbook/bin/renga`,
+  );
+
+  expect(existsSync(join(out, "bin/opencode"))).toBe(true);
+  expect(readdirSync(join(out, "bin"))).not.toContain("renga");
+
+  const bare = allowedRules(out).filter((rule) => /^Bash\((PLANS_DIR=\* )?renga[ :]/u.test(rule));
+  expect(bare).toEqual([
+    "Bash(renga plans *)",
+    "Bash(renga brief *)",
+    "Bash(renga issues *)",
+    "Bash(PLANS_DIR=* renga issues *)",
+    "Bash(renga recall *)",
+    "Bash(PLANS_DIR=* renga recall *)",
+    "Bash(PLANS_DIR=* renga brief *)",
+    "Bash(renga arms)",
+    "Bash(renga fast-mode)",
+    "Bash(PLANS_DIR=* renga plans *)",
+    "Bash(renga publish *)",
+    "Bash(renga:*)",
+  ]);
+
+  expect(allowedRules(out)).not.toContain("Bash(head renga *)");
+  expect(allowedRules(out)).toContain("Bash(*/playbook/bin/renga arms)");
+  expect(allowedRules(out).filter((rule) => rule.includes("*/bin/renga"))).toEqual([]);
+});
+
+test("a run on the operator's PATH allows renga only by the playbook path", async () => {
+  const directory = makeCase("operator-renga");
+  const result = await run(directory);
+  const rules = allowedRules(output(directory));
+
+  expect(result.code).toBe(0);
+  expect(rules).toContain("Bash(*/playbook/bin/renga arms)");
+  expect(rules).not.toContain("Bash(renga arms)");
+});
+
+test("a case that hides renga keeps both copies off the pinned PATH", async () => {
+  const directory = makeCase("hidden-renga");
+  writeFileSync(join(directory, "hide"), "renga\n");
+
+  const result = await run(directory, [], { EVAL_TRANSCRIPT: "hidden-name", EVAL_HIDDEN: "renga" });
+  const out = output(directory);
+  expect(result.code).toBe(0);
+  expect(result.stdout).toStartWith("HIDDEN renga\n");
+
+  expect(resultLines(directory)).toContain("renga=");
+  expect(resultLines(directory)).toContain(`path=${out}/bin`);
+  expect(allowedRules(out)).not.toContain("Bash(renga arms)");
+});
+
+test("a case that hides a command the playbook bin ships gets no renga at all", async () => {
+  const directory = makeCase("hidden-skills");
+  writeFileSync(join(directory, "hide"), "skills\n");
+
+  const result = await run(directory, [], {
+    EVAL_TRANSCRIPT: "hidden-name",
+    EVAL_HIDDEN: "skills",
+  });
+
+  const out = output(directory);
+  expect(result.code).toBe(0);
+  expect(result.stdout).toStartWith("HIDDEN skills\n");
+
+  expect(resultLines(directory)).toEqual(
+    expect.arrayContaining(["renga=", "skills=", `path=${out}/bin`]),
+  );
+
+  expect(allowedRules(out)).not.toContain("Bash(renga arms)");
 });
 
 test("hide check throw exits 1 before artifact lines print", async () => {

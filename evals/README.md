@@ -109,6 +109,14 @@ in a `hide` file, one name per line, and `renga eval` runs
 `BASH_ENV` at generated startup files that pin that PATH. Otherwise, the login shell Claude Code
 snapshots would run your `~/.zprofile` or `~/.bash_profile` and put the hidden names back, and
 `path_helper` or Debian's `/etc/profile` would restore anything living in a system directory.
+A pinned PATH never holds your installed `renga`. When the run links the playbook skill and
+its `playbook/bin` in the work repo holds an executable `renga` and no command the case hides
+or stubs, the pinned PATH starts with that directory, so `renga`, and the path
+`command -v renga` prints, is the checkout's CLI. On a Claude Code run, each rule in the
+allowlist or the case's `allow` file that starts with the playbook path, after at most a
+`PLANS_DIR=` assignment, then also holds for the bare name; any other form needs its own bare
+rule. Otherwise the pinned PATH has no `renga` and no bare rule is added. A case with neither `hide` nor stubs runs on your own
+PATH, whatever `renga` that holds, and gets no bare rule.
 Every case runs under your login shell, read from `SHELL`, and `renga eval` refuses any shell
 but bash or zsh, since Claude Code would then pick a shell whose startup the run never pinned. The run fails if the transcript shows a
 hidden command was reachable, and also if the transcript carries no evidence either way, because
