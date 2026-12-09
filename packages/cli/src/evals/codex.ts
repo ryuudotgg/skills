@@ -1,14 +1,23 @@
 import {
+  closeSync,
+  constants,
   copyFileSync,
+  fstatSync,
+  lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
+  realpathSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { hookTable } from "../install/hook-table.ts";
 import { addEntries } from "../install/hooks-file.ts";
+import { osReason, writeAtomic } from "../install/settings-file.ts";
 import type { JsonObject } from "../install/json.ts";
 import { isFile } from "../io.ts";
 import { object } from "../sessions/jsonl.ts";
@@ -23,14 +32,137 @@ export type CodexLead = {
   env: NodeJS.ProcessEnv;
 };
 
-function codexHome(lead: CodexLead): string {
+export type SignIn = { configured: string; operator: string; run: string; bytes: Buffer };
+
+export type Handback =
+  | { kind: "unchanged" }
+  | { kind: "written" }
+  | { kind: "kept"; reason: "changed" | "foreign" }
+  | { kind: "failed"; reason: string };
+
+function linkSignIn(lead: CodexLead, home: string): SignIn | null {
+  const { CODEX_HOME, HOME } = lead.env;
+  const dir = CODEX_HOME || (HOME && join(HOME, ".codex"));
+  if (!dir || !isFile(join(dir, "auth.json"))) return null;
+
+  const configured = resolve(dir, "auth.json");
+  const run = join(home, "auth.json");
+  symlinkSync(configured, run);
+
+  const operator = realpathSync(configured);
+  return { configured, operator, run, bytes: readFileSync(operator) };
+}
+
+const runLimit = 1024 * 1024;
+
+function credentials(bytes: Buffer): { identity: string; tokens: string } | null {
+  let auth: unknown;
+  try {
+    auth = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    return null;
+  }
+
+  if (!object(auth) || !object(auth.tokens)) return null;
+
+  const { id_token, access_token, refresh_token, account_id } = auth.tokens;
+  const tokens = [id_token, access_token, refresh_token, account_id];
+  if (!tokens.every((token) => typeof token === "string" && token)) return null;
+
+  return {
+    identity: JSON.stringify([auth.auth_mode ?? null, auth.OPENAI_API_KEY ?? null, account_id]),
+    tokens: JSON.stringify(tokens),
+  };
+}
+
+function resolved(path: string): string | null {
+  try {
+    return realpathSync(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+function read(path: string): Buffer | null {
+  try {
+    return readFileSync(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+function readRun(path: string): Buffer | null {
+  let descriptor: number;
+  try {
+    descriptor = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ELOOP") return null;
+    throw error;
+  }
+
+  try {
+    if (!fstatSync(descriptor).isFile()) return null;
+
+    const buffer = Buffer.alloc(runLimit + 1);
+
+    let length = 0;
+    for (let chunk = 1; chunk > 0 && length < buffer.length; length += chunk)
+      chunk = readSync(descriptor, buffer, length, buffer.length - length, length);
+
+    return length > runLimit ? null : buffer.subarray(0, length);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+export function handBack(signIn: SignIn): Handback {
+  const { configured, operator, run, bytes } = signIn;
+  try {
+    const stat = lstatSync(run, { throwIfNoEntry: false });
+    if (!stat || stat.isSymbolicLink()) return { kind: "unchanged" };
+    if (!stat.isFile()) return { kind: "kept", reason: "foreign" };
+
+    const refreshed = readRun(run);
+    if (!refreshed) return { kind: "kept", reason: "foreign" };
+    if (refreshed.equals(bytes)) return { kind: "unchanged" };
+
+    const before = credentials(bytes);
+    const after = credentials(refreshed);
+    if (!before || !after || after.identity !== before.identity)
+      return { kind: "kept", reason: "foreign" };
+
+    if (after.tokens === before.tokens) return { kind: "unchanged" };
+    if (resolved(configured) !== operator) return { kind: "kept", reason: "changed" };
+
+    const current = read(operator);
+    if (current?.equals(refreshed)) return { kind: "unchanged" };
+
+    const metadata = statSync(operator, { throwIfNoEntry: false });
+    if (!metadata || !current?.equals(bytes)) return { kind: "kept", reason: "changed" };
+
+    const mode = metadata.mode & 0o7777;
+    const untouched = () => {
+      if (resolved(configured) !== operator || !read(operator)?.equals(bytes)) return false;
+      const now = statSync(operator, { throwIfNoEntry: false });
+      return now !== undefined && (now.mode & 0o7777) === mode;
+    };
+
+    return writeAtomic(operator, refreshed, mode, operator, untouched)
+      ? { kind: "written" }
+      : { kind: "kept", reason: "changed" };
+  } catch (error) {
+    return { kind: "failed", reason: osReason(error) };
+  }
+}
+
+function codexHome(lead: CodexLead): { home: string; signIn: SignIn | null } {
   const home = join(lead.out, "codex-home");
   mkdirSync(home);
 
-  const { CODEX_HOME, HOME } = lead.env;
-  const operator = CODEX_HOME || (HOME && join(HOME, ".codex"));
-  if (operator && isFile(join(operator, "auth.json")))
-    symlinkSync(resolve(operator, "auth.json"), join(home, "auth.json"));
+  const { HOME } = lead.env;
+  const signIn = linkSignIn(lead, home);
 
   const prefix = [...(HOME ? [`HOME=${shellQuote(HOME)}`] : []), ...lead.cli.map(shellQuote)].join(
     " ",
@@ -47,10 +179,14 @@ function codexHome(lead: CodexLead): string {
   );
 
   writeFileSync(join(home, "hooks.json"), `${JSON.stringify(hooks, null, 2)}\n`);
-  return home;
+  return { home, signIn };
 }
 
-export function prepareCodex(lead: CodexLead): { argv: string[]; env: NodeJS.ProcessEnv } {
+export function prepareCodex(lead: CodexLead): {
+  argv: string[];
+  env: NodeJS.ProcessEnv;
+  signIn: SignIn | null;
+} {
   const home = join(lead.out, "home");
   mkdirSync(home);
 
@@ -61,6 +197,7 @@ export function prepareCodex(lead: CodexLead): { argv: string[]; env: NodeJS.Pro
       `export HOME=${shellQuote(lead.env.HOME)}\nfor file in .bash_profile .bash_login .profile; do\n  if [ -f "$HOME/$file" ]; then . "$HOME/$file"; break; fi\ndone\n`,
     );
 
+  const codex = codexHome(lead);
   const instructions = lead.instructions
     ? ["-c", `developer_instructions=${JSON.stringify(lead.instructions)}`]
     : [];
@@ -89,7 +226,8 @@ export function prepareCodex(lead: CodexLead): { argv: string[]; env: NodeJS.Pro
       ...instructions,
       "-",
     ],
-    env: { ...lead.env, HOME: home, CODEX_HOME: codexHome(lead) },
+    env: { ...lead.env, HOME: home, CODEX_HOME: codex.home },
+    signIn: codex.signIn,
   };
 }
 
