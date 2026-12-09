@@ -230,7 +230,13 @@ describe("brief", () => {
     "investigation",
     "prototype",
   ] as const)("an L %s brief in prs mode stays under 13 KB", (route) => {
-    expect(renderBrief(compile("L", route, "prs")).length).toBeLessThan(13 * 1024);
+    const lines = compile("L", route, "prs").map((line) =>
+      line.kind === "value" && line.value.startsWith(`${repo}/`)
+        ? { ...line, value: `/home/user/renga${line.value.slice(repo.length)}` }
+        : line,
+    );
+
+    expect(renderBrief(lines).length).toBeLessThan(13 * 1024);
   });
 
   test("an OpenCode review arm counts as its model's vendor and names the tier it ran at", () => {
