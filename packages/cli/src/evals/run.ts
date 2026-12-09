@@ -14,7 +14,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { userInfo } from "node:os";
+import { constants as osConstants, userInfo } from "node:os";
 import { AD_HOC_ID, isHost, type EvalRecord, type Host } from "@renga/core";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
@@ -36,7 +36,7 @@ import { trailIn } from "../plans/trail.ts";
 import type { Context } from "../registry.ts";
 import { shellQuote } from "../shell.ts";
 import { commitBaseline } from "./baseline.ts";
-import { prepareCodex, saveRollout } from "./codex.ts";
+import { handBack, prepareCodex, saveRollout, type SignIn } from "./codex.ts";
 import { codexDigestText, digestText, hideCheckText } from "./digest.ts";
 import { hasFixtures } from "./gh-fake.ts";
 import { exportText, readPairing, type Linked, type PairedTrial, type Pairing } from "./text.ts";
@@ -68,7 +68,10 @@ type CommandOptions = {
   stderr?: string;
   input?: string;
   capture?: boolean;
+  interrupts?: NodeJS.Signals[];
 };
+
+const heldSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 type Lead = Exclude<Host, "opencode">;
 
@@ -423,8 +426,20 @@ async function command(
       ? new Response(child.stdout).arrayBuffer()
       : Promise.resolve(new ArrayBuffer(0));
 
-  const [code, stdout] = await Promise.all([child.exited, output]);
-  return { code, stdout: Buffer.from(stdout) };
+  const { interrupts } = options;
+  const forward = (signal: NodeJS.Signals) => {
+    interrupts?.push(signal);
+    child.kill(signal);
+  };
+
+  if (interrupts) for (const signal of heldSignals) process.on(signal, forward);
+
+  try {
+    const [code, stdout] = await Promise.all([child.exited, output]);
+    return { code, stdout: Buffer.from(stdout) };
+  } finally {
+    if (interrupts) for (const signal of heldSignals) process.off(signal, forward);
+  }
 }
 
 async function checked(argv: readonly string[], options: CommandOptions): Promise<Buffer> {
@@ -873,7 +888,26 @@ type LeadRun = {
   checkoutCli: boolean;
 };
 
-async function startLead(selected: EvalCase, run: LeadRun): Promise<number> {
+function reportHandback(signIn: SignIn, out: string): boolean {
+  const { configured, operator, run } = signIn;
+  const handed = handBack(signIn);
+  if (handed.kind === "kept")
+    process.stderr.write(
+      handed.reason === "changed"
+        ? `sign in kept: ${configured} changed during the run, so the run's refreshed tokens stay in ${run}\n`
+        : `sign in kept: ${run} is not a refresh of the operator's sign in, so ${operator} stays as it was\n`,
+    );
+
+  if (handed.kind !== "failed") return true;
+
+  reject(
+    `eval failed: could not hand the refreshed Codex sign in back to ${operator} (${handed.reason}); the tokens are in ${run} (${out})`,
+  );
+
+  return false;
+}
+
+async function startLead(selected: EvalCase, run: LeadRun): Promise<number | null> {
   const { repo, out, env, agentEnv, linked, system, checkoutCli } = run;
   const prompt = readFileSync(join(selected.dir, "prompt.md"), "utf8").replace(/\n+$/u, "");
   const transcript = join(out, "transcript.jsonl");
@@ -888,16 +922,22 @@ async function startLead(selected: EvalCase, run: LeadRun): Promise<number> {
       env: agentEnv,
     });
 
+    const interrupts: NodeJS.Signals[] = [];
     const { code } = await command(lead.argv, {
       cwd: repo,
       env: lead.env,
       stdout: join(out, "events.jsonl"),
       stderr,
       input: prompt,
+      interrupts,
     });
 
+    const handed = lead.signIn === null || reportHandback(lead.signIn, out);
+    const [interrupt] = interrupts;
+    if (interrupt) process.exit(128 + osConstants.signals[interrupt]);
+
     saveRollout(out);
-    return code;
+    return handed ? code : null;
   }
 
   const systemPrompt = system.length ? ["--append-system-prompt", system.join("\n\n")] : [];
@@ -1096,6 +1136,8 @@ async function executeEval(
     system,
     checkoutCli,
   });
+
+  if (agentCode === null) return 1;
 
   if (!isFile(transcript) || !statSync(transcript).size) {
     const events = selected.host === "codex" ? `, events: ${out}/events.jsonl` : "";

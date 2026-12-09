@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -16,7 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Context } from "../registry.ts";
-import { removeTemporary, runCommand, suiteEnvironment } from "../test/process.ts";
+import { removeTemporary, runCommand, startCommand, suiteEnvironment } from "../test/process.ts";
 import { storedEvents } from "../test/stored-events.ts";
 import { gradeOf, transcriptModels } from "./run.ts";
 import { shellQuote } from "../shell.ts";
@@ -1914,6 +1916,34 @@ elif [ "\${EVAL_CODEX_LEAD:-plain}" != norollout ]; then
     printf '%s\\n' '{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"done"}}'
   } > "$sessions/rollout-2026-12-09T00-00-01-lead-thread.jsonl"
 fi
+case "\${EVAL_CODEX_AUTH:-}" in
+  rename) cp "$EVAL_CODEX_AUTH_FROM" "$CODEX_HOME/auth.json.new"; mv "$CODEX_HOME/auth.json.new" "$CODEX_HOME/auth.json" ;;
+  through) cat "$EVAL_CODEX_AUTH_FROM" > "$CODEX_HOME/auth.json" ;;
+  same) cp "$CODEX_HOME/auth.json" "$CODEX_HOME/auth.json.new"; mv "$CODEX_HOME/auth.json.new" "$CODEX_HOME/auth.json" ;;
+  target)
+    target=$(readlink "$CODEX_HOME/auth.json")
+    cp "$EVAL_CODEX_AUTH_FROM" "$target.new"
+    mv "$target.new" "$target"
+    ;;
+  directory) rm "$CODEX_HOME/auth.json"; mkdir "$CODEX_HOME/auth.json" ;;
+  interrupt)
+    cp "$EVAL_CODEX_AUTH_FROM" "$CODEX_HOME/auth.json.new"
+    mv "$CODEX_HOME/auth.json.new" "$CODEX_HOME/auth.json"
+    trap 'exit 130' INT
+    : > "$EVAL_CODEX_READY"
+    while :; do sleep 0.1; done
+    ;;
+  redirect)
+    ln -sfn "$EVAL_CODEX_OPERATOR_FROM" "$(readlink "$CODEX_HOME/auth.json")"
+    cp "$EVAL_CODEX_AUTH_FROM" "$CODEX_HOME/auth.json.new"
+    mv "$CODEX_HOME/auth.json.new" "$CODEX_HOME/auth.json"
+    ;;
+  change)
+    cat "$EVAL_CODEX_OPERATOR_FROM" > "$(readlink "$CODEX_HOME/auth.json")"
+    cp "$EVAL_CODEX_AUTH_FROM" "$CODEX_HOME/auth.json.new"
+    mv "$CODEX_HOME/auth.json.new" "$CODEX_HOME/auth.json"
+    ;;
+esac
 printf '%s\\n' '{"type":"thread.started","thread_id":"lead-thread"}' '{"type":"turn.completed"}'
 exit "\${EVAL_AGENT_EXIT:-0}"
 `;
@@ -2052,6 +2082,224 @@ test("a codex lead runs in the work repo, reads only the linked skills and store
     host: "codex",
   });
 });
+
+function signIn(account: string, refresh: string): string {
+  const tokens = {
+    id_token: `id-${refresh}`,
+    access_token: `access-${refresh}`,
+    refresh_token: refresh,
+    account_id: account,
+  };
+
+  return `${JSON.stringify({ auth_mode: "chatgpt", OPENAI_API_KEY: null, tokens }, null, 2)}\n`;
+}
+
+function operatorAuth(): string {
+  const dir = join(temporary, "operator-codex");
+  mkdirSync(dir, { recursive: true });
+
+  const path = join(dir, "auth.json");
+  writeFileSync(path, signIn("account-1", "start"));
+  chmodSync(path, 0o640);
+  return realpathSync(path);
+}
+
+async function signInRun(
+  label: string,
+  auth: string,
+  tokens: string = signIn("account-1", "refreshed"),
+) {
+  const directory = codexCase(label);
+  const from = join(temporary, `${label}-tokens.json`);
+  const operator = join(temporary, `${label}-operator.json`);
+  writeFileSync(from, tokens);
+  writeFileSync(operator, signIn("account-1", "concurrent"));
+
+  const result = await run(directory, ["--host", "codex"], {
+    ...codexEnv(),
+    CODEX_HOME: join(temporary, "operator-codex"),
+    EVAL_CODEX_AUTH: auth,
+    EVAL_CODEX_AUTH_FROM: from,
+    EVAL_CODEX_OPERATOR_FROM: operator,
+  });
+
+  return { result, out: output(directory) };
+}
+
+for (const auth of ["rename", "through"])
+  test(`a codex lead that refreshes its sign in by ${auth} hands the tokens back`, async () => {
+    const path = operatorAuth();
+    const before = statSync(path);
+    const { result, out } = await signInRun(`codex-signin-${auth}`, auth);
+    const after = statSync(path);
+
+    expect(result.stderr).toBe("");
+    expect(result.code).toBe(0);
+    expect(readFileSync(path, "utf8")).toBe(signIn("account-1", "refreshed"));
+    expect(after.mode & 0o777).toBe(0o640);
+
+    expect(after.ino !== before.ino).toBe(auth === "rename");
+    expect(readdirSync(dirname(path))).toEqual(["auth.json"]);
+    expect(lstatSync(join(out, "codex-home/auth.json")).isSymbolicLink()).toBe(auth === "through");
+  });
+
+test("a codex run keeps the operator's sign in when it changed during the run", async () => {
+  const path = operatorAuth();
+  const { result, out } = await signInRun("codex-signin-change", "change");
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe(
+    `sign in kept: ${join(temporary, "operator-codex/auth.json")} changed during the run, so the run's refreshed tokens stay in ${out}/codex-home/auth.json\n`,
+  );
+
+  expect(readFileSync(path, "utf8")).toBe(signIn("account-1", "concurrent"));
+  expect(readFileSync(join(out, "codex-home/auth.json"), "utf8")).toBe(
+    signIn("account-1", "refreshed"),
+  );
+});
+
+for (const [label, auth, tokens] of [
+  ["another account", "rename", signIn("account-2", "other")],
+  [
+    "missing its access token",
+    "rename",
+    signIn("account-1", "refreshed").replace(/"access_token": "[^"]*",\n\s*/u, ""),
+  ],
+  ["a directory", "directory", undefined],
+  [
+    "an API key",
+    "rename",
+    signIn("account-1", "refreshed").replace('"OPENAI_API_KEY": null', '"OPENAI_API_KEY": "key"'),
+  ],
+  [
+    "too large to read",
+    "rename",
+    signIn("account-1", "refreshed").replace("{", `{${" ".repeat(2 * 1024 * 1024)}`),
+  ],
+] as const)
+  test(`a codex run keeps the operator's sign in when the run's file is ${label}`, async () => {
+    const path = operatorAuth();
+    const before = statSync(path);
+    const { result, out } = await signInRun(`codex-signin-${auth}-${label.length}`, auth, tokens);
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe(
+      `sign in kept: ${out}/codex-home/auth.json is not a refresh of the operator's sign in, so ${path} stays as it was\n`,
+    );
+
+    expect(readFileSync(path, "utf8")).toBe(signIn("account-1", "start"));
+    expect(statSync(path).ino).toBe(before.ino);
+  });
+
+test("a codex run keeps the operator's sign in when their auth.json link moves during the run", async () => {
+  const profile = join(temporary, "profiles/a.json");
+  const configured = join(temporary, "operator-codex/auth.json");
+
+  mkdirSync(dirname(profile), { recursive: true });
+  mkdirSync(dirname(configured), { recursive: true });
+  writeFileSync(profile, signIn("account-1", "start"));
+  symlinkSync(profile, configured);
+
+  const { result, out } = await signInRun("codex-signin-redirect", "redirect");
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe(
+    `sign in kept: ${configured} changed during the run, so the run's refreshed tokens stay in ${out}/codex-home/auth.json\n`,
+  );
+
+  expect(readFileSync(profile, "utf8")).toBe(signIn("account-1", "start"));
+});
+
+test("an interrupted codex run still hands the refreshed tokens back", async () => {
+  const path = operatorAuth();
+  const directory = codexCase("codex-signin-interrupt");
+  const from = join(temporary, "interrupt-tokens.json");
+  const ready = join(temporary, "interrupt-ready");
+  writeFileSync(from, signIn("account-1", "refreshed"));
+
+  const started = startCommand(
+    [bin, "--root", join(root, "skills"), "eval", directory, "--host", "codex"],
+    {
+      cwd: temporary,
+      env: {
+        ...env,
+        ...codexEnv(),
+        CODEX_HOME: join(temporary, "operator-codex"),
+        EVAL_CODEX_AUTH: "interrupt",
+        EVAL_CODEX_AUTH_FROM: from,
+        EVAL_CODEX_READY: ready,
+      },
+    },
+  );
+
+  while (!existsSync(ready)) await Bun.sleep(20);
+  started.child.kill("SIGINT");
+
+  const result = await started.result;
+  expect(result.timedOut).toBe(false);
+  expect(result.code).toBe(130);
+  expect(readFileSync(path, "utf8")).toBe(signIn("account-1", "refreshed"));
+});
+
+test("a codex lead whose CLI replaces the linked file's target leaves the link and the tokens", async () => {
+  const path = operatorAuth();
+  const { result, out } = await signInRun("codex-signin-target", "target");
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(readFileSync(path, "utf8")).toBe(signIn("account-1", "refreshed"));
+  expect(lstatSync(join(out, "codex-home/auth.json")).isSymbolicLink()).toBe(true);
+});
+
+test("a codex lead that rewrites the same tokens in another layout leaves the operator's file", async () => {
+  const path = operatorAuth();
+  const before = statSync(path);
+  const compact = `${JSON.stringify(JSON.parse(signIn("account-1", "start")))}\n`;
+  const { result } = await signInRun("codex-signin-layout", "rename", compact);
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(readFileSync(path, "utf8")).toBe(signIn("account-1", "start"));
+  expect([statSync(path).ino, statSync(path).mtimeMs]).toEqual([before.ino, before.mtimeMs]);
+});
+
+test.skipIf(process.getuid?.() === 0)(
+  "a codex run that cannot hand its tokens back names where they are and fails",
+  async () => {
+    const path = operatorAuth();
+    chmodSync(dirname(path), 0o500);
+
+    try {
+      const { result, out } = await signInRun("codex-signin-unwritable", "rename");
+
+      expect(result.code).toBe(1);
+      expect(result.stderr).toBe(
+        `eval failed: could not hand the refreshed Codex sign in back to ${path} (Permission denied); the tokens are in ${out}/codex-home/auth.json (${out})\n`,
+      );
+
+      expect(readFileSync(path, "utf8")).toBe(signIn("account-1", "start"));
+    } finally {
+      chmodSync(dirname(path), 0o700);
+    }
+  },
+);
+
+for (const auth of ["", "same"])
+  test(`a codex lead that ${auth ? "copies" : "leaves"} its sign in leaves the operator's file untouched`, async () => {
+    const path = operatorAuth();
+    const before = statSync(path);
+    const { result } = await signInRun(`codex-signin-untouched${auth}`, auth);
+    const after = statSync(path);
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(readFileSync(path, "utf8")).toBe(signIn("account-1", "start"));
+    expect([after.ino, after.mode, after.mtimeMs]).toEqual([
+      before.ino,
+      before.mode,
+      before.mtimeMs,
+    ]);
+  });
 
 test("a codex lead with answers and a plans directory gets them as developer instructions", async () => {
   const directory = codexCase("codex-instructions");
