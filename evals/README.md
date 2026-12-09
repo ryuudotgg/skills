@@ -111,8 +111,9 @@ snapshots would run your `~/.zprofile` or `~/.bash_profile` and put the hidden n
 `path_helper` or Debian's `/etc/profile` would restore anything living in a system directory.
 A pinned PATH never holds your installed `renga`. When the run links the playbook skill, the
 PATH starts with its `playbook/bin` in the work repo, so `renga`, and the path
-`command -v renga` prints, is the checkout's CLI, and every rule the allowlist and the case's
-`allow` file give by the playbook path also holds for the bare name. A case that hides `renga`,
+`command -v renga` prints, is the checkout's CLI. Each rule in the allowlist or the case's
+`allow` file that starts with the playbook path, after at most a `PLANS_DIR=` assignment, also
+holds for the bare name; any other form needs its own bare rule. A case that hides `renga`,
 or another command that directory holds, gets no `renga` at all.
 Every case runs under your login shell, read from `SHELL`, and `renga eval` refuses any shell
 but bash or zsh, since Claude Code would then pick a shell whose startup the run never pinned. The run fails if the transcript shows a
