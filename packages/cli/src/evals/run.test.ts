@@ -2598,6 +2598,7 @@ log=\${EVAL_OPENCODE_LOG:-/dev/null}
 if [ "$1" = auth ] && [ "$2" = export ]; then
   printf 'export pwd=%s data=%s\\n' "$(pwd -P)" "\${XDG_DATA_HOME:-unset}" >> "$log"
   if [ "\${EVAL_OPENCODE_SIGNIN:-stored}" = broken ]; then exit 3; fi
+  if [ "\${3:-}" = --standalone ] && [ "\${EVAL_OPENCODE_CARRY:-ok}" = broken ]; then exit 4; fi
   if [ "\${EVAL_OPENCODE_SIGNIN:-stored}" = none ]; then printf '[]\\n'; else printf '%s\\n' '[{"id":"cred_stub","label":"Personal"}]'; fi
   exit 0
 fi
@@ -3023,5 +3024,22 @@ test("a plugin that does not load fails the trial before the lead starts", async
   );
 
   expect(existsSync(join(out, "opencode-argv.txt"))).toBe(false);
+  expect(existsSync(join(out, "opencode-home/data"))).toBe(false);
+});
+
+test("a sign-in the run cannot export after the trial fails the trial and is still deleted", async () => {
+  const directory = opencodeCase("opencode-uncarried");
+  const result = await run(directory, ["--host", "opencode"], {
+    ...opencodeEnv(),
+    EVAL_OPENCODE_CARRY: "broken",
+  });
+
+  const out = output(directory);
+
+  expect(result.code).toBe(1);
+  expect(result.stderr).toBe(
+    `eval failed: could not read the run's OpenCode sign-in after the trial: opencode auth export exited 4 (${out}); stderr: ${out}/stderr.log\n`,
+  );
+
   expect(existsSync(join(out, "opencode-home/data"))).toBe(false);
 });

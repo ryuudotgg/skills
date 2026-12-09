@@ -223,12 +223,18 @@ function saveSessions(lead: OpenCodeLead, env: NodeJS.ProcessEnv): string | null
   return `could not export the OpenCode sessions ${failed.join(" ")}, partial transcript in transcript.partial.jsonl`;
 }
 
-function carryForward(lead: OpenCodeLead, env: NodeJS.ProcessEnv): void {
-  if (!carried) return;
+function carryForward(lead: OpenCodeLead, env: NodeJS.ProcessEnv): string | null {
+  if (!carried) return null;
 
   const exported = quiet(lead, [lead.bin, "auth", "export", "--standalone"], lead.repo, env);
   const list = exported.exitCode === 0 ? credentialList(exported.stdout) : null;
-  if (list?.length) carried = exported.stdout;
+  if (list?.length) {
+    carried = exported.stdout;
+    return null;
+  }
+
+  carried = undefined;
+  return `could not read the run's OpenCode sign-in after the trial: opencode auth export exited ${exported.exitCode}`;
 }
 
 export async function runOpenCode(lead: OpenCodeLead): Promise<number | string> {
@@ -262,9 +268,8 @@ export async function runOpenCode(lead: OpenCodeLead): Promise<number | string> 
 
     const code = await child.exited;
     const unsaved = saveSessions(lead, env);
-    carryForward(lead, env);
-
-    return unsaved ?? code;
+    const uncarried = carryForward(lead, env);
+    return unsaved ?? uncarried ?? code;
   } finally {
     rmSync(join(state, "data"), { recursive: true, force: true });
   }
