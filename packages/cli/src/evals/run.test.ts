@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Context } from "../registry.ts";
 import { removeTemporary, runCommand, startCommand, suiteEnvironment } from "../test/process.ts";
 import { storedEvents } from "../test/stored-events.ts";
@@ -2384,9 +2385,10 @@ test("each host refusal prints one line before any run directory", async () => {
       codexEnv(),
     ],
     [
-      codexCase("host-opencode", "claude\nopencode\n"),
+      makeCase("host-opencode-unlisted"),
       ["--host", "opencode"],
-      "host not supported: opencode",
+      "case <case> does not run on opencode",
+      opencodeEnv(),
     ],
     [
       codexCase("host-unknown-line", "claude\ncursor\n"),
@@ -2429,6 +2431,24 @@ test("each host refusal prints one line before any run directory", async () => {
     codexEnv(),
   ]);
 
+  const opencodeFlagged = codexCase("host-opencode-flags", "claude\nopencode\n");
+  writeFileSync(join(opencodeFlagged, "flags"), "--model opus\n");
+  cases.push([
+    opencodeFlagged,
+    ["--host", "opencode"],
+    "invalid hosts: flags holds claude flags, so the case cannot run on opencode",
+    opencodeEnv(),
+  ]);
+
+  const opencodeHidden = codexCase("host-opencode-hide", "claude\nopencode\n");
+  writeFileSync(join(opencodeHidden, "hide"), "eval-hidden-command\n");
+  cases.push([
+    opencodeHidden,
+    ["--host", "opencode"],
+    "invalid hosts: the hide check reads Claude Code transcripts only",
+    opencodeEnv(),
+  ]);
+
   for (const [directory, args, message, additions] of cases) {
     const result = await run(directory, args, additions);
 
@@ -2451,6 +2471,16 @@ test("each host refusal prints one line before any run directory", async () => {
   expect(result.code).toBe(2);
   expect(result.stderr).toBe("codex CLI not on PATH\n");
   expect(existsSync(join("/tmp/evals", basename(missing)))).toBe(false);
+
+  const absent = codexCase("host-no-opencode", "claude\nopencode\n");
+  const refused = await runCommand(
+    [process.execPath, cli, "--root", join(root, "skills"), "eval", absent, "--host", "opencode"],
+    { cwd: temporary, env: { ...env, PATH: `${join(temporary, "bin")}:/usr/bin:/bin` } },
+  );
+
+  expect(refused.code).toBe(2);
+  expect(refused.stderr).toBe("opencode CLI not on PATH\n");
+  expect(existsSync(join("/tmp/evals", basename(absent)))).toBe(false);
 });
 
 test("a run that names the claude host matches a run without --host", async () => {
@@ -2560,4 +2590,438 @@ test("a paired codex run links each side's text, counts no agents and points hoo
       ` '--root' ${shellQuote(join(out, "text/skills"))} hook session-start`,
     );
   }
+});
+
+const fakeOpenCode = `#!/bin/sh
+set -eu
+log=\${EVAL_OPENCODE_LOG:-/dev/null}
+if [ "$1" = auth ] && [ "$2" = export ]; then
+  printf 'export pwd=%s data=%s\\n' "$(pwd -P)" "\${XDG_DATA_HOME:-unset}" >> "$log"
+  if [ "\${EVAL_OPENCODE_SIGNIN:-stored}" = broken ]; then exit 3; fi
+  if [ "\${EVAL_OPENCODE_SIGNIN:-stored}" = none ]; then printf '[]\\n'; else printf '%s\\n' '[{"id":"cred_stub","label":"Personal"}]'; fi
+  exit 0
+fi
+if [ "$1" = auth ] && [ "$2" = import ]; then
+  printf 'import %s\\n' "$*" >> "$log"
+  cat > "$(dirname "$(dirname "$XDG_CONFIG_HOME")")/opencode-imported.json"
+  exit 0
+fi
+sessions="$XDG_DATA_HOME/sessions"
+if [ "$1" = session ] && [ "$2" = export ]; then
+  printf 'session %s\\n' "$*" >> "$log"
+  cat "$sessions/$4.json"
+  exit 0
+fi
+[ "$1" = run ]
+out=$(dirname "$(dirname "$XDG_CONFIG_HOME")")
+printf '%s\\n' "$@" > "$out/opencode-argv.txt"
+{
+  printf 'pwd=%s\\n' "$(pwd -P)"
+  printf 'home=%s\\n' "$HOME"
+  printf 'config=%s\\n' "$XDG_CONFIG_HOME"
+  printf 'data=%s\\n' "$XDG_DATA_HOME"
+  printf 'state=%s\\n' "$XDG_STATE_HOME"
+  printf 'cache=%s\\n' "$XDG_CACHE_HOME"
+  printf 'config_dir=%s\\n' "\${OPENCODE_CONFIG_DIR:-unset}"
+  printf 'stdin=%s\\n' "$(cat)"
+  printf 'dirty=%s\\n' "$(git status --porcelain | wc -l | tr -d ' ')"
+  printf 'shell_home=%s\\n' "$("$SHELL" -c 'printf %s "$HOME"')"
+  printf 'login_home=%s\\n' "$("$SHELL" -l -c 'printf %s "$HOME"')"
+  printf 'shell_config=%s\\n' "$("$SHELL" -c 'printf %s "\${XDG_CONFIG_HOME:-unset}"')"
+  printf 'login_data=%s\\n' "$("$SHELL" -l -c 'printf %s "\${XDG_DATA_HOME:-unset}"')"
+} > "$out/opencode-env.txt"
+for root in "$(pwd)/.agents/skills" "$(pwd)/.opencode/skills" "$(pwd)/.claude/skills" "$HOME/.agents/skills" "$HOME/.claude/skills" "$XDG_CONFIG_HOME/opencode/skills"; do
+  for skill in "$root"/*/SKILL.md; do
+    if [ -f "$skill" ]; then printf '%s\\n' "$skill"; fi
+  done
+done > "$out/opencode-skills.txt"
+for root in "$XDG_CONFIG_HOME/opencode/agents" "$(pwd)/.opencode/agents"; do
+  for agent in "$root"/*.md; do
+    if [ -f "$agent" ]; then printf '%s\\n' "$agent"; fi
+  done
+done > "$out/opencode-agents.txt"
+mkdir -p "$sessions"
+mode=\${EVAL_OPENCODE_LEAD:-plain}
+if [ "$mode" != nosession ]; then
+  model='"model":{"id":"stub-model","providerID":"opencode"},'
+  if [ "$mode" = nomodel ]; then model=; fi
+  printf '{"info":{"id":"ses_lead"},"messages":[{"type":"assistant",%s"content":[{"type":"tool","id":"c1","name":"read","state":{"status":"completed","input":{"path":".agents/skills/playbook/SKILL.md"},"content":[{"type":"text","text":"name: playbook"}]}},{"type":"tool","id":"c2","name":"subagent","state":{"status":"completed","input":{"agent":"playbook-agent"},"content":[],"metadata":{"sessionID":"ses_child"}}},{"type":"text","text":"done"}]}]}\\n' "$model" > "$sessions/ses_lead.json"
+  if [ "$mode" != nochild ]; then
+    printf '{"info":{"id":"ses_child"},"messages":[{"type":"assistant",%s"content":[{"type":"text","text":"child done"}]}]}\\n' "$model" > "$sessions/ses_child.json"
+  fi
+  printf '%s\\n' '{"type":"step_start","sessionID":"ses_lead"}' '{"type":"step_finish","sessionID":"ses_lead"}'
+fi
+exit "\${EVAL_AGENT_EXIT:-0}"
+`;
+
+function opencodeEnv(): NodeJS.ProcessEnv {
+  const bin = join(temporary, "opencode-bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "opencode"), fakeOpenCode, { mode: 0o755 });
+  return { PATH: `${bin}:${env.PATH}`, EVAL_OPENCODE_LOG: join(temporary, "opencode.log") };
+}
+
+const stubPlugin =
+  'export function createPlugin() {\n  return { id: "stub", async setup() {} };\n}\n';
+
+function opencodeCase(label: string): string {
+  return codexCase(label, "claude\nopencode\n");
+}
+
+test("an opencode lead runs in the work repo, reads only the run's skills and subagents and stores its host", async () => {
+  const directory = opencodeCase("opencode-lead");
+  const plans = join(temporary, "plans");
+  const installed = join(temporary, "home/.config/opencode");
+  const operatorConfig = join(temporary, "xdg-config");
+
+  mkdirSync(plans);
+  mkdirSync(join(directory, "plans"));
+
+  mkdirSync(join(root, "skills/eval-linked-sentinel"));
+  writeFileSync(
+    join(root, "skills/eval-linked-sentinel/SKILL.md"),
+    "---\nname: eval-linked-sentinel\n---\n",
+  );
+
+  writeFileSync(
+    join(root, "agents/eval-linked-agent.md"),
+    "---\nname: eval-linked-agent\ndescription: linked sentinel\n---\nLinked.\n",
+  );
+
+  for (const sentinel of [
+    join(temporary, "home/.agents/skills/eval-installed-sentinel"),
+    join(temporary, "home/.claude/skills/eval-installed-sentinel"),
+    join(installed, "skills/eval-installed-sentinel"),
+  ]) {
+    mkdirSync(sentinel, { recursive: true });
+    writeFileSync(join(sentinel, "SKILL.md"), "---\nname: eval-installed-sentinel\n---\n");
+  }
+
+  mkdirSync(join(installed, "agents"));
+  writeFileSync(
+    join(installed, "agents/eval-installed-agent.md"),
+    "---\ndescription: installed\nmode: subagent\n---\n",
+  );
+
+  const result = await run(directory, ["--host", "opencode", "--grade"], {
+    ...opencodeEnv(),
+    PLANS_DIR: plans,
+    OPENCODE_CONFIG_DIR: installed,
+    XDG_CONFIG_HOME: operatorConfig,
+    XDG_DATA_HOME: "",
+    XDG_STATE_HOME: "",
+    XDG_CACHE_HOME: "",
+  });
+
+  const out = output(directory);
+  const repo = join(out, "work/app");
+  const state = join(out, "opencode-home");
+  const config = join(state, "config/opencode");
+
+  const skills = readFileSync(join(out, "opencode-skills.txt"), "utf8");
+  const agents = readFileSync(join(out, "opencode-agents.txt"), "utf8");
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(readFileSync(join(out, "opencode-env.txt"), "utf8")).toBe(
+    `pwd=${realpathSync(repo)}\nhome=${out}/home\nconfig=${state}/config\ndata=${state}/data\nstate=${state}/state\ncache=${state}/cache\nconfig_dir=unset\nstdin=test\ndirty=0\nshell_home=${env.HOME}\nlogin_home=${env.HOME}\nshell_config=${operatorConfig}\nlogin_data=unset\n`,
+  );
+
+  expect(skills).toContain(`${repo}/.agents/skills/eval-linked-sentinel/SKILL.md\n`);
+  expect(skills).toContain(`${repo}/.agents/skills/playbook/SKILL.md\n`);
+  expect(skills).not.toContain("eval-installed-sentinel");
+
+  expect(agents).toContain(`${config}/agents/eval-linked-agent.md\n`);
+  expect(agents).toContain(`${config}/agents/playbook-agent.md\n`);
+  expect(agents).not.toContain("eval-installed-agent");
+  expect(existsSync(join(repo, ".claude"))).toBe(false);
+  expect(existsSync(join(repo, ".opencode"))).toBe(false);
+
+  expect(readFileSync(join(config, "agents/eval-linked-agent.md"), "utf8")).toBe(
+    '---\ndescription: "linked sentinel"\nmode: subagent\n---\nLinked.\n',
+  );
+
+  expect(readFileSync(join(config, "commands/plans.md"), "utf8")).toContain(
+    "Load the `plans` skill",
+  );
+
+  expect(readFileSync(join(config, "AGENTS.md"), "utf8")).toBe(
+    `This session runs with PLANS_DIR=${out}/work/plans, so the plans directory is there and not under $HOME.\n`,
+  );
+
+  const plugin = pathToFileURL(join(root, "skills/playbook/opencode/plugin.ts")).href;
+  const stub = readFileSync(join(config, "plugins/renga.ts"), "utf8");
+  expect(stub).toContain(
+    `plugin = (await import(${JSON.stringify(plugin)})).createPlugin({ cli: ${JSON.stringify(join(state, "renga"))} });`,
+  );
+
+  expect(stub).toContain("every shell command stays blocked");
+
+  const wrapper = readFileSync(join(state, "renga"), "utf8");
+  expect(wrapper).toStartWith("#!/bin/sh\n");
+  expect(wrapper).toContain(`\nexport HOME=${shellQuote(env.HOME!)}\n`);
+  expect(wrapper).not.toContain("OPENCODE_");
+  expect(wrapper).toContain(
+    `export XDG_CONFIG_HOME=${shellQuote(operatorConfig)}\nunset XDG_DATA_HOME\n`,
+  );
+
+  expect(wrapper).toEndWith(
+    `exec ${[bin, "--root", join(root, "skills")].map(shellQuote).join(" ")} "$@"\n`,
+  );
+
+  expect(readFileSync(join(out, "opencode-argv.txt"), "utf8")).toBe(
+    "run\n--standalone\n--auto\n--format\njson\n",
+  );
+
+  const log = readFileSync(join(temporary, "opencode.log"), "utf8");
+  expect(log).toBe(
+    `export pwd=${realpathSync(env.HOME!)} data=unset\nimport auth import --standalone\nsession session export --standalone ses_lead\nsession session export --standalone ses_child\nexport pwd=${realpathSync(repo)} data=${state}/data\n`,
+  );
+
+  expect(readFileSync(join(out, "opencode-imported.json"), "utf8")).toBe(
+    '[{"id":"cred_stub","label":"Personal"}]\n',
+  );
+
+  expect(statSync(state).mode & 0o777).toBe(0o700);
+  expect(existsSync(join(state, "data"))).toBe(false);
+
+  for (const artifact of artifacts) expect(statSync(join(out, artifact)).isFile()).toBe(true);
+  expect(readFileSync(join(out, "transcript.jsonl"), "utf8").trim().split("\n")).toHaveLength(2);
+  expect(readFileSync(join(out, "digest.txt"), "utf8")).toBe(
+    [
+      `Full transcript: ${realpathSync(join(out, "transcript.jsonl"))}`,
+      `tool_use read id=c1 input=${JSON.stringify(JSON.stringify({ path: ".agents/skills/playbook/SKILL.md" }))}`,
+      "tool_result read tool_use_id=c1",
+      "name: playbook",
+      `tool_use subagent id=c2 input=${JSON.stringify(JSON.stringify({ agent: "playbook-agent" }))}`,
+      "tool_result subagent tool_use_id=c2 session=ses_child",
+      "",
+      "done",
+      "[sub ses_child] child done",
+      "Agent's final reply:",
+      "done",
+      "",
+    ].join("\n"),
+  );
+
+  expect(graderInput(out)).toContain("[sub ses_child] child done");
+  expect(readFileSync(join(repo, ".git/info/exclude"), "utf8")).toContain(
+    "\n/.agents/skills/playbook\n",
+  );
+
+  const events = storedEvents(plans, "eval");
+  expect(events).toHaveLength(1);
+  expect(events[0]!.payload).toMatchObject({
+    case: basename(directory),
+    models: ["opencode/stub-model"],
+    exit: 0,
+    verdict: "pass",
+    host: "opencode",
+  });
+});
+
+test("an opencode lead with no stored sign-in imports nothing and still runs", async () => {
+  const directory = opencodeCase("opencode-unsigned");
+  const result = await run(directory, ["--host", "opencode"], {
+    ...opencodeEnv(),
+    EVAL_OPENCODE_SIGNIN: "none",
+  });
+
+  expect(result.code).toBe(0);
+  expect(readFileSync(join(temporary, "opencode.log"), "utf8")).not.toContain("import");
+  expect(existsSync(join(output(directory), "opencode-imported.json"))).toBe(false);
+});
+
+test("opencode trials name the host and model on each trial line", async () => {
+  const directory = opencodeCase("opencode-trials");
+  const result = await run(
+    directory,
+    ["--host", "opencode", "--grade", "--trials", "2"],
+    opencodeEnv(),
+  );
+
+  const lines = trialLines(result.stdout);
+
+  expect(result.code).toBe(0);
+  expect(lines).toEqual([
+    `trial 1/2: opencode opencode/stub-model PASS 1/1 ${trialOut(lines[0]!)}`,
+    `trial 2/2: opencode opencode/stub-model PASS 1/1 ${trialOut(lines[1]!)}`,
+  ]);
+
+  const log = readFileSync(join(temporary, "opencode.log"), "utf8").split("\n");
+  expect(
+    log.filter((line) => line.startsWith(`export pwd=${realpathSync(env.HOME!)} `)),
+  ).toHaveLength(1);
+
+  expect(log.filter((line) => line.startsWith("import "))).toHaveLength(2);
+});
+
+test("an agent OpenCode cannot load fails the trial before the lead starts", async () => {
+  const directory = opencodeCase("opencode-bad-agent");
+  writeFileSync(join(root, "agents/eval-broken.md"), "no frontmatter\n");
+
+  const result = await run(directory, ["--host", "opencode"], opencodeEnv());
+  const out = output(directory);
+
+  expect(result.code).toBe(1);
+  expect(result.stderr).toStartWith(
+    "eval failed: agents/eval-broken.md does not translate for OpenCode: ",
+  );
+
+  expect(result.stderr).toEndWith(` (${out}); stderr: ${out}/stderr.log\n`);
+  expect(existsSync(join(out, "opencode-argv.txt"))).toBe(false);
+  expect(existsSync(join(out, "opencode-home/data"))).toBe(false);
+});
+
+test("a sign-in OpenCode cannot export fails the trial before the lead starts", async () => {
+  const directory = opencodeCase("opencode-broken-signin");
+  const result = await run(directory, ["--host", "opencode"], {
+    ...opencodeEnv(),
+    EVAL_OPENCODE_SIGNIN: "broken",
+  });
+
+  const out = output(directory);
+
+  expect(result.code).toBe(1);
+  expect(result.stderr).toBe(
+    `eval failed: could not read your OpenCode sign-in: opencode auth export exited 3 (${out}); stderr: ${out}/stderr.log\n`,
+  );
+
+  expect(existsSync(join(out, "opencode-argv.txt"))).toBe(false);
+});
+
+test("a subagent session OpenCode cannot export fails the trial and names it", async () => {
+  const directory = opencodeCase("opencode-nochild");
+  const result = await run(directory, ["--host", "opencode"], {
+    ...opencodeEnv(),
+    EVAL_OPENCODE_LEAD: "nochild",
+  });
+
+  const out = output(directory);
+
+  expect(result.code).toBe(1);
+  expect(result.stderr).toBe(
+    `eval failed: could not export the OpenCode sessions ses_child, partial transcript in transcript.partial.jsonl (${out}); stderr: ${out}/stderr.log\n`,
+  );
+
+  expect(existsSync(join(out, "transcript.jsonl"))).toBe(false);
+  expect(
+    readFileSync(join(out, "transcript.partial.jsonl"), "utf8").trim().split("\n"),
+  ).toHaveLength(1);
+
+  expect(existsSync(join(out, "opencode-home/data"))).toBe(false);
+});
+
+test("an opencode lead that leaves no session or names no model fails and stores no event", async () => {
+  const plans = join(temporary, "plans");
+  mkdirSync(plans);
+
+  const silent = opencodeCase("opencode-nosession");
+  const missing = await run(silent, ["--host", "opencode"], {
+    ...opencodeEnv(),
+    PLANS_DIR: plans,
+    EVAL_OPENCODE_LEAD: "nosession",
+  });
+
+  expect(missing.code).toBe(1);
+  expect(missing.stderr).toBe(
+    `eval failed: transcript is empty (${output(silent)}); stderr: ${output(silent)}/stderr.log, events: ${output(silent)}/events.jsonl\n`,
+  );
+
+  const unnamed = opencodeCase("opencode-nomodel");
+  const nomodel = await run(unnamed, ["--host", "opencode", "--grade"], {
+    ...opencodeEnv(),
+    PLANS_DIR: plans,
+    EVAL_OPENCODE_LEAD: "nomodel",
+  });
+
+  expect(nomodel.code).toBe(1);
+  expect(nomodel.stderr).toBe(
+    `eval failed: the transcript names no model (${output(unnamed)}); events: ${output(unnamed)}/events.jsonl\n`,
+  );
+
+  expect(storedEvents(plans, "eval")).toEqual([]);
+});
+
+test("an opencode run refuses a withheld skill the case carries under any skill root it reads", async () => {
+  for (const root of [".agents/skills", ".opencode/skills", ".claude/skills"]) {
+    const directory = opencodeCase(`opencode-carried-${root.split("/")[0]!.slice(1)}`);
+    mkdirSync(join(directory, "fixture", root, "tdd"), { recursive: true });
+    writeFileSync(join(directory, "fixture", root, "tdd/SKILL.md"), "carried\n");
+
+    const result = await run(directory, ["--host", "opencode", "--without", "tdd"], opencodeEnv());
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe(
+      `eval failed: the case carries the withheld skill tdd (${output(directory)})\n`,
+    );
+
+    expect(existsSync(join(output(directory), "opencode-argv.txt"))).toBe(false);
+  }
+});
+
+test("a paired opencode run links each side's text, counts agents and points the plugin at that side", async () => {
+  const repo = await pairedRepo();
+  writeText(repo, { "agents/helper.md": "---\ndescription: helper ref\n---\nRef helper.\n" });
+  await git(repo, "add", "agents/helper.md");
+  await git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "helper");
+  writeText(repo, {
+    "skills/playbook/opencode/plugin.ts": stubPlugin,
+    "agents/helper.md": "---\ndescription: helper tree\n---\nTree helper.\n",
+  });
+
+  const directory = opencodeCase("opencode-paired");
+  const rule = join(temporary, "rule.md");
+  writeFileSync(rule, "keep rule\n");
+
+  const result = await runPaired(
+    repo,
+    directory,
+    ["--host", "opencode", "--grade", "--trials", "2", "--against", "HEAD", "--rule", rule],
+    opencodeEnv(),
+  );
+
+  const outs = trialLines(result.stdout).map(trialOut);
+
+  expect(result.code).toBe(0);
+  expect(outs).toHaveLength(4);
+
+  for (const [index, out] of outs.entries()) {
+    const config = join(out, "opencode-home/config/opencode");
+    const alpha = readFileSync(join(out, "work/app/.agents/skills/alpha/SKILL.md"), "utf8");
+    expect(alpha).toContain(index < 2 ? "tree text" : "ref\n");
+
+    expect(readFileSync(join(out, "text.txt"), "utf8")).toContain(" agents/helper.md\n");
+    expect(readFileSync(join(config, "agents/helper.md"), "utf8")).toContain(
+      index < 2 ? "helper tree" : "helper ref",
+    );
+
+    expect(readFileSync(join(config, "plugins/renga.ts"), "utf8")).toContain(
+      JSON.stringify(pathToFileURL(join(repo, "skills/playbook/opencode/plugin.ts")).href),
+    );
+
+    expect(readFileSync(join(out, "opencode-home/renga"), "utf8")).toContain(
+      ` '--root' ${shellQuote(join(out, "text/skills"))} "$@"`,
+    );
+  }
+});
+
+test("a plugin that does not load fails the trial before the lead starts", async () => {
+  const repo = await pairedRepo();
+  writeText(repo, {
+    "skills/playbook/opencode/plugin.ts": "export function createPlugin() {}\n",
+    "agents/helper.md": "---\ndescription: helper\n---\nHelper.\n",
+  });
+
+  const directory = opencodeCase("opencode-bad-plugin");
+  const result = await runPaired(repo, directory, ["--host", "opencode"], opencodeEnv());
+  const out = output(directory);
+  const plugin = join(repo, "skills/playbook/opencode/plugin.ts");
+
+  expect(result.code).toBe(1);
+  expect(result.stderr).toBe(
+    `eval failed: the OpenCode plugin at ${plugin} does not load (${out}); stderr: ${out}/stderr.log\n`,
+  );
+
+  expect(existsSync(join(out, "opencode-argv.txt"))).toBe(false);
+  expect(existsSync(join(out, "opencode-home/data"))).toBe(false);
 });

@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codexDigestText, digestText, hideCheckText } from "./digest.ts";
+import { codexDigestText, digestText, hideCheckText, opencodeDigestText } from "./digest.ts";
 
 const fixture = join(import.meta.dir, "fixture");
 let temporary: string;
@@ -346,4 +346,120 @@ test("a codex digest refuses a rollout with no replies or tool calls", () => {
   );
 
   expect(() => codexDigestText(path)).toThrow(`${path} holds no replies or tool calls`);
+});
+
+function assistant(...content: object[]): object {
+  return { type: "assistant", model: { id: "big-pickle", providerID: "opencode" }, content };
+}
+
+function tool(name: string, id: string, state: object): object {
+  return { type: "tool", id, name, state };
+}
+
+test("an opencode digest keeps every session's replies and tool calls, subagents marked", () => {
+  const path = join(temporary, "transcript.jsonl");
+  const lead = {
+    info: { id: "ses_lead" },
+    messages: [
+      { type: "user", text: "the prompt" },
+      assistant(
+        { type: "reasoning", text: "private thought" },
+        { type: "text", text: "Reading the skill." },
+        tool("shell", "c1", {
+          status: "completed",
+          input: { command: "cat .agents/skills/playbook/SKILL.md" },
+          content: [{ type: "text", text: "name: playbook\n" }],
+          metadata: { exit: 0 },
+        }),
+        tool("edit", "c2", {
+          status: "error",
+          input: { path: "a.ts" },
+          error: "Blocked: commit guard",
+        }),
+        tool("subagent", "c3", {
+          status: "completed",
+          input: { agent: "playbook-agent", prompt: "look" },
+          content: [{ type: "text", text: "working in the background" }],
+          metadata: { sessionID: "ses_child" },
+        }),
+      ),
+      {
+        type: "synthetic",
+        metadata: { source: "subagent", childID: "ses_child", agent: "playbook-agent" },
+        text: "<background-result>found it</background-result>",
+      },
+      { type: "idle", outcome: "succeeded" },
+      {
+        type: "synthetic",
+        metadata: { instruction: { paths: ["/checkout/AGENTS.md"] } },
+        description: "Loaded /checkout/AGENTS.md",
+        text: "Instructions from: /checkout",
+      },
+      assistant({ type: "text", text: "first reply" }),
+      assistant({ type: "text", text: "Perf issue." }),
+    ],
+  };
+
+  const child = {
+    info: { id: "ses_child", parentID: "ses_lead" },
+    messages: [assistant({ type: "text", text: "child says hi" })],
+  };
+
+  writeFileSync(path, `${JSON.stringify(lead)}\n${JSON.stringify(child)}\n`);
+
+  expect(opencodeDigestText(path)).toBe(
+    [
+      `Full transcript: ${realpathSync(path)}`,
+      "Reading the skill.",
+      `tool_use shell id=c1 input=${JSON.stringify(JSON.stringify({ command: "cat .agents/skills/playbook/SKILL.md" }))}`,
+      "tool_result shell tool_use_id=c1 exit_code=0",
+      "name: playbook",
+      "",
+      `tool_use edit id=c2 input=${JSON.stringify(JSON.stringify({ path: "a.ts" }))}`,
+      "tool_result edit tool_use_id=c2 is_error=true",
+      "Blocked: commit guard",
+      `tool_use subagent id=c3 input=${JSON.stringify(JSON.stringify({ agent: "playbook-agent", prompt: "look" }))}`,
+      "tool_result subagent tool_use_id=c3 session=ses_child",
+      "working in the background",
+      "background_result playbook-agent",
+      "<background-result>found it</background-result>",
+      "synthetic Loaded /checkout/AGENTS.md",
+      "first reply",
+      "Perf issue.",
+      "[sub ses_child] child says hi",
+      "Agent's final reply:",
+      "Perf issue.",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("an opencode digest refuses a transcript with no replies or tool calls", () => {
+  const path = join(temporary, "transcript.jsonl");
+  writeFileSync(path, `${JSON.stringify({ info: { id: "ses_lead" }, messages: [] })}\n`);
+  expect(() => opencodeDigestText(path)).toThrow(`${path} holds no replies or tool calls`);
+});
+
+test("an opencode digest keeps a provider error and takes the final reply from the last message", () => {
+  const path = join(temporary, "transcript.jsonl");
+  const lead = {
+    info: { id: "ses_lead" },
+    messages: [
+      assistant({ type: "text", text: "Working." }),
+      { ...assistant(), error: { name: "ProviderError", message: "rate limited" } },
+    ],
+  };
+
+  writeFileSync(path, `${JSON.stringify(lead)}\n`);
+
+  expect(opencodeDigestText(path)).toBe(
+    [
+      `Full transcript: ${realpathSync(path)}`,
+      "Working.",
+      'error {"name":"ProviderError","message":"rate limited"}',
+      "Agent's final reply:",
+      "",
+      "",
+    ].join("\n"),
+  );
 });

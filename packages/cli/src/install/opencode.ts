@@ -96,7 +96,7 @@ const toolActions: Readonly<Record<string, string>> = {
 };
 
 const sourceKeys = new Set(["name", "description", "model", "effort", "tools"]);
-function agentContent(text: string): string {
+export function agentContent(text: string): string {
   const frontmatter = readFrontmatter(text, Bun.YAML.parse);
   if (frontmatter.kind !== "mapping") throw new Error(`frontmatter is ${frontmatter.kind}`);
 
@@ -302,13 +302,15 @@ export function installOpenCodeCommands(
   return lines;
 }
 
-function pluginStub(path: string): string {
+export function pluginStub(path: string, cli?: string): string {
   const reason = `Blocked: the Renga plugin could not load ${path}, so every shell command stays blocked. Fix the checkout or rerun ./install.sh.`;
+  const load = cli === undefined ? ".default" : `.createPlugin({ cli: ${JSON.stringify(cli)} })`;
+  const source = cli === undefined ? "its default export" : "its createPlugin";
   return [
     "let plugin;",
-    'let failure = "its default export is not a plugin";',
+    `let failure = "${source} is not a plugin";`,
     "try {",
-    `  plugin = (await import(${JSON.stringify(pathToFileURL(path).href)})).default;`,
+    `  plugin = (await import(${JSON.stringify(pathToFileURL(path).href)}))${load};`,
     "} catch (error) {",
     "  failure = error instanceof Error ? error.message : String(error);",
     "}",
