@@ -117,6 +117,102 @@ export function digestText(path: string): string {
   return `${lines.join("\n")}\n`;
 }
 
+function parsedJson(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+function commandResult(text: string): string {
+  const parsed = parsedJson(text);
+  if (!object(parsed) || !("chunk_id" in parsed) || typeof parsed.output !== "string") return text;
+  return `exit_code=${display(parsed.exit_code)}\n${parsed.output}`;
+}
+
+function toolOutput(value: unknown): string {
+  const parsed = parsedJson(value);
+  const blocks =
+    Array.isArray(parsed) &&
+    parsed.every(
+      (block) => object(block) && block.type === "input_text" && typeof block.text === "string",
+    );
+
+  if (!blocks) return typeof value === "string" ? value : JSON.stringify(value);
+
+  return (parsed as { text: string }[]).map((block) => commandResult(block.text)).join("\n");
+}
+
+function shellScript(command: unknown): string {
+  if (!Array.isArray(command)) return display(command);
+  if (command.length === 3 && (command[1] === "-lc" || command[1] === "-c"))
+    return display(command[2]);
+
+  return command.map(display).join(" ");
+}
+
+const codexCalls = new Set(["function_call", "custom_tool_call"]);
+const codexResults = new Set(["function_call_output", "custom_tool_call_output"]);
+export function codexDigestText(path: string): string {
+  const events = eventsFromFile(path);
+  const lines = [`Full transcript: ${realpathSync(path)}`];
+  const tools = new Map<unknown, unknown>();
+  const final = events.findLast(
+    (event) =>
+      event.type === "event_msg" && object(event.payload) && event.payload.type === "task_complete",
+  );
+
+  let found = 0;
+  for (const event of events) {
+    const payload = event.payload;
+    if (!object(payload)) continue;
+
+    if (event === final) {
+      lines.push("Agent's final reply:", contentText(payload.last_agent_message));
+      continue;
+    }
+
+    const item = payload.item;
+    if (payload.type === "item_completed" && object(item) && item.type === "CommandExecution")
+      lines.push(
+        `exec_command exit_code=${display(item.exit_code)} command=${JSON.stringify(clipped(shellScript(item.command), 1000, 1000))}`,
+      );
+
+    if (event.type !== "response_item") continue;
+
+    const id = get(payload, "call_id", "");
+    if (payload.type === "message" && payload.role === "assistant") {
+      const text = contentText(payload.content);
+      if (text) lines.push(text);
+      found++;
+    } else if (codexCalls.has(payload.type as string)) {
+      found++;
+      tools.set(id, get(payload, "name", "unknown"));
+      const input = get(payload, "input", get(payload, "arguments", ""));
+      lines.push(
+        `tool_use ${display(get(payload, "name", "unknown"))} id=${display(id)} input=${JSON.stringify(clipped(input, 1000, 1000))}`,
+      );
+    } else if (codexResults.has(payload.type as string))
+      lines.push(
+        `tool_result ${display(tools.has(id) ? tools.get(id) : "unknown")} tool_use_id=${display(id)}\n${clipped(toolOutput(payload.output))}`,
+      );
+    else if (typeof payload.type === "string" && payload.type.endsWith("_call")) {
+      found++;
+      const { type, ...rest } = payload;
+      lines.push(
+        `tool_use ${display(type)} input=${JSON.stringify(clipped(JSON.stringify(rest), 1000, 1000))}`,
+      );
+    }
+  }
+
+  if (!found) throw new Error(`${path} holds no replies or tool calls`);
+
+  return `${lines.join("\n")}\n`;
+}
+
 function pathName(path: string): string {
   return (
     path

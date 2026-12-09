@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { evalFrom, evalResult, type EvalRecord } from "../src/index.ts";
+import {
+  evalFrom,
+  evalHistory,
+  evalResult,
+  type EvalRecord,
+  type PlanEvent,
+} from "../src/index.ts";
+import { placed, sequence } from "./plan-events.ts";
 
 const record: EvalRecord = {
   case: "plans-new-preflight",
@@ -19,6 +26,8 @@ test("an eval payload parses only with every field in its recorded shape", () =>
     grade: null,
   });
 
+  expect(evalFrom({ ...record, host: "codex" })).toEqual({ ...record, host: "codex" });
+
   for (const broken of [
     null,
     [],
@@ -30,6 +39,8 @@ test("an eval payload parses only with every field in its recorded shape", () =>
     { ...record, grade: 3 },
     { ...record, duration: -1 },
     { ...record, duration: undefined, durationMs: 600000 },
+    { ...record, host: "claude" },
+    { ...record, host: "cursor" },
   ])
     expect(evalFrom(broken)).toBeUndefined();
 });
@@ -40,4 +51,36 @@ test("a run passes on exit 0 with a pass or no verdict, and fails otherwise", ()
   expect(evalResult({ ...record, verdict: "fail" })).toBe("fail");
   expect(evalResult({ ...record, exit: 1, verdict: null })).toBe("fail");
   expect(evalResult({ ...record, exit: 1, verdict: "pass" })).toBe("fail");
+});
+
+test("a failing run regresses only after a passing run on the same host", () => {
+  const count = sequence();
+  const stored = (at: string, payload: EvalRecord): PlanEvent =>
+    placed(
+      { kind: "stored", type: "eval", payload },
+      { machine: "m1", wall: Date.parse(at), counter: count(), ts: at, project: "-", plan: "-" },
+    );
+
+  const failing = { ...record, exit: 1, verdict: "fail" as const, grade: "FAIL 2/3" };
+  const across = evalHistory(
+    [
+      stored("2026-12-01T00:00:00Z", record),
+      stored("2026-12-02T00:00:00Z", { ...failing, host: "codex" }),
+    ],
+    { kind: "all" },
+  );
+
+  expect(across[0]!.runs.map((run) => run.regressed)).toEqual([false, false]);
+  expect(across[0]!.regressed).toBe(false);
+
+  const within = evalHistory(
+    [
+      stored("2026-12-01T00:00:00Z", { ...record, host: "codex" }),
+      stored("2026-12-02T00:00:00Z", record),
+      stored("2026-12-03T00:00:00Z", { ...failing, host: "codex" }),
+    ],
+    { kind: "all" },
+  );
+
+  expect(within[0]!.runs.map((run) => run.regressed)).toEqual([true, false, false]);
 });

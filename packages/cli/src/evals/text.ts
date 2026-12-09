@@ -124,7 +124,7 @@ function refText(repo: string, env: NodeJS.ProcessEnv, commit: string): TextFile
   });
 }
 
-function ran(text: readonly TextFile[], extensions: readonly string[]): Ran {
+function ran(text: readonly TextFile[], extensions: readonly string[], agents: boolean): Ran {
   const skills = text
     .map(({ path, body }) => ({ name: /^skills\/([^/.][^/]*)\/SKILL\.md$/u.exec(path)?.[1], body }))
     .filter(
@@ -138,7 +138,7 @@ function ran(text: readonly TextFile[], extensions: readonly string[]): Ran {
   const files = text
     .filter(
       ({ path }) =>
-        /^agents\/[^/.][^/]*\.md$/u.test(path) ||
+        (agents && /^agents\/[^/.][^/]*\.md$/u.test(path)) ||
         skills.some((name) => path.startsWith(`skills/${name}/`)),
     )
     .toSorted((left, right) => (left.path < right.path ? -1 : 1));
@@ -152,6 +152,7 @@ export function readPairing(
   extensions: readonly string[],
   against: string,
   path: string,
+  agents: boolean,
 ): Pairing | string {
   if (!isFile(path)) return `unreadable rule file: ${path}`;
 
@@ -189,8 +190,8 @@ export function readPairing(
   return {
     rule,
     sides: [
-      { kind: "tree", label: "tree", ...ran(tree, extensions) },
-      { kind: "ref", label: against, commit, ...ran(ref, extensions) },
+      { kind: "tree", label: "tree", ...ran(tree, extensions, agents) },
+      { kind: "ref", label: against, commit, ...ran(ref, extensions, agents) },
     ],
   };
 }

@@ -684,6 +684,31 @@ test("a run that never starts the agent records no eval event", async () => {
   const result = await run(makeCase("no-agent"), [], { PLANS_DIR: plans, SHELL: "/usr/bin/fish" });
   expect(result.code).toBe(2);
   expect(storedEvents(plans, "eval")).toEqual([]);
+
+  const unnamed = codexCase("codex-nomodel");
+  const nomodel = await run(unnamed, ["--host", "codex", "--grade"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "nomodel",
+  });
+
+  expect(nomodel.code).toBe(1);
+  expect(nomodel.stderr).toBe(
+    `eval failed: the transcript names no model (${output(unnamed)}); events: ${output(unnamed)}/events.jsonl\n`,
+  );
+
+  expect(existsSync(join(output(unnamed), "grade.md"))).toBe(false);
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
+  const header = codexCase("codex-header");
+  const started = await run(header, ["--host", "codex"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "header",
+  });
+
+  expect(started.code).toBe(1);
+  expect(storedEvents(plans, "eval")).toEqual([]);
 });
 
 function linkedSkills(out: string): string[] {
@@ -785,7 +810,7 @@ test("a withhold refused names the skill or prints usage before any run director
 
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(
-      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>]\n",
+      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>] [--host <host>]\n",
     );
 
     expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
@@ -800,6 +825,31 @@ test("a withheld run stores no event and a full run of the same case stores one"
   const withheld = await run(directory, ["--without", "tdd", "--grade"], { PLANS_DIR: plans });
   expect(withheld.code).toBe(0);
   expect(withheld.stdout).toStartWith("without: tdd\n");
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
+  const unnamed = codexCase("codex-nomodel");
+  const nomodel = await run(unnamed, ["--host", "codex", "--grade"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "nomodel",
+  });
+
+  expect(nomodel.code).toBe(1);
+  expect(nomodel.stderr).toBe(
+    `eval failed: the transcript names no model (${output(unnamed)}); events: ${output(unnamed)}/events.jsonl\n`,
+  );
+
+  expect(existsSync(join(output(unnamed), "grade.md"))).toBe(false);
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
+  const header = codexCase("codex-header");
+  const started = await run(header, ["--host", "codex"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "header",
+  });
+
+  expect(started.code).toBe(1);
   expect(storedEvents(plans, "eval")).toEqual([]);
 
   expect((await run(directory, [], { PLANS_DIR: plans })).code).toBe(0);
@@ -878,6 +928,31 @@ test("withheld trials count their grades and store no event", async () => {
   expect(trialLines(result.stdout)).toHaveLength(2);
   expect(result.stdout).toEndWith("\ntrials: 2/2 pass\n");
   expect(runDirectories(directory)).toHaveLength(2);
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
+  const unnamed = codexCase("codex-nomodel");
+  const nomodel = await run(unnamed, ["--host", "codex", "--grade"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "nomodel",
+  });
+
+  expect(nomodel.code).toBe(1);
+  expect(nomodel.stderr).toBe(
+    `eval failed: the transcript names no model (${output(unnamed)}); events: ${output(unnamed)}/events.jsonl\n`,
+  );
+
+  expect(existsSync(join(output(unnamed), "grade.md"))).toBe(false);
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
+  const header = codexCase("codex-header");
+  const started = await run(header, ["--host", "codex"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "header",
+  });
+
+  expect(started.code).toBe(1);
   expect(storedEvents(plans, "eval")).toEqual([]);
 });
 
@@ -972,7 +1047,7 @@ for (const args of [
 
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(
-      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>]\n",
+      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>] [--host <host>]\n",
     );
 
     expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
@@ -1263,7 +1338,7 @@ test("each paired run refusal prints one line before any run directory", async (
   writeFileSync(blank, " \n\t\n");
   expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
 
-  const usage = `usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>]\n`;
+  const usage = `usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>] [--host <host>]\n`;
   for (const [args, stderr] of [
     [["--grade", "--trials", "2", "--against", "HEAD"], usage],
     [["--grade", "--trials", "2", "--rule", rule], usage],
@@ -1601,7 +1676,7 @@ for (const args of [["ignored", "--grade"], ["--grade", "ignored"], ["--bogus"]]
 
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(
-      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>]\n",
+      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>] [--host <host>]\n",
     );
 
     expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
@@ -1615,7 +1690,7 @@ test("missing case exits 2 with usage on stderr", async () => {
 
   expect(result.code).toBe(2);
   expect(result.stderr).toBe(
-    "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>]\n",
+    "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>] [--host <host>]\n",
   );
 
   expect(result.stdout).toBe("");
@@ -1705,3 +1780,429 @@ for (const called of [false, true])
     if (called)
       expect(result.stderr).toStartWith("eval failed: the case forbids codex but it was called (");
   });
+
+const fakeCodex = `#!/bin/sh
+set -eu
+out=$(dirname "$CODEX_HOME")
+printf '%s\\n' "$@" > "$out/codex-argv.txt"
+cat > "$out/codex-prompt.txt"
+printf 'pwd=%s\\nhome=%s\\ncodex_home=%s\\ndirty=%s\\nshell_home=%s\\nlogin_home=%s\\n' "$(pwd -P)" "$HOME" "$CODEX_HOME" "$(git status --porcelain | wc -l | tr -d ' ')" "$("$SHELL" -c 'printf %s "$HOME"')" "$("$SHELL" -l -c 'printf %s "$HOME"')" > "$out/codex-env.txt"
+for root in "$(pwd)/.agents/skills" "$HOME/.agents/skills" "$CODEX_HOME/skills"; do
+  for skill in "$root"/*/SKILL.md; do
+    if [ -f "$skill" ]; then printf '%s\\n' "$skill"; fi
+  done
+done > "$out/codex-skills.txt"
+sessions="$CODEX_HOME/sessions/2026/12/09"
+mkdir -p "$sessions"
+printf '%s\\n' '{"type":"turn_context","payload":{"model":"gpt-other"}}' > "$sessions/rollout-2026-12-09T00-00-00-other-thread.jsonl"
+if [ "\${EVAL_CODEX_LEAD:-plain}" = header ]; then
+  printf '%s\\n' '{"type":"session_meta","payload":{"id":"lead-thread"}}' > "$sessions/rollout-2026-12-09T00-00-01-lead-thread.jsonl"
+elif [ "\${EVAL_CODEX_LEAD:-plain}" != norollout ]; then
+  {
+    printf '%s\\n' '{"type":"session_meta","payload":{"id":"lead-thread"}}'
+    if [ "\${EVAL_CODEX_LEAD:-plain}" != nomodel ]; then
+      printf '%s\\n' '{"type":"turn_context","payload":{"model":"gpt-stub"}}'
+    fi
+    printf '%s\\n' '{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"c1","input":"cat .agents/skills/playbook/SKILL.md"}}' '{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c1","output":"{\\"exit_code\\":0,\\"output\\":\\"name: playbook\\"}"}}'
+    printf '%s\\n' '{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"done"}}'
+  } > "$sessions/rollout-2026-12-09T00-00-01-lead-thread.jsonl"
+fi
+printf '%s\\n' '{"type":"thread.started","thread_id":"lead-thread"}' '{"type":"turn.completed"}'
+exit "\${EVAL_AGENT_EXIT:-0}"
+`;
+
+function codexCase(label: string, hosts = "claude\ncodex\n"): string {
+  const directory = makeCase(label);
+  writeFileSync(join(directory, "hosts"), hosts);
+  return directory;
+}
+
+function codexEnv(): NodeJS.ProcessEnv {
+  const bin = join(temporary, "codex-bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "codex"), fakeCodex, { mode: 0o755 });
+  return { PATH: `${bin}:${env.PATH}` };
+}
+
+test("a codex lead runs in the work repo, reads only the linked skills and stores its host", async () => {
+  const directory = codexCase("codex-lead");
+  const plans = join(temporary, "plans");
+  const installed = join(temporary, "operator-codex");
+  mkdirSync(plans);
+
+  mkdirSync(join(root, "skills/eval-glob[1]"));
+  writeFileSync(join(root, "skills/eval-glob[1]/SKILL.md"), "---\nname: eval-glob\n---\n");
+
+  mkdirSync(join(root, "skills/eval-linked-sentinel"));
+  writeFileSync(
+    join(root, "skills/eval-linked-sentinel/SKILL.md"),
+    "---\nname: eval-linked-sentinel\n---\n",
+  );
+
+  for (const sentinel of [
+    join(temporary, "home/.agents/skills/eval-installed-sentinel"),
+    join(installed, "skills/eval-installed-sentinel"),
+  ]) {
+    mkdirSync(sentinel, { recursive: true });
+    writeFileSync(join(sentinel, "SKILL.md"), "---\nname: eval-installed-sentinel\n---\n");
+  }
+
+  writeFileSync(join(installed, "auth.json"), "{}\n");
+  writeFileSync(join(installed, "config.toml"), 'model = "operator-model"\n');
+
+  const result = await run(directory, ["--host", "codex", "--grade"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    CODEX_HOME: installed,
+  });
+
+  const out = output(directory);
+  const repo = join(out, "work/app");
+  const skills = readFileSync(join(out, "codex-skills.txt"), "utf8");
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(readFileSync(join(out, "codex-env.txt"), "utf8")).toBe(
+    `pwd=${realpathSync(repo)}\nhome=${out}/home\ncodex_home=${out}/codex-home\ndirty=0\nshell_home=${env.HOME}\nlogin_home=${env.HOME}\n`,
+  );
+
+  expect(skills).toContain(`${repo}/.agents/skills/eval-linked-sentinel/SKILL.md\n`);
+  expect(skills).toContain(`${repo}/.agents/skills/playbook/SKILL.md\n`);
+  expect(skills).not.toContain("eval-installed-sentinel");
+  expect(existsSync(join(repo, ".claude"))).toBe(false);
+
+  expect(readdirSync(join(out, "codex-home")).sort()).toEqual([
+    "auth.json",
+    "hooks.json",
+    "sessions",
+  ]);
+
+  expect(readlinkSync(join(out, "codex-home/auth.json"))).toBe(join(installed, "auth.json"));
+
+  const hooks = JSON.parse(readFileSync(join(out, "codex-home/hooks.json"), "utf8")).hooks;
+  const commands = Object.values(hooks).flatMap((groups) =>
+    (groups as { hooks: { command: string }[] }[]).flatMap((group) => group.hooks),
+  );
+
+  expect(commands.map(({ command }) => command.split(" hook ")[1]).sort()).toEqual([
+    "post-tool-use",
+    "pre-tool-use",
+    "session-start",
+    "stop",
+  ]);
+
+  for (const { command } of commands) {
+    expect(command).toStartWith(`HOME=${shellQuote(env.HOME!)} `);
+    expect(command).toContain(` '--root' ${shellQuote(join(root, "skills"))} hook `);
+  }
+
+  const argv = readFileSync(join(out, "codex-argv.txt"), "utf8").split("\n");
+  expect(argv.slice(0, 17)).toEqual([
+    "exec",
+    "--json",
+    "--sandbox",
+    "workspace-write",
+    "--add-dir",
+    "/tmp",
+    "--add-dir",
+    `${repo}/.git`,
+    "-c",
+    'approval_policy="never"',
+    "-c",
+    "sandbox_workspace_write.network_access=true",
+    "--disable",
+    "plugins",
+    "--dangerously-bypass-hook-trust",
+    "--cd",
+    repo,
+  ]);
+
+  expect(argv.at(-2)).toBe("-");
+  expect(readFileSync(join(out, "codex-prompt.txt"), "utf8")).toBe("test");
+
+  for (const artifact of artifacts) expect(statSync(join(out, artifact)).isFile()).toBe(true);
+  expect(readFileSync(join(out, "transcript.jsonl"), "utf8")).toContain('"gpt-stub"');
+  expect(readFileSync(join(out, "digest.txt"), "utf8")).toBe(
+    `Full transcript: ${realpathSync(join(out, "transcript.jsonl"))}\ntool_use exec id=c1 input="cat .agents/skills/playbook/SKILL.md"\ntool_result exec tool_use_id=c1\n{"exit_code":0,"output":"name: playbook"}\nAgent's final reply:\ndone\n`,
+  );
+
+  expect(graderInput(out)).toContain("tool_use exec id=c1");
+  expect(readFileSync(join(repo, ".git/info/exclude"), "utf8")).toContain(
+    "\n/.agents/skills/playbook\n",
+  );
+
+  expect(readFileSync(join(repo, ".git/info/exclude"), "utf8")).toContain(
+    "\n/.agents/skills/eval-glob\\[1\\]\n",
+  );
+
+  const events = storedEvents(plans, "eval");
+  expect(events).toHaveLength(1);
+  expect(events[0]!.payload).toMatchObject({
+    case: basename(directory),
+    models: ["gpt-stub"],
+    exit: 0,
+    verdict: "pass",
+    host: "codex",
+  });
+});
+
+test("a codex lead with answers and a plans directory gets them as developer instructions", async () => {
+  const directory = codexCase("codex-instructions");
+  mkdirSync(join(directory, "plans"));
+  writeFileSync(join(directory, "answers"), "The destination is the owner dashboard.\n");
+
+  const result = await run(directory, ["--host", "codex"], codexEnv());
+  const out = output(directory);
+  const argv = readFileSync(join(out, "codex-argv.txt"), "utf8").split("\n");
+  const index = argv.indexOf("-c", 17);
+
+  expect(result.code).toBe(0);
+  expect(argv[index + 1]).toBe(
+    `developer_instructions=${JSON.stringify(`This session runs with PLANS_DIR=${out}/work/plans, so the plans directory is there and not under $HOME.\n\nThe destination is the owner dashboard.`)}`,
+  );
+});
+
+test("codex trials name the host and model on each trial line", async () => {
+  const directory = codexCase("codex-trials");
+  const result = await run(directory, ["--host", "codex", "--grade", "--trials", "2"], codexEnv());
+  const lines = trialLines(result.stdout);
+
+  expect(result.code).toBe(0);
+  expect(lines).toEqual([
+    `trial 1/2: codex gpt-stub PASS 1/1 ${trialOut(lines[0]!)}`,
+    `trial 2/2: codex gpt-stub PASS 1/1 ${trialOut(lines[1]!)}`,
+  ]);
+
+  expect(result.stdout).toEndWith("trials: 2/2 pass\n");
+});
+
+test("a codex lead that leaves no rollout fails the trial", async () => {
+  const silent = codexCase("codex-norollout");
+  const plans = join(temporary, "plans");
+  mkdirSync(plans);
+
+  const missing = await run(silent, ["--host", "codex"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "norollout",
+  });
+
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
+  const unnamed = codexCase("codex-nomodel");
+  const nomodel = await run(unnamed, ["--host", "codex", "--grade"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "nomodel",
+  });
+
+  expect(nomodel.code).toBe(1);
+  expect(nomodel.stderr).toBe(
+    `eval failed: the transcript names no model (${output(unnamed)}); events: ${output(unnamed)}/events.jsonl\n`,
+  );
+
+  expect(existsSync(join(output(unnamed), "grade.md"))).toBe(false);
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
+  const header = codexCase("codex-header");
+  const started = await run(header, ["--host", "codex"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "header",
+  });
+
+  expect(started.code).toBe(1);
+  expect(storedEvents(plans, "eval")).toEqual([]);
+
+  expect(missing.code).toBe(1);
+  expect(missing.stderr).toBe(
+    `eval failed: transcript is empty (${output(silent)}); stderr: ${output(silent)}/stderr.log, events: ${output(silent)}/events.jsonl\n`,
+  );
+});
+
+test("each host refusal prints one line before any run directory", async () => {
+  const cases: [string, string[], string, NodeJS.ProcessEnv?][] = [
+    [
+      makeCase("host-unlisted"),
+      ["--host", "codex"],
+      "case <case> does not run on codex",
+      codexEnv(),
+    ],
+    [
+      codexCase("host-opencode", "claude\nopencode\n"),
+      ["--host", "opencode"],
+      "host not supported: opencode",
+    ],
+    [
+      codexCase("host-unknown-line", "claude\ncursor\n"),
+      ["--host", "codex"],
+      "invalid hosts: cursor",
+    ],
+    [codexCase("host-empty", "\n"), [], "invalid hosts: empty"],
+    [
+      codexCase("host-claude-only", "claude\n"),
+      ["--host", "codex"],
+      "case <case> does not run on codex",
+    ],
+    [
+      makeCase("host-bogus"),
+      ["--host", "cursor"],
+      `usage: ${"renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>] [--host <host>]"}`,
+    ],
+    [
+      makeCase("host-twice"),
+      ["--host", "claude", "--host", "claude"],
+      "usage: renga eval <case> [--grade] [--without <skills>] [--trials <n>] [--against <ref> --rule <file>] [--host <host>]",
+    ],
+  ];
+
+  const flagged = codexCase("host-flags");
+  writeFileSync(join(flagged, "flags"), "--model opus\n");
+  cases.push([
+    flagged,
+    ["--host", "codex"],
+    "invalid hosts: flags holds claude flags, so the case cannot run on codex",
+    codexEnv(),
+  ]);
+
+  const hidden = codexCase("host-hide");
+  writeFileSync(join(hidden, "hide"), "eval-hidden-command\n");
+  cases.push([
+    hidden,
+    ["--host", "codex"],
+    "invalid hosts: the hide check reads Claude Code transcripts only",
+    codexEnv(),
+  ]);
+
+  for (const [directory, args, message, additions] of cases) {
+    const result = await run(directory, args, additions);
+
+    expect(result.code).toBe(2);
+    const named = message.startsWith("usage:")
+      ? message
+      : message.replace("<case>", basename(directory));
+
+    expect(result.stderr).toBe(`${named}\n`);
+    expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
+  }
+
+  const missing = codexCase("host-no-codex");
+  const cli = join(source, "packages/cli/src/cli.ts");
+  const result = await runCommand(
+    [process.execPath, cli, "--root", join(root, "skills"), "eval", missing, "--host", "codex"],
+    { cwd: temporary, env: { ...env, PATH: `${join(temporary, "bin")}:/usr/bin:/bin` } },
+  );
+
+  expect(result.code).toBe(2);
+  expect(result.stderr).toBe("codex CLI not on PATH\n");
+  expect(existsSync(join("/tmp/evals", basename(missing)))).toBe(false);
+});
+
+test("a run that names the claude host matches a run without --host", async () => {
+  const plans = join(temporary, "plans");
+  mkdirSync(plans);
+
+  for (const args of [[], ["--host", "claude"]]) {
+    const directory = makeCase(`claude-host-${args.length}`);
+    const result = await run(directory, ["--grade", "--trials", "2", ...args], {
+      PLANS_DIR: plans,
+    });
+
+    expect(result.code).toBe(0);
+    expect(trialLines(result.stdout).map((line) => line.split(" ").slice(0, 4).join(" "))).toEqual([
+      "trial 1/2: PASS 1/1",
+      "trial 2/2: PASS 1/1",
+    ]);
+
+    expect(existsSync(join(output(directory), "work/app/.agents"))).toBe(false);
+    expect(readFileSync(join(output(directory), "work/app/.git/info/exclude"), "utf8")).toBe(
+      ".claude/\n",
+    );
+  }
+
+  const events = storedEvents(plans, "eval");
+  expect(events).toHaveLength(4);
+  for (const event of events) expect(event.payload).not.toHaveProperty("host");
+});
+
+test("a codex run refuses a withheld skill the case carries under either repo skill root", async () => {
+  for (const root of [".agents/skills", ".codex/skills"]) {
+    const directory = codexCase(`codex-carried-${root.split("/")[0]!.slice(1)}`);
+    mkdirSync(join(directory, "fixture", root, "tdd"), { recursive: true });
+    writeFileSync(join(directory, "fixture", root, "tdd/SKILL.md"), "carried\n");
+
+    const result = await run(directory, ["--host", "codex", "--without", "tdd"], codexEnv());
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe(
+      `eval failed: the case carries the withheld skill tdd (${output(directory)})\n`,
+    );
+
+    expect(existsSync(join(output(directory), "codex-argv.txt"))).toBe(false);
+  }
+});
+
+test("an ungraded codex run needs no claude on PATH, and a graded one does", async () => {
+  const cli = join(source, "packages/cli/src/cli.ts");
+  const path = `${join(temporary, "codex-bin")}:/usr/bin:/bin`;
+  codexEnv();
+
+  for (const graded of [false, true]) {
+    const directory = codexCase(`codex-only-${graded}`);
+    const result = await runCommand(
+      [
+        process.execPath,
+        cli,
+        "--root",
+        join(root, "skills"),
+        "eval",
+        directory,
+        "--host",
+        "codex",
+        ...(graded ? ["--grade"] : []),
+      ],
+      { cwd: temporary, env: { ...env, PATH: path } },
+    );
+
+    expect(result.code).toBe(graded ? 2 : 0);
+
+    if (graded) expect(result.stderr).toBe("claude CLI not on PATH\n");
+    else
+      expect(readFileSync(join(output(directory), "codex-argv.txt"), "utf8")).toStartWith("exec\n");
+  }
+});
+
+test("a case that lists codex beside claude flags or hide still runs on claude", async () => {
+  const flagged = codexCase("claude-flags");
+  writeFileSync(join(flagged, "flags"), "--verbose\n");
+  expect((await run(flagged)).code).toBe(0);
+});
+
+test("a paired codex run links each side's text, counts no agents and points hooks at that side", async () => {
+  const repo = await pairedRepo();
+  const directory = codexCase("codex-paired");
+  const rule = join(temporary, "rule.md");
+  writeFileSync(rule, "keep rule\n");
+
+  const result = await runPaired(
+    repo,
+    directory,
+    ["--host", "codex", "--grade", "--trials", "2", "--against", "HEAD", "--rule", rule],
+    codexEnv(),
+  );
+
+  const outs = trialLines(result.stdout).map(trialOut);
+
+  expect(result.code).toBe(0);
+  expect(outs).toHaveLength(4);
+
+  for (const [index, out] of outs.entries()) {
+    const alpha = readFileSync(join(out, "work/app/.agents/skills/alpha/SKILL.md"), "utf8");
+    expect(alpha).toContain(index < 2 ? "tree text" : "ref\n");
+
+    expect(readFileSync(join(out, "text.txt"), "utf8")).not.toContain(" agents/");
+    expect(existsSync(join(out, "work/app/.claude"))).toBe(false);
+    expect(readFileSync(join(out, "codex-home/hooks.json"), "utf8")).toContain(
+      ` '--root' ${shellQuote(join(out, "text/skills"))} hook session-start`,
+    );
+  }
+});

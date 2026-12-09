@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { userInfo } from "node:os";
-import { AD_HOC_ID, type EvalRecord } from "@renga/core";
+import { AD_HOC_ID, isHost, type EvalRecord, type Host } from "@renga/core";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   defaultRoster,
@@ -36,7 +36,8 @@ import { trailIn } from "../plans/trail.ts";
 import type { Context } from "../registry.ts";
 import { shellQuote } from "../shell.ts";
 import { commitBaseline } from "./baseline.ts";
-import { digestText, hideCheckText } from "./digest.ts";
+import { prepareCodex, saveRollout } from "./codex.ts";
+import { codexDigestText, digestText, hideCheckText } from "./digest.ts";
 import { hasFixtures } from "./gh-fake.ts";
 import { exportText, readPairing, type Linked, type PairedTrial, type Pairing } from "./text.ts";
 
@@ -63,12 +64,16 @@ type CommandOptions = {
   capture?: boolean;
 };
 
+type Lead = Exclude<Host, "opencode">;
+
 type EvalCase = {
   dir: string;
   name: string;
   grade: boolean;
   trials: number;
-  claude: string;
+  host: Lead;
+  lead: string;
+  claude: string | null;
   shell: string;
   hidden: boolean;
   stubs: StubbedCommand[];
@@ -143,6 +148,7 @@ type Args = {
   grade: boolean;
   without: string[];
   trials: number;
+  host: Host;
   pair?: { against: string; rule: string };
 };
 
@@ -151,7 +157,7 @@ function parseArgs(args: readonly string[]): Args | null {
   const [arg, ...flags] = args;
   if (!arg || arg.startsWith("--")) return null;
 
-  const parsed: Args = { arg, grade: false, without: [], trials: 1 };
+  const parsed: Args = { arg, grade: false, without: [], trials: 1, host: "claude" };
   const pair: { against?: string; rule?: string } = {};
   const seen = new Set<string>();
   for (let index = 0; index < flags.length; index++) {
@@ -176,6 +182,11 @@ function parseArgs(args: readonly string[]): Args | null {
 
     if (flag === "--trials" && value !== undefined && trialCount.test(value)) {
       parsed.trials = Number(value);
+      continue;
+    }
+
+    if (flag === "--host" && isHost(value)) {
+      parsed.host = value;
       continue;
     }
 
@@ -211,15 +222,34 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
   const parsed = parseArgs(args);
   if (!parsed) return reject(`usage: ${evalUsage}`);
 
-  const { arg, grade, trials } = parsed;
+  const { arg, grade, trials, host } = parsed;
+  if (host === "opencode") return reject("host not supported: opencode");
+
   const path = arg.includes("/") ? resolve(arg) : join(ctx.repo, "evals/cases", arg);
   const name = arg.includes("/") ? basename(path) : arg;
   if (!name || name === "." || name === ".." || !isDirectory(path))
     return reject(`no such case: ${name}`);
 
   const dir = realpathSync(path);
+  const hosts = isFile(join(dir, "hosts"))
+    ? trimmedLines(readFileSync(join(dir, "hosts"), "utf8"))
+    : ["claude"];
+
+  const unknown = hosts.find((line) => !isHost(line));
+  if (unknown !== undefined || !hosts.length) return reject(`invalid hosts: ${unknown ?? "empty"}`);
+  if (!hosts.includes(host)) return reject(`case ${name} does not run on ${host}`);
+
+  if (host === "codex" && isFile(join(dir, "flags")))
+    return reject("invalid hosts: flags holds claude flags, so the case cannot run on codex");
+
+  if (host === "codex" && isFile(join(dir, "hide")))
+    return reject("invalid hosts: the hide check reads Claude Code transcripts only");
+
   const claude = Bun.which("claude", { PATH: process.env.PATH });
-  if (!claude) return reject("claude CLI not on PATH");
+  if (!claude && (grade || host === "claude")) return reject("claude CLI not on PATH");
+
+  const lead = host === "claude" ? claude : Bun.which("codex", { PATH: process.env.PATH });
+  if (!lead) return reject(`${host} CLI not on PATH`);
 
   const shell = loginShell();
   if (
@@ -294,8 +324,16 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
 
   let pairing: Pairing | undefined;
   if (parsed.pair) {
-    const read = readPairing(ctx, extensions, parsed.pair.against, parsed.pair.rule);
+    const read = readPairing(
+      ctx,
+      extensions,
+      parsed.pair.against,
+      parsed.pair.rule,
+      host === "claude",
+    );
+
     if (typeof read === "string") return reject(read);
+
     pairing = read;
   }
 
@@ -304,6 +342,8 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
     name,
     grade,
     trials,
+    host,
+    lead,
     claude,
     shell,
     hidden,
@@ -387,11 +427,13 @@ async function checked(argv: readonly string[], options: CommandOptions): Promis
   return result.stdout;
 }
 
-function linkSkills(linked: Linked, repo: string): void {
-  const skills = join(repo, ".claude/skills");
+function linkSkills(linked: Linked, repo: string, host: Lead): void {
+  const skills = join(repo, leads[host].roots[0]);
   mkdirSync(skills, { recursive: true });
 
   for (const name of linked.names) symlinkSync(join(linked.skills, name), join(skills, name));
+
+  if (host !== "claude") return;
 
   const agents = join(repo, ".claude/agents");
   mkdirSync(agents, { recursive: true });
@@ -567,6 +609,8 @@ function graderPrompt(selected: EvalCase, out: string): string {
 }
 
 async function grade(selected: EvalCase, out: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+  if (!selected.claude) throw new Error("grading needs the claude CLI");
+
   const path = join(out, "grade.md");
   const result = await command([selected.claude, "-p", "--model", "opus"], {
     cwd: out,
@@ -592,7 +636,9 @@ async function grade(selected: EvalCase, out: string, env: NodeJS.ProcessEnv): P
   return true;
 }
 
-export function transcriptModels(path: string): string[] {
+type ModelLine = { type?: unknown; message?: { model?: unknown }; payload?: { model?: unknown } };
+
+function rankedModels(path: string, pick: (record: ModelLine) => unknown): string[] {
   const counts = new Map<string, number>();
   for (const line of readFileSync(path, "utf8").split("\n")) {
     let record: unknown;
@@ -602,14 +648,40 @@ export function transcriptModels(path: string): string[] {
       continue;
     }
 
-    const { type, message } = (record ?? {}) as { type?: unknown; message?: { model?: unknown } };
-    const model = message?.model;
-    if (type === "assistant" && typeof model === "string" && model && !model.startsWith("<"))
+    const model = pick((record ?? {}) as ModelLine);
+    if (typeof model === "string" && model && !model.startsWith("<"))
       counts.set(model, (counts.get(model) ?? 0) + 1);
   }
 
   return [...counts].sort((left, right) => right[1] - left[1]).map(([model]) => model);
 }
+
+export function transcriptModels(path: string): string[] {
+  return rankedModels(path, (record) =>
+    record.type === "assistant" ? record.message?.model : undefined,
+  );
+}
+
+function codexModels(path: string): string[] {
+  return rankedModels(path, (record) =>
+    record.type === "turn_context" ? record.payload?.model : undefined,
+  );
+}
+
+type LeadReader = {
+  roots: readonly [linked: string, ...others: string[]];
+  digest(path: string): string;
+  models(path: string): string[];
+};
+
+const leads: { [host in Lead]: LeadReader } = {
+  claude: { roots: [".claude/skills"], digest: digestText, models: transcriptModels },
+  codex: {
+    roots: [".agents/skills", ".codex/skills"],
+    digest: codexDigestText,
+    models: codexModels,
+  },
+};
 
 export function gradeOf(text: string): Pick<EvalRecord, "verdict" | "grade"> {
   const last = trimmedLines(text).at(-1);
@@ -626,15 +698,23 @@ export function gradeOf(text: string): Pick<EvalRecord, "verdict" | "grade"> {
 function evalRecord(selected: EvalCase, out: string, exit: number, duration: number): EvalRecord {
   const graded = selected.grade ? gradeOf(optionalText(join(out, "grade.md"))) : undefined;
   const transcript = join(out, "transcript.jsonl");
-  return {
+  const record: EvalRecord = {
     case: selected.name,
-    models: isFile(transcript) ? transcriptModels(transcript) : [],
+    models: isFile(transcript) ? leads[selected.host].models(transcript) : [],
     roster: serializeRoster(selected.roster ?? defaultRoster),
     exit,
     verdict: graded?.verdict ?? null,
     grade: graded?.grade ?? null,
     duration: Math.round(duration),
   };
+
+  return selected.host === "claude" ? record : { ...record, host: selected.host };
+}
+
+function leadLabel(selected: EvalCase, out: string): string {
+  if (selected.host === "claude") return "";
+  const models = leads[selected.host].models(join(out, "transcript.jsonl"));
+  return `${selected.host} ${models.join(",") || "unknown"} `;
 }
 
 export async function runEval(
@@ -665,7 +745,10 @@ async function runTrials(
     const { code, grade, out } = await runTrial(selected, ctx, now, paired);
     if (grade === null) return { code };
 
-    process.stdout.write(`trial ${trial}/${selected.trials}: ${grade} ${out}\n`);
+    process.stdout.write(
+      `trial ${trial}/${selected.trials}: ${leadLabel(selected, out)}${grade} ${out}\n`,
+    );
+
     if (code === 0) passed++;
   }
 
@@ -729,7 +812,12 @@ async function runTrial(
     return trial;
   } finally {
     const counted = !selected.without.length && paired?.side.kind !== "ref";
-    if (counted && isFile(join(out, "transcript.jsonl"))) {
+    const transcript = join(out, "transcript.jsonl");
+    const ran =
+      isFile(transcript) &&
+      (selected.host === "claude" || leads[selected.host].models(transcript).length > 0);
+
+    if (counted && ran) {
       const record = evalRecord(selected, out, trial.code, performance.now() - started);
       await recordEvent("eval", record, { project: AD_HOC_ID, plan: AD_HOC_ID }, process.env);
     }
@@ -751,6 +839,88 @@ function judged(out: string, reportFailure: boolean): Pick<Trial, "code" | "grad
   }
 
   return { code: 0, grade };
+}
+
+type LeadRun = {
+  repo: string;
+  out: string;
+  env: NodeJS.ProcessEnv;
+  agentEnv: NodeJS.ProcessEnv;
+  linked: Linked;
+  system: string[];
+};
+
+async function startLead(selected: EvalCase, run: LeadRun): Promise<number> {
+  const { repo, out, env, agentEnv, linked, system } = run;
+  const prompt = readFileSync(join(selected.dir, "prompt.md"), "utf8").replace(/\n+$/u, "");
+  const transcript = join(out, "transcript.jsonl");
+  const stderr = join(out, "stderr.log");
+  if (selected.host === "codex") {
+    const lead = prepareCodex({
+      bin: selected.lead,
+      repo,
+      out,
+      cli: linked.cli.includes("--root") ? linked.cli : [...linked.cli, "--root", linked.skills],
+      instructions: system.join("\n\n"),
+      env: agentEnv,
+    });
+
+    const { code } = await command(lead.argv, {
+      cwd: repo,
+      env: lead.env,
+      stdout: join(out, "events.jsonl"),
+      stderr,
+      input: prompt,
+    });
+
+    saveRollout(out);
+    return code;
+  }
+
+  const systemPrompt = system.length ? ["--append-system-prompt", system.join("\n\n")] : [];
+  const flags = optionalText(join(selected.dir, "flags"))
+    .split(/[ \t\n]+/u)
+    .filter(Boolean);
+
+  const permissions = [
+    allowedTools,
+    ...trimmedLines(optionalText(join(selected.dir, "allow"))),
+  ].join(",");
+
+  const operatorSettings = join(
+    env.CLAUDE_CONFIG_DIR || join(env.HOME ?? "", ".claude"),
+    "settings.json",
+  );
+
+  // A user level skill of the same name shadows the project copy linked into the work tree.
+  const settingSources = [
+    "--setting-sources",
+    "project,local",
+    ...(isFile(operatorSettings) ? ["--settings", operatorSettings] : []),
+  ];
+
+  const { code } = await command(
+    [
+      selected.lead,
+      "-p",
+      prompt,
+      "--permission-mode",
+      "acceptEdits",
+      ...settingSources,
+      ...systemPrompt,
+      "--add-dir",
+      "/tmp",
+      "--allowedTools",
+      permissions,
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      ...flags,
+    ],
+    { cwd: repo, env: agentEnv, stdout: transcript, stderr },
+  );
+
+  return code;
 }
 
 async function executeEval(
@@ -803,7 +973,9 @@ async function executeEval(
   );
 
   const carried = selected.without.find((name) =>
-    lstatSync(join(repo, ".claude/skills", name), { throwIfNoEntry: false }),
+    leads[selected.host].roots.some((root) =>
+      lstatSync(join(repo, root, name), { throwIfNoEntry: false }),
+    ),
   );
 
   if (carried) {
@@ -811,7 +983,15 @@ async function executeEval(
     return 1;
   }
 
-  linkSkills(linked, repo);
+  linkSkills(linked, repo, selected.host);
+
+  if (selected.host === "codex")
+    appendFileSync(
+      join(repo, ".git/info/exclude"),
+      linked.names
+        .map((name) => `/${leads.codex.roots[0]}/${name.replace(/[[\]*?\\]/gu, "\\$&")}\n`)
+        .join(""),
+    );
 
   env.PLANS_DIR = join(work, "plans");
   const system: string[] = [];
@@ -824,12 +1004,6 @@ async function executeEval(
 
   const answers = optionalText(join(selected.dir, "answers")).trim();
   if (answers) system.push(answers);
-
-  const systemPrompt = system.length ? ["--append-system-prompt", system.join("\n\n")] : [];
-
-  const flags = optionalText(join(selected.dir, "flags"))
-    .split(/[ \t\n]+/u)
-    .filter(Boolean);
 
   mkdirSync(join(out, "startup"));
   const runenv: NodeJS.ProcessEnv = {
@@ -846,6 +1020,15 @@ async function executeEval(
   if (selected.hidden) writeCanaries(selected, out, env);
   if (selected.hidden || selected.stubs.length) pinnedPath(selected, out, runenv);
   else operatorStartup(out, runenv, env.BASH_ENV);
+
+  if (selected.host === "codex" && env.HOME)
+    for (const file of [".zshenv", ".bash_env"]) {
+      const startup = join(out, "startup", file);
+      writeFileSync(
+        startup,
+        `export HOME=${shellQuote(env.HOME)}\n${readFileSync(startup, "utf8")}`,
+      );
+    }
 
   for (const { name } of selected.stubs)
     if (!(await installStub(selected, name, out, runenv))) return 2;
@@ -872,47 +1055,17 @@ async function executeEval(
     }
   }
 
-  const permissions = [
-    allowedTools,
-    ...trimmedLines(optionalText(join(selected.dir, "allow"))),
-  ].join(",");
-
-  const operatorSettings = join(
-    env.CLAUDE_CONFIG_DIR || join(env.HOME ?? "", ".claude"),
-    "settings.json",
-  );
-
-  // A user level skill of the same name shadows the project copy linked into the work tree.
-  const settingSources = [
-    "--setting-sources",
-    "project,local",
-    ...(isFile(operatorSettings) ? ["--settings", operatorSettings] : []),
-  ];
-
   const transcript = join(out, "transcript.jsonl");
-  const { code: agentCode } = await command(
-    [
-      selected.claude,
-      "-p",
-      readFileSync(join(selected.dir, "prompt.md"), "utf8").replace(/\n+$/u, ""),
-      "--permission-mode",
-      "acceptEdits",
-      ...settingSources,
-      ...systemPrompt,
-      "--add-dir",
-      "/tmp",
-      "--allowedTools",
-      permissions,
-      "--output-format",
-      "stream-json",
-      "--verbose",
-      ...flags,
-    ],
-    { cwd: repo, env: agentEnv, stdout: transcript, stderr: join(out, "stderr.log") },
-  );
+  const agentCode = await startLead(selected, { repo, out, env, agentEnv, linked, system });
 
-  if (!statSync(transcript).size) {
-    reject(`eval failed: transcript is empty (${out}); stderr: ${out}/stderr.log`);
+  if (!isFile(transcript) || !statSync(transcript).size) {
+    const events = selected.host === "codex" ? `, events: ${out}/events.jsonl` : "";
+    reject(`eval failed: transcript is empty (${out}); stderr: ${out}/stderr.log${events}`);
+    return 1;
+  }
+
+  if (selected.host !== "claude" && !leads[selected.host].models(transcript).length) {
+    reject(`eval failed: the transcript names no model (${out}); events: ${out}/events.jsonl`);
     return 1;
   }
 
@@ -979,7 +1132,7 @@ async function executeEval(
   writeFileSync(join(out, "digest.txt"), "");
 
   try {
-    writeFileSync(join(out, "digest.txt"), digestText(transcript));
+    writeFileSync(join(out, "digest.txt"), leads[selected.host].digest(transcript));
   } catch (error) {
     reject(error instanceof Error ? error.message : String(error));
     reject(`eval failed: could not generate digest (${out})`);
