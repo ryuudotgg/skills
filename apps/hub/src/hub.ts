@@ -22,7 +22,16 @@ import {
 import { eventRoutes } from "./events.ts";
 import { leaseRoutes } from "./leases.ts";
 import { pairingRoutes } from "./pairing.ts";
-import { checkProtocol, prefixOf, rangeOf, spokenOf, wireOf, type Range } from "./protocol.ts";
+import {
+  checkProtocol,
+  offered,
+  prefixOf,
+  rangeOf,
+  spokenOf,
+  vaultGeneration,
+  wireOf,
+  type Range,
+} from "./protocol.ts";
 import { asRefusal, protocolSentence, Refusal, refusalJson } from "./refusal.ts";
 import type { Answer, Caller, Effect, HubState, Method, Route } from "./route.ts";
 import { commit, openStore, savepoint, SKEW, spend, type Incarnations } from "./store.ts";
@@ -303,7 +312,7 @@ function respond(hub: Hub, answer: Answer, wire: Generation): Response {
     return Response.json(answer.body, { status: answer.status, headers });
 
   if (refused)
-    return new Response(protocolSentence(hub.range, String(answer.detail.spoken)), {
+    return new Response(protocolSentence(answer.detail), {
       status: answer.status,
       headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
     });
@@ -325,29 +334,33 @@ async function admit(hub: Hub, request: Request, trace: Trace): Promise<Answer> 
   if (matched instanceof Refusal) throw matched;
 
   const { route, params } = matched;
+  const chain = await hub.memo.current(hub.db);
+  const range = offered(hub.range, chain);
   if (route.access.kind === "open")
     return {
       status: 200,
-      body: { min: hub.range.min, max: hub.range.max, incarnation: hub.incarnations.current },
+      body: { min: range.min, max: range.max, incarnation: hub.incarnations.current },
     };
 
-  const protocol = checkProtocol(spoken, wire, hub.range);
+  const protocol = checkProtocol(spoken, wire, range);
   const base = { params, query: url.searchParams, hub, protocol };
+  const admitted = (current: Chain) => checkProtocol(spoken, wire, offered(hub.range, current));
 
   if (route.access.kind === "unsigned") {
-    const chain = await hub.memo.current(hub.db);
     route.gate?.(chain);
 
     const body = await readBody(request, route.limit);
     return answered(hub, undefined, chain, (current) =>
-      settle(() => route.prepare({ ...base, body, chain: current, caller: { kind: "anonymous" } })),
+      settle(async () => {
+        admitted(current);
+        return route.prepare({ ...base, body, chain: current, caller: { kind: "anonymous" } });
+      }),
     );
   }
 
   const signed = signatureHeaders(request.headers, protocol);
   if (Math.abs(hub.now() - signed.time) > SKEW) throw new Refusal("clock");
 
-  const chain = await hub.memo.current(hub.db);
   const first = candidateOf(hub, chain, signed.device);
 
   const body = await readBody(request, route.limit);
@@ -362,6 +375,7 @@ async function admit(hub: Hub, request: Request, trace: Trace): Promise<Answer> 
 
   const digest = new Uint8Array(new Bun.CryptoHasher("sha256").update(signed.signature).digest());
   return answered(hub, { digest, time: signed.time }, chain, async (current) => {
+    admitted(current);
     const candidate = current === chain ? first : candidateOf(hub, current, signed.device);
     const principal = await authenticate(
       protocol,
@@ -449,6 +463,10 @@ export async function startHub(options: HubOptions): Promise<RunningHub> {
 
     options.log(`listening ${url}`);
     if (initCode !== undefined) options.log(`init code ${initCode}`);
+
+    const generation = vaultGeneration(chain) ?? range.max;
+    if (generation > range.max)
+      options.log(`hold ignored, the vault is at generation ${generation}`);
 
     const running = server;
     let stopping: Promise<void> | undefined;

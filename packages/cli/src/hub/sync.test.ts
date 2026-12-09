@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { COLUMNS, HEARTBEAT, hex, signEvent, type Id } from "@renga/core";
+import { COLUMNS, envelopeHeader, HEARTBEAT, hex, signEvent, type Id } from "@renga/core";
 import { appendLog, recordWorkingCopies, updateIndex } from "../plans/commit.ts";
 import { walkFiles } from "../plans/files.ts";
 import {
@@ -57,7 +57,7 @@ import { connect, HubRefusal, type Fetch } from "./client.ts";
 import { enrolled, init, revoke, rotateRecovery, sentence, type Deps } from "./enroll.ts";
 import { keyStore } from "./keys.ts";
 import { Offline, SYSTEM_CLOCK, type Clock } from "./network.ts";
-import { Keys, Spent, verifierFor, wide } from "./run.ts";
+import { Spent, verifierFor, wide } from "./run.ts";
 import {
   LONG_BUDGET,
   reseed,
@@ -118,6 +118,7 @@ test("a second machine pulls every event, blob, view and plan file", async () =>
   );
 
   expect(await sync(b, fixture.url)).toEqual([
+    "vault now at generation 2",
     `pushed 0 events, 0 blobs, pulled ${events} events, 2 blobs, conflicts 0`,
   ]);
 
@@ -835,7 +836,7 @@ test("a device revoked mid flush leaves every later blob sealed under the new ep
   expect(refreshesBeforeLastPut(held)).toBe(1);
 
   const later = [...hubBlobs(fixture)].filter(([id]) => !stored.has(id));
-  expect(later.map(([, epoch]) => epoch)).toEqual(Array.from({ length: 9 }, () => 2));
+  expect(later.map(([, epoch]) => epoch)).toEqual(Array.from({ length: 9 }, () => 3));
 
   await sync(b, fixture.url);
   for (const [path, text] of notes) expect(readFileSync(join(b.root, path), "utf8")).toBe(text);
@@ -872,7 +873,7 @@ test("a device revoked mid reupload leaves every blob sealed under the new epoch
   expect(await held.revoked).toBeUndefined();
   expect(held.refused).toBeGreaterThanOrEqual(2);
   expect(refreshesBeforeLastPut(held)).toBe(1);
-  expect([...hubBlobs(fixture).values()]).toEqual(Array.from({ length: pushed }, () => 2));
+  expect([...hubBlobs(fixture).values()]).toEqual(Array.from({ length: pushed }, () => 3));
 
   await sync(b, fixture.url);
   for (const [path, text] of notes) expect(readFileSync(join(b.root, path), "utf8")).toBe(text);
@@ -1053,11 +1054,12 @@ test("a signed sequence 2 event with a zero previous hash is stored malformed", 
 
   const zero = { sequence: 1, hash: new Uint8Array(32) };
   const signer = { id: author.device as Id, keys: author.keys.sign };
-  const { event } = await signEvent(1, signer, first.id, first.envelope, zero);
+  const { generation } = envelopeHeader(first.envelope);
+  const { event } = await signEvent(generation, signer, first.id, first.envelope, zero);
   const forged = { ...event, previous: hex(event.previous) };
 
   const reader = await enrolled(b.deps, fixture.url, false);
-  const verifier = verifierFor(reader, new Keys(reader.epochKeys));
+  const verifier = verifierFor(reader);
   await applyRemoteEvents(b.root, { events: [forged], blobs: [] }, verifier);
 
   const stored = b.store.db

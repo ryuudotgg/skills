@@ -29,12 +29,7 @@ export type Local = {
   readonly checkpoint: Checkpoint | undefined;
 };
 
-export type PendingJoin = {
-  readonly invite: Id;
-  readonly device: Id;
-  readonly nonce: Id;
-  readonly protocol: Generation;
-};
+export type PendingJoin = { readonly invite: Id; readonly device: Id; readonly nonce: Id };
 
 export type Outgoing = { readonly from: number; readonly wire: Bytes };
 
@@ -150,8 +145,8 @@ export function readPending(store: Store): PendingJoin | undefined {
   const value = metaValue(store.db, PENDING);
   if (value === undefined) return undefined;
 
-  const stored = JSON.parse(value) as Omit<PendingJoin, "protocol"> & { protocol?: Generation };
-  return { ...stored, protocol: stored.protocol ?? 1 };
+  const { invite, device, nonce } = JSON.parse(value) as PendingJoin;
+  return { invite, device, nonce };
 }
 
 export function setPending(store: Store, pending: PendingJoin | undefined): void {
@@ -274,8 +269,14 @@ function labelData(device: Id): string {
   return `label/${device}`;
 }
 
-export async function sealLabel(key: EpochKey, device: Id, label: string): Promise<Bytes> {
-  return seal(await subkey(1, key, "labels"), new TextEncoder().encode(label), labelData(device));
+export async function sealLabel(
+  key: EpochKey,
+  generation: Generation,
+  device: Id,
+  label: string,
+): Promise<Bytes> {
+  const labels = await subkey(generation, key, "labels");
+  return seal(labels, new TextEncoder().encode(label), labelData(device));
 }
 
 export async function openLabel(

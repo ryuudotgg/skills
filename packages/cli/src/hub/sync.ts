@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import {
   envelopeEpoch,
   fromHex,
+  generationOf,
   hex,
   MAX_FILE_SIZE,
   seal,
@@ -81,6 +82,7 @@ import {
   labelOf,
   sentence,
   settle,
+  switchVault,
   type Deps,
   type Enrolled,
 } from "./enroll.ts";
@@ -106,10 +108,10 @@ import {
   call,
   clockOf,
   epochRefused,
-  Keys,
   listOf,
   GRACE,
   pulledOf,
+  sealKey,
   Spent,
   verifierFor,
   type Run,
@@ -225,7 +227,7 @@ async function sealBatch(run: Run): Promise<number> {
   const batch = gatedBatch(run);
   if (batch.length === 0) return 0;
 
-  const key = await run.keys.current(run.current.membership.checkpoint.epoch, "events");
+  const key = await sealKey(run.current, "events");
   const author = { id: device, keys: run.current.keys.sign };
 
   let tail: Tail | undefined = tailOf(store, device);
@@ -233,7 +235,7 @@ async function sealBatch(run: Run): Promise<number> {
   for (const { seq, record } of batch) {
     const envelope = await seal(key, new TextEncoder().encode(JSON.stringify(record)), record.id);
     const previous = tail && { sequence: tail.sequence, hash: fromHex(tail.hash) };
-    const signed = await signEvent(1, author, record.id, envelope, previous);
+    const signed = await signEvent(key.generation, author, record.id, envelope, previous);
 
     sealed.push({
       seq,
@@ -317,8 +319,6 @@ async function pushBatch(run: Run): Promise<void> {
     const [first] = batch;
     const sealedUnder = first === undefined ? 0 : envelopeEpoch(first.envelope);
     run.current = await enrolled(run.deps, run.current.client.url, true, run.current.client);
-    run.keys = new Keys(run.current.epochKeys);
-
     if (run.current.membership.checkpoint.epoch <= sealedUnder) throw epochRefused();
 
     return;
@@ -371,13 +371,13 @@ async function pullPage(run: Run, verifier: Verifier): Promise<boolean> {
 
 async function refoldCutoffs(run: Run): Promise<void> {
   if (!staleCutoffs(run.deps.store, run.current.membership)) return;
-  const verifier = verifierFor(run.current, run.keys);
+  const verifier = verifierFor(run.current);
   await applyRemoteEvents(run.root, { events: [], blobs: [] }, verifier);
 }
 
 async function pullEvents(run: Run): Promise<void> {
-  const { current, keys } = run;
-  const verifier = verifierFor(current, keys);
+  const { current } = run;
+  const verifier = verifierFor(current);
 
   await recheckFiles(run, verifier);
   await retryUnopened(run, verifier, current.membership.checkpoint);
@@ -498,7 +498,6 @@ async function start(deps: Deps, url: string, ms: number, grace?: number): Promi
     root,
     relocations: relocationRecord(root),
     budget,
-    keys: new Keys(current.epochKeys),
     current,
     report: emptyReport(),
   };
@@ -631,18 +630,20 @@ export async function syncOnce(deps: Deps, url: string, options: SyncOptions): P
 
 async function exchange(run: Run, options: SyncOptions): Promise<void> {
   const { deps } = run;
+  const restored = await diverged(run);
+  if (!restored) run.current = await switchVault(deps, run.current);
+
   await refoldCutoffs(run);
   await regate(run);
   authorDeletions(deps.store, run.root);
 
-  if (await diverged(run)) await reconcile(run);
+  if (restored) await reconcile(run);
   else if (syncMeta(deps.store).incarnation === undefined)
     write(deps.store, () =>
       setSyncMeta(deps.store, { incarnation: run.current.client.incarnation }),
     );
 
   run.current = await settle(deps, run.current);
-  run.keys = new Keys(run.current.epochKeys);
 
   await pushOutbox(run);
   await pullEvents(run);
@@ -862,6 +863,7 @@ export async function statusVerb(
     `device ${label} ${local.device}`,
     `devices ${enrolledCount}`,
     `epoch ${checkpoint.epoch}`,
+    `generation ${generationOf(membership)}`,
     `chain ${checkpoint.length} ${checkpoint.length === 1 ? "entry" : "entries"}`,
     `head ${hex(checkpoint.head)}`,
     `incarnation ${incarnation}`,

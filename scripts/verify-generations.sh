@@ -47,6 +47,15 @@ url=http://127.0.0.1:$port
 log=$root/hub.log
 mkdir -p "$root/hub"
 
+entries() {
+  "$bun" -e '
+    import { Database } from "bun:sqlite";
+    const db = new Database(process.argv[1], { readonly: true });
+    console.log(db.query("SELECT count(*) FROM membership").values()[0][0]);
+    db.close();
+  ' "$root/hub/hub.db"
+}
+
 start_hub() {
   : >"$log"
   HUB_DATA=$root/hub HUB_LISTEN=127.0.0.1:$port HUB_PROTOCOL_MAX=$1 \
@@ -189,6 +198,13 @@ if grep -v ' marker 1 ' "$root/markers.out" | grep -q .; then
 fi
 say "history: $(requests | wc -l | tr -d ' ') requests under protocol 1, no quarantine, every artifact at marker 1"
 
+"$bun" -e '
+  import { Database } from "bun:sqlite";
+  const db = new Database(process.argv[1], { readonly: true });
+  for (const [id] of db.query("SELECT id FROM events ORDER BY hub_seq").values()) console.log(id);
+  db.close();
+' "$root/hub/hub.db" >"$root/history.ids"
+
 say 'wire: the hub starts again without the hold and both stores sync'
 
 stop_hub
@@ -197,6 +213,9 @@ start_hub ''
   fail 'the hub without the hold does not report max 2'
 : >"$log"
 
+held_entries=$(entries)
+synced a
+cp "$root/sync.out" "$root/switching.out"
 as a plans add Skills from-wire P2 S >/dev/null 2>&1 || fail 'store a could not write an event over protocol 2'
 synced a
 synced b
@@ -211,5 +230,79 @@ if printf '%s\n' "$after" | awk '$3 !~ /^2/' | grep -q .; then
 fi
 [ "$(quarantined)" = 0 ] || fail 'a store quarantined events in the wire stage'
 say "wire: $(printf '%s\n' "$after" | wc -l | tr -d ' ') requests after the version request, all under protocol 2"
+
+say 'switch: that sync switched the vault, both stores write marker 2 and read the history'
+
+grep -qx 'vault now at generation 2' "$root/switching.out" ||
+  fail "the switching sync did not print vault now at generation 2: $(cat "$root/switching.out")"
+
+switched=$("$bun" -e '
+  import { Database } from "bun:sqlite";
+  const db = new Database(process.argv[1], { readonly: true });
+  const markers = db.query("SELECT entry FROM membership ORDER BY position").values().map(([entry]) => new Uint8Array(entry)[0]);
+  db.close();
+  console.log(markers.filter((marker, at) => at > 0 && marker > markers[at - 1]).length);
+' "$root/hub/hub.db")
+[ "$switched" = 1 ] || fail "the chain holds $switched switch entries, not 1"
+[ "$(entries)" = $((held_entries + 1)) ] || fail "the chain grew from $held_entries to $(entries) entries, not by one switch entry"
+
+[ "$(curl -fsS "$url/v1/version" | "$bun" -e 'const v = JSON.parse(await Bun.stdin.text()); process.stdout.write(`${v.min}..${v.max}`)')" = 2..2 ] ||
+  fail 'the switched hub does not report 2..2'
+
+as b plans add Skills from-b-after P2 S >/dev/null 2>&1 || fail 'store b could not write an event after the switch'
+synced b
+synced a
+as a plans add Skills from-a-after P2 S >/dev/null 2>&1 || fail 'store a could not write an event after the switch'
+synced a
+synced b
+holds 004 from-b-after
+holds 005 from-a-after
+
+authors=$("$bun" -e '
+  import { Database } from "bun:sqlite";
+  const [hub, history] = process.argv.slice(1);
+  const before = new Set((await Bun.file(history).text()).split("\n").filter(Boolean));
+  const db = new Database(hub, { readonly: true });
+  const authors = new Set();
+  for (const [id, author, envelope] of db.query("SELECT id, author, envelope FROM events").values()) {
+    if (before.has(id)) continue;
+    const marker = new Uint8Array(envelope)[0];
+    if (marker !== 2) { console.log(`marker ${marker}`); process.exit(0); }
+    authors.add(author);
+  }
+  db.close();
+  console.log(authors.size);
+' "$root/hub/hub.db" "$root/history.ids")
+[ "$authors" = 2 ] || fail "events written after the switch are not marker 2 from both stores: $authors"
+
+for name in a b; do
+  HOME=$root/$name/home HUB_KEYS=file "$bun" -e '
+    const [checkout, store, history] = process.argv.slice(1);
+    const { envelopeEpoch, open } = await import(`${checkout}/packages/core/src/index.ts`);
+    const { openStore } = await import(`${checkout}/packages/cli/src/plans/store.ts`);
+    const { epochKeys, readLocal, verifiedLocal } = await import(`${checkout}/packages/cli/src/hub/vault.ts`);
+    const { keyStore } = await import(`${checkout}/packages/cli/src/hub/keys.ts`);
+    const opened = openStore(store);
+    const local = readLocal(opened);
+    const membership = await verifiedLocal(local);
+    const own = await keyStore().read(local.device);
+    const keys = await epochKeys(membership, local.device, own.wrap);
+    const read = opened.db.query("SELECT envelope FROM events WHERE id = ? AND quarantined IS NULL");
+    for (const id of (await Bun.file(history).text()).split("\n").filter(Boolean)) {
+      const row = read.get(id);
+      if (row === null) throw new Error(`no event ${id}`);
+      const envelope = new Uint8Array(row.envelope);
+      await open(keys.get(envelopeEpoch(envelope)), "events", envelope, id);
+    }
+    opened.db.close();
+  ' "$checkout" "$root/$name/plans/plans.db" "$root/history.ids" >"$root/reopen.out" 2>&1 ||
+    fail "store $name cannot open every history event with its keys after the switch: $(cat "$root/reopen.out")"
+done
+
+as b plans show Skills 001 2>&1 | grep -q 'written under generation 1' || fail 'store b cannot read the plan file store a wrote before the switch'
+as b hub status >"$root/status.out" 2>&1 || fail "hub status failed: $(cat "$root/status.out")"
+grep -qx 'generation 2' "$root/status.out" || fail "hub status prints no generation 2 line: $(cat "$root/status.out")"
+[ "$(quarantined)" = 0 ] || fail 'a store quarantined events in the switch stage'
+say "switch: one switch entry, the hub reports 2..2, both stores write marker 2 and read all $(wc -l <"$root/history.ids" | tr -d ' ') history events"
 
 say 'passed'

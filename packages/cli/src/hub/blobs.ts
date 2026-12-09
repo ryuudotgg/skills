@@ -29,10 +29,10 @@ import {
   epochRefused,
   graver,
   HAVE,
-  Keys,
   listOf,
   pulledOf,
   SAMPLE_BODY,
+  sealKey,
   Spent,
   verifierFor,
   wide,
@@ -44,7 +44,7 @@ import {
 type Sealable = Pick<QueuedBlob, "locator" | "bytes">;
 
 async function sealBlob(run: Run, blob: Sealable): Promise<Uint8Array> {
-  const key = await run.keys.current(run.current.membership.checkpoint.epoch, "blobs");
+  const key = await sealKey(run.current, "blobs");
   return seal(key, blob.bytes, blob.locator);
 }
 
@@ -75,7 +75,6 @@ async function pastEpoch(run: Run, stale: number): Promise<void> {
   if (refresh === undefined) {
     refresh = (async () => {
       run.current = await enrolled(run.deps, run.current.client.url, false, run.current.client);
-      run.keys = new Keys(run.current.epochKeys);
     })().finally(() => refreshes.delete(run));
 
     refreshes.set(run, refresh);
@@ -214,7 +213,7 @@ export async function fetchOne(run: Run, locator: string): Promise<Fetched> {
     const body = await call(run, "GET", `/v1/blobs/${locator}`);
     const envelope = bytes(body.envelope);
     const { generation, epoch } = envelopeHeader(envelope);
-    const key = run.keys.held(epoch);
+    const key = run.current.epochKeys.get(epoch);
     if (key === undefined || run.current.membership.generations.get(epoch) !== generation)
       return FAILED;
 
@@ -236,7 +235,7 @@ type FetchQueue = {
 const TRANSCRIPT_BATCH = 8;
 
 async function drain(run: Run, queue: FetchQueue): Promise<void> {
-  const verifier = verifierFor(run.current, run.keys);
+  const verifier = verifierFor(run.current);
   const failed = new Set<string>();
   for (;;) {
     run.budget.check();

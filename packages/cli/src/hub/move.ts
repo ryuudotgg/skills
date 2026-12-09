@@ -8,7 +8,7 @@ import { enrolled, labelOf, type Deps, type Enrolled } from "./enroll.ts";
 import { withLock } from "../lock.ts";
 import { hubLeases, keyFor, leaserOf, type Leaser } from "./leases.ts";
 import { hubSetting } from "./network.ts";
-import { Budget, Keys, wide, type Run } from "./run.ts";
+import { Budget, wide, type Run } from "./run.ts";
 import { emptyReport, hubDeps, LONG_BUDGET, syncOnce } from "./sync.ts";
 import { acknowledged, stopped } from "../plans/outbox.ts";
 import { claimLocators, type PackKey } from "../plans/pack-locators.ts";
@@ -95,7 +95,6 @@ function runOf(deps: Deps, current: Enrolled): Run {
     root,
     relocations: relocationRecord(root),
     budget: new Budget(Number.POSITIVE_INFINITY),
-    keys: new Keys(current.epochKeys),
     current,
     report: emptyReport(),
   };

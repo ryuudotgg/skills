@@ -12,6 +12,8 @@ import {
   equal,
   eventHash,
   fromHex,
+  generationOf,
+  hex,
   joinMac,
   newInvite,
   parseId,
@@ -27,10 +29,12 @@ import {
   type Bytes,
   type Entry,
   type EpochKey,
+  type Generation,
   type Id,
   type JoinRequest,
   type Member,
   type Membership,
+  type RecoveryKeys,
 } from "@renga/core";
 import { tryLock } from "../lock.ts";
 import type { BeforeRename } from "../plans/landing.ts";
@@ -107,9 +111,13 @@ const HUB_SENTENCES: Readonly<Record<string, string>> = {
   "no-vault": "the hub holds no vault yet",
   "chain-moved": "the membership chain moved, run the verb again",
   "chain-fork": "the membership chain moved, run the verb again",
+  "entry-generation":
+    "the hub runs with HUB_PROTOCOL_MAX=1, which refuses this vault's generation 2 entries, start it without that setting",
 };
 
 const MOVED = new Set(["chain-moved", "chain-fork"]);
+
+const UNSWITCHED = new Set([...MOVED, "entry-generation"]);
 
 const CRYPTO_SENTENCES: Partial<Record<CryptoRefusal["reason"], string>> = {
   "chain-root": "the hub's founding entry is not this vault's",
@@ -196,6 +204,9 @@ async function pull(deps: Deps, enrolled: Enrolled, repair = false): Promise<Enr
   const all = [...wires, ...wiresOf(body.entries)];
 
   const held = hubLength(body);
+  if (held === wires.length && held > 0 && body.head !== hex(membership.checkpoint.head))
+    throw new ForkDetected();
+
   if (held < wires.length) {
     if (!repair)
       throw new Offline(`the hub holds ${held} of this store's ${wires.length} chain entries`);
@@ -215,9 +226,9 @@ async function pull(deps: Deps, enrolled: Enrolled, repair = false): Promise<Enr
 
 type Draft = (enrolled: Enrolled) => Promise<Bytes | undefined>;
 
-async function send(deps: Deps, current: Enrolled, wire: Bytes): Promise<void> {
+async function send(deps: Deps, current: Enrolled, wire: Bytes, remember = true): Promise<void> {
   const { wires, client, signer } = current;
-  setOutgoing(deps.store, { from: wires.length, wire });
+  if (remember) setOutgoing(deps.store, { from: wires.length, wire });
   await client.call(
     "POST",
     "/v1/membership",
@@ -230,6 +241,7 @@ async function post(
   deps: Deps,
   start: Enrolled,
   draft: Draft,
+  remember = true,
 ): Promise<{ enrolled: Enrolled; wire?: Bytes }> {
   let current = start;
   for (let attempt = 0; ; attempt++) {
@@ -237,7 +249,7 @@ async function post(
     if (wire === undefined) return { enrolled: current };
 
     try {
-      await send(deps, current, wire);
+      await send(deps, current, wire, remember);
       return { enrolled: current, wire };
     } catch (error) {
       if (!(error instanceof HubRefusal) || !MOVED.has(error.reason) || attempt > 0) throw error;
@@ -324,6 +336,10 @@ export async function describe(
   const by = await label(entry.signer.kind === "recovery" ? "recovery" : entry.signer.id);
 
   const { change } = entry;
+  const before = membership.entries[entry.index - 1];
+  if (change.kind === "epoch" && before !== undefined && entry.generation > before.generation)
+    return `vault now at generation ${entry.generation}`;
+
   if (change.kind === "founding") return `vault founded by ${by}`;
   if (change.kind === "device") return `device ${await label(change.device.id)} added by ${by}`;
   if (change.kind === "revocation") return `device ${await label(change.revoked)} revoked by ${by}`;
@@ -513,7 +529,7 @@ export async function init(
         id: device,
         signing: keys.sign.publicKey,
         wrapping: keys.wrap.publicKey,
-        label: await sealLabel(key, device, label),
+        label: await sealLabel(key, 1, device, label),
       },
       recovery: recovery.card,
       key,
@@ -579,19 +595,20 @@ function joinDraft(deps: Deps, stored: StoredInvite, request: JoinRequest): Draf
     if (!hasInvite(deps.store, stored.id) || current.membership.devices.has(request.device))
       return undefined;
 
+    const writing = generationOf(current.membership);
     const draft = {
       kind: "device" as const,
       device: {
         id: request.device,
         signing: new Uint8Array(request.signing),
         wrapping: new Uint8Array(request.wrapping),
-        label: await sealLabel(currentKey(current), request.device, stored.label),
+        label: await sealLabel(currentKey(current), writing, request.device, stored.label),
       },
       invite: stored.id,
       keys: allEpochs(current),
     };
 
-    return signEntry(1, signer(current), draft, current.membership);
+    return signEntry(writing, signer(current), draft, current.membership);
   };
 }
 
@@ -641,6 +658,37 @@ export async function settle(deps: Deps, start: Enrolled): Promise<Enrolled> {
   }
 
   return current;
+}
+
+function behind(current: Enrolled): Generation | undefined {
+  const spoken = current.client.protocol;
+  return generationOf(current.membership) < spoken ? spoken : undefined;
+}
+
+export async function switchVault(deps: Deps, start: Enrolled): Promise<Enrolled> {
+  if (behind(start) === undefined) return start;
+
+  const draft: Draft = async (latest) => {
+    const generation = behind(latest);
+    if (generation === undefined) return undefined;
+
+    const key = epochKey(latest.membership.checkpoint.epoch + 1);
+    return signEntry(generation, signer(latest), { kind: "epoch", key }, latest.membership);
+  };
+
+  let posted: Awaited<ReturnType<typeof post>>;
+  try {
+    posted = await post(deps, start, draft, false);
+  } catch (error) {
+    if (!(error instanceof HubRefusal) || !UNSWITCHED.has(error.reason)) throw error;
+    return pull(deps, start);
+  }
+
+  if (posted.wire === undefined) return posted.enrolled;
+
+  const switched = await landed(deps, posted.enrolled, posted.wire);
+  await announce(deps, switched.membership, switched.epochKeys);
+  return switched;
 }
 
 export type InviteOptions = {
@@ -757,14 +805,24 @@ async function postJoin(
     nonce,
   };
 
-  const body = {
+  const mac = base64(await joinMac(invite.secret, request));
+  const bodyUnder = async (protocol: Generation) => ({
     request: { ...request, signing: base64(request.signing), wrapping: base64(request.wrapping) },
-    mac: base64(await joinMac(invite.secret, request)),
-    signature: base64(await sign(client.protocol, "join", keys.sign, canonicalJoin(request))),
+    mac,
+    signature: base64(await sign(protocol, "join", keys.sign, canonicalJoin(request))),
     expires: invite.expires,
-  };
+  });
 
-  await client.call("POST", "/v1/pair", body, undefined);
+  const signed = client.protocol;
+  try {
+    await client.call("POST", "/v1/pair", await bodyUnder(signed), undefined);
+  } catch (error) {
+    const renegotiated = client.protocol !== signed;
+    if (!(error instanceof HubRefusal) || error.reason !== "join-signature" || !renegotiated)
+      throw error;
+
+    await client.call("POST", "/v1/pair", await bodyUnder(client.protocol), undefined);
+  }
 }
 
 async function verifyJoined(
@@ -846,8 +904,8 @@ async function request(deps: Deps, url: string, invite: Invite): Promise<Joining
   )
     refuse("this store belongs to another vault");
 
-  const connected = await deps.connect(url);
-  const current = await retiredHere(deps, connected, local, stored);
+  const client = await deps.connect(url);
+  const current = await retiredHere(deps, client, local, stored);
   const pending = readPending(deps.store);
   const reused = pending?.invite === invite.id ? pending : undefined;
   const { device, keys } =
@@ -856,9 +914,7 @@ async function request(deps: Deps, url: string, invite: Invite): Promise<Joining
       : { device: reused.device, keys: await ownKeys(deps, reused.device) };
 
   const nonce = reused?.nonce ?? randomId();
-  const client = connected.under(reused?.protocol ?? connected.protocol);
-  if (reused === undefined)
-    setPending(deps.store, { invite: invite.id, device, nonce, protocol: client.protocol });
+  if (reused === undefined) setPending(deps.store, { invite: invite.id, device, nonce });
 
   const known =
     reused === undefined
@@ -870,7 +926,7 @@ async function request(deps: Deps, url: string, invite: Invite): Promise<Joining
     await postJoin(client, invite, { device, keys, nonce });
   }
 
-  return { client, invite: invite.id, device, keys, nonce, protocol: client.protocol, known };
+  return { client, invite: invite.id, device, keys, nonce, known };
 }
 
 async function stillJoining(deps: Deps, joining: Joining): Promise<Local> {
@@ -1002,7 +1058,7 @@ export async function revoke(deps: Deps, url: string, named: string): Promise<vo
 
     const key = epochKey(latest.membership.checkpoint.epoch + 1);
     return signEntry(
-      1,
+      generationOf(latest.membership),
       signer(latest),
       { kind: "revocation", revoked: target.id, cutoff, key },
       latest.membership,
@@ -1026,12 +1082,12 @@ export async function revoke(deps: Deps, url: string, named: string): Promise<vo
 export async function rotateRecovery(deps: Deps, url: string): Promise<void> {
   const current = await enrolled(deps, url);
   const secret = recoverySecret();
-  const recovery = await recoveryKeys(1, secret);
-  const { card } = recovery;
   const posted = await post(deps, current, async (latest) => {
+    const writing = generationOf(latest.membership);
+    const { card } = await recoveryKeys(writing, secret);
     const keys = [...allEpochs(latest), epochKey(latest.membership.checkpoint.epoch + 1)];
     return signEntry(
-      1,
+      writing,
       signer(latest),
       { kind: "recovery", recovery: card, keys },
       latest.membership,
@@ -1078,9 +1134,27 @@ async function recoveryEntry(
   return enrolls ? outgoing.wire : undefined;
 }
 
+async function readAsRecovery(
+  client: HubClient,
+  secret: Bytes,
+): Promise<{ identity: RecoveryKeys; signer: HubSigner; body: Record<string, unknown> }> {
+  const generations = ([2, 1] as const).filter((generation) => generation <= client.protocol);
+  for (const [index, generation] of generations.entries()) {
+    const identity = await recoveryKeys(generation, secret);
+    const signer: HubSigner = { device: "recovery", keys: identity.signing };
+    try {
+      return { identity, signer, body: await client.call("GET", "/v1/recover", undefined, signer) };
+    } catch (error) {
+      const last = index === generations.length - 1;
+      if (last || !(error instanceof HubRefusal) || error.reason !== "signature") throw error;
+    }
+  }
+
+  throw new TypeError("a client speaks at least protocol 1");
+}
+
 export async function recover(deps: Deps, url: string, text: string, label: string): Promise<void> {
   const code = await decodeRecovery(text.trim());
-  const identity = await recoveryKeys(1, code.secret);
   const local = readLocal(deps.store);
   await verifiedLocal(local);
 
@@ -1088,8 +1162,7 @@ export async function recover(deps: Deps, url: string, text: string, label: stri
     refuse("this store belongs to another vault");
 
   const client = await deps.connect(url);
-  const signer: HubSigner = { device: "recovery", keys: identity.signing };
-  const body = await client.call("GET", "/v1/recover", undefined, signer);
+  const { identity, signer, body } = await readAsRecovery(client, code.secret);
   const wires = wiresOf(body.entries);
 
   let membership: Membership;
@@ -1105,7 +1178,13 @@ export async function recover(deps: Deps, url: string, text: string, label: stri
   if (local.checkpoint !== undefined)
     await verifyChain(wires, local.checkpoint).catch(chainRefusal(local.checkpoint.length));
 
-  if (!equal(membership.recovery.signing, identity.signing.publicKey))
+  const { recovery } = membership;
+  const { card } = identity;
+  if (
+    recovery.generation !== card.generation ||
+    !equal(recovery.signing, card.signing) ||
+    !equal(recovery.wrapping, card.wrapping)
+  )
     refuse("recovery identity revoked");
 
   const held = await epochKeys(membership, "recovery", identity.wrapping);
@@ -1140,10 +1219,11 @@ export async function recover(deps: Deps, url: string, text: string, label: stri
   if (lost) deps.out(lostKeysLine(already.id));
 
   const saved = await recoveryEntry(readOutgoing(deps.store), wires, membership, device, own);
+  const writing = generationOf(membership);
   const wire =
     saved ??
     (await signEntry(
-      1,
+      writing,
       { kind: "recovery", keys: identity.signing },
       {
         kind: "device",
@@ -1151,7 +1231,7 @@ export async function recover(deps: Deps, url: string, text: string, label: stri
           id: device,
           signing: own.sign.publicKey,
           wrapping: own.wrap.publicKey,
-          label: await sealLabel(keys.at(-1) ?? refuse("no epoch key"), device, label),
+          label: await sealLabel(keys.at(-1) ?? refuse("no epoch key"), writing, device, label),
         },
         invite: null,
         keys,

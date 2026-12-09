@@ -423,16 +423,6 @@ test("a hub that speaks only protocol 1 gets only x-skills- headers after the ve
   ]);
 });
 
-test("a client held under protocol 1 keeps x-skills- headers against a hub that speaks 2", async () => {
-  const { fetcher, sent } = speaking(2);
-  const client = (await connect("https://hub.example", "public", fetcher)).under(1);
-
-  await client.call("POST", "/v1/pair", {}, undefined);
-
-  expect(client.protocol).toBe(1);
-  expect(sent).toEqual([["x-skills-protocol"]]);
-});
-
 test("a hub past this release's highest protocol stops the verb naming that highest", async () => {
   const fetcher: Fetch = async () => Response.json({ min: 3, max: 3, incarnation: INCARNATION });
   const refused = connect("https://hub.example", "public", fetcher);
@@ -472,22 +462,4 @@ test("a hub that drops to protocol 1 mid session is asked again and the request 
     "/v1/version",
     "/v1/events x-skills-",
   ]);
-});
-
-test("a client held under a protocol the hub no longer speaks stops on the refusal", async () => {
-  const sent: string[] = [];
-  const fetcher: Fetch = async (url, init) => {
-    const path = new URL(url).pathname;
-    sent.push(`${path} ${new Headers(init.headers).get("x-skills-protocol") ?? "-"}`);
-    if (path === "/v1/version") return Response.json({ min: 2, max: 2, incarnation: INCARNATION });
-
-    return new Response("hub speaks 2..2, this release speaks 1", { status: 426 });
-  };
-
-  const client = (await connect("https://hub.example", "public", fetcher)).under(1);
-  await expect(client.call("POST", "/v1/pair", {}, undefined)).rejects.toThrow(
-    "hub speaks 2..2, this release speaks 1",
-  );
-
-  expect(sent).toEqual(["/v1/version -", "/v1/pair 1"]);
 });

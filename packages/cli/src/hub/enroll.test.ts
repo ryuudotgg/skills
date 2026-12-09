@@ -4,12 +4,14 @@ import { tmpdir } from "node:os";
 import { dirname, join as joinPath } from "node:path";
 import {
   Invite,
+  NAMES,
   canonicalJoin,
   decodeInvite,
   decodeRecovery,
   encodeInvite,
   encodeRecovery,
   epochKey,
+  generationOf,
   joinMac,
   randomId,
   sign,
@@ -142,13 +144,17 @@ async function postJoin(url: string, line: string, forged: Forged = {}): Promise
   const mac = forged.valid ? await joinMac(parsed.secret, request) : new Uint8Array(32);
 
   const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+  const { protocol } = await connect(url, "local");
   const response = await fetch(`${url}/v1/pair`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-skills-protocol": "1" },
+    headers: {
+      "content-type": "application/json",
+      [`${NAMES[protocol].header}protocol`]: String(protocol),
+    },
     body: JSON.stringify({
       request: { ...request, signing: base64(request.signing), wrapping: base64(request.wrapping) },
       mac: base64(mac),
-      signature: base64(await sign(1, "join", signing, canonicalJoin(request))),
+      signature: base64(await sign(protocol, "join", signing, canonicalJoin(request))),
       expires: parsed.expires,
     }),
   });
@@ -164,11 +170,12 @@ test("enrolls, revokes, recovers and rotates against a live hub", async () => {
 
   a.lines.length = 0;
   await status(a.deps, fixture.url);
-  expect(a.lines.slice(0, 5)).toEqual([
+  expect(a.lines.slice(0, 6)).toEqual([
     `hub ${fixture.url} (local)`,
     expect.stringMatching(/^device A [0-9a-f]{32}$/),
     "devices 2",
     "epoch 1",
+    "generation 1",
     "chain 1 entry",
   ]);
 
@@ -178,19 +185,24 @@ test("enrolls, revokes, recovers and rotates against a live hub", async () => {
   const b = joiner(a, fixture.url);
   await join(b.deps, fixture.url, line);
 
-  expect(b.lines.slice(0, 2)).toEqual(["vault founded by A", "device B added by A"]);
-  expect(b.lines.slice(2)).toEqual([expect.stringMatching(/^head [0-9a-f]{64}$/), "enrolled"]);
+  expect(b.lines.slice(0, 3)).toEqual([
+    "vault founded by A",
+    "vault now at generation 2",
+    "device B added by A",
+  ]);
+
+  expect(b.lines.slice(3)).toEqual([expect.stringMatching(/^head [0-9a-f]{64}$/), "enrolled"]);
   expect(await refusal(join(machine().deps, fixture.url, line))).toBe("invite consumed");
 
   a.lines.length = 0;
   await devices(a.deps);
   expect(a.lines).toHaveLength(3);
-  expect(a.lines[1]).toMatch(/^[0-9a-f]{32} B enrolled 1\.\.1$/);
+  expect(a.lines[1]).toMatch(/^[0-9a-f]{32} B enrolled 1\.\.2$/);
 
   const bId = a.lines[1]?.split(" ")[0] ?? "";
   a.lines.length = 0;
   await revoke(a.deps, fixture.url, bId);
-  expect(a.lines.at(-1)).toBe("revoked B, epoch 2, cutoff 0");
+  expect(a.lines.at(-1)).toBe("revoked B, epoch 3, cutoff 0");
 
   b.lines.length = 0;
   await status(b.deps, fixture.url);
@@ -204,14 +216,22 @@ test("enrolls, revokes, recovers and rotates against a live hub", async () => {
 
   c.lines.length = 0;
   await devices(c.deps);
-  expect(c.lines.find((text) => / C /.test(text))).toMatch(/ C enrolled 1\.\.2$/);
+  expect(c.lines.find((text) => / C /.test(text))).toMatch(/ C enrolled 1\.\.3$/);
 
   a.lines.length = 0;
   await rotateRecovery(a.deps, fixture.url);
-  expect(a.lines.at(-1)).toBe("epoch 3");
+  expect(a.lines.at(-1)).toBe("epoch 4");
   expect(await refusal(recover(machine().deps, fixture.url, code, "D"))).toBe(
     "recovery identity revoked",
   );
+
+  const rotated = a.lines.find((text) => text.startsWith("recovery code ")) ?? "";
+  const d = machine();
+  await recover(d.deps, fixture.url, rotated.slice("recovery code ".length), "D");
+  const recovered = await verifiedLocal(readLocal(d.deps.store));
+
+  expect(d.lines.at(-1)).toMatch(/^device D [0-9a-f]{32} enrolled$/);
+  expect(recovered?.recovery.generation).toBe(2);
 });
 
 test("a join rerun after the inviter settled it adopts the chain", async () => {
@@ -241,6 +261,7 @@ test("refuses a wrong or expired join MAC", async () => {
   a.lines.length = 0;
   await sync(a.deps, fixture.url);
   expect(a.lines).toEqual([
+    "vault now at generation 2",
     "join refused for invite B: the join request does not match its MAC",
     "pushed 0 events, 0 blobs, pulled 0 events, 0 blobs, conflicts 0",
   ]);
@@ -256,7 +277,7 @@ test("refuses a wrong or expired join MAC", async () => {
 
   a.lines.length = 0;
   await status(a.deps, fixture.url);
-  expect(a.lines[4]).toBe("chain 1 entry");
+  expect(a.lines.slice(3, 6)).toEqual(["epoch 2", "generation 2", "chain 2 entries"]);
 });
 
 async function tampered(line: string, change: (invite: Invite) => Invite): Promise<string> {
@@ -385,7 +406,7 @@ test("readLocal reads one snapshot", async () => {
 
   const read = await verifiedLocal(readLocal(first));
   expect(read?.checkpoint.length).toBe(1);
-  expect(readLocal(second).checkpoint?.length).toBe(2);
+  expect(readLocal(second).checkpoint?.length).toBe(membership.checkpoint.length);
 });
 
 test("revoke refuses the device that runs it", async () => {
@@ -497,9 +518,14 @@ async function forkUnder(b: Machine, a: Machine, url: string, code: string): Pro
   const theirs = new Set([own, readLocal(b.deps.store).device]);
   const c = [...membership.devices.keys()].find((id) => !theirs.has(id)) ?? "";
   const wire = await signEntry(
-    1,
+    generationOf(membership),
     { kind: "device", id: own, keys: keys.sign },
-    { kind: "revocation", revoked: c as never, cutoff: null, key: epochKey(2) },
+    {
+      kind: "revocation",
+      revoked: c as never,
+      cutoff: null,
+      key: epochKey(membership.checkpoint.epoch + 1),
+    },
     membership,
   );
 
@@ -611,7 +637,7 @@ test("a join request that breaks a membership rule is skipped, and later ones st
   await join(b.deps, fixture.url, await invited(a, fixture.url, "B"));
   expect(b.lines.at(-1)).toBe("enrolled");
   expect(a.lines).toContain(
-    "join refused for invite reused: entry 1: an entry breaks a membership rule",
+    "join refused for invite reused: entry 2: an entry breaks a membership rule",
   );
 });
 
@@ -922,9 +948,10 @@ test("a waiting invite signs on the chain a sync extended between rounds", async
   poll();
   await joining;
 
-  expect(readLocal(a.deps.store).wires).toHaveLength(3);
-  expect(b.lines.slice(0, 3)).toEqual([
+  expect(readLocal(a.deps.store).wires).toHaveLength(4);
+  expect(b.lines.slice(0, 4)).toEqual([
     "vault founded by A",
+    "vault now at generation 2",
     "device C added by A",
     "device B added by A",
   ]);
@@ -1307,11 +1334,11 @@ test("a quiet sync runs on an enrolled store a join left a pending row on", asyn
   const device = readLocal(b.deps.store).device;
   if (device === undefined) throw new Error("the join left no device");
 
-  setPending(b.deps.store, { invite: randomId(), device, nonce: randomId(), protocol: 2 });
+  setPending(b.deps.store, { invite: randomId(), device, nonce: randomId() });
   expect((await shortSync(envOf(b, fixture.url))).kind).toBe("synced");
 });
 
-test("a join an older release started resumes under protocol 1 after the hub lifts its hold", async () => {
+test("a join whose post was lost under the hold posts under the protocol the hub speaks once lifted", async () => {
   const fixture = await startHubFixture({ protocolMax: "1" });
   cleanup.push(() => fixture.stop());
   const { a } = await founded(fixture);
@@ -1333,9 +1360,8 @@ test("a join an older release started resumes under protocol 1 after the hub lif
   });
 
   await expect(join(b.deps, fixture.url, line)).rejects.toBeInstanceOf(Offline);
-  const { protocol, ...started } = JSON.parse(metaValue(b.deps.store.db, "pending") ?? "{}");
-  expect(protocol).toBe(1);
-  setMeta(b.deps.store.db, "pending", JSON.stringify(started));
+  const started = JSON.parse(metaValue(b.deps.store.db, "pending") ?? "{}");
+  setMeta(b.deps.store.db, "pending", JSON.stringify({ ...started, protocol: 1 }));
 
   await fixture.restart({ protocolMax: "2" });
   writeFileSync(joinPath(fixture.dir, "hub.log"), "");
@@ -1346,5 +1372,63 @@ test("a join an older release started resumes under protocol 1 after the hub lif
     .filter((entry) => entry.startsWith("POST /v1/pair "));
 
   expect(b.lines.at(-1)).toBe("enrolled");
+  expect(pairs).toEqual(["POST /v1/pair 202 - 2"]);
+});
+
+test("a join signed under protocol 1 is signed again when the vault switches before it posts", async () => {
+  const fixture = await startHubFixture({ protocolMax: "1" });
+  cleanup.push(() => fixture.stop());
+  const { a } = await founded(fixture);
+  const line = await invited(a, fixture.url, "B");
+
+  const b = machine({
+    connect: async (url) => {
+      const client = await connect(url, "local");
+      await fixture.restart({ protocolMax: "2" });
+      await sync(a.deps, fixture.url);
+      return client;
+    },
+    sleep: () => sync(a.deps, fixture.url),
+  });
+
+  await join(b.deps, fixture.url, line);
+  const pairs = readFileSync(joinPath(fixture.dir, "hub.log"), "utf8")
+    .split("\n")
+    .filter((entry) => entry.startsWith("POST /v1/pair "));
+
+  expect(b.lines.at(-1)).toBe("enrolled");
+  expect(pairs).toEqual([
+    "POST /v1/pair 426 - 1",
+    "POST /v1/pair 401 - 2",
+    "POST /v1/pair 202 - 2",
+  ]);
+});
+
+test("a join posted under protocol 1 enrolls after the vault switches while it waits", async () => {
+  const fixture = await startHubFixture({ protocolMax: "1" });
+  cleanup.push(() => fixture.stop());
+  const { a } = await founded(fixture);
+  const line = await invited(a, fixture.url, "B");
+
+  let lifted = false;
+  const b = machine({
+    sleep: async () => {
+      if (!lifted) {
+        lifted = true;
+        await fixture.restart({ protocolMax: "2" });
+      }
+
+      await sync(a.deps, fixture.url);
+    },
+  });
+
+  await join(b.deps, fixture.url, line);
+  const membership = await verifiedLocal(readLocal(b.deps.store));
+  const pairs = readFileSync(joinPath(fixture.dir, "hub.log"), "utf8")
+    .split("\n")
+    .filter((entry) => entry.startsWith("POST /v1/pair "));
+
+  expect(b.lines.at(-1)).toBe("enrolled");
   expect(pairs).toEqual(["POST /v1/pair 202 - 1"]);
+  expect(membership === undefined ? undefined : generationOf(membership)).toBe(2);
 });
