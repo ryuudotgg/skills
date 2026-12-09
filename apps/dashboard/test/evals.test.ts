@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { sceneAt, type EvalFilter, type FeedEvent } from "@renga/core";
+import { sceneAt, type EvalFilter, type FeedEvent, type Host } from "@renga/core";
 import { EvalHistory } from "../src/views/evals.tsx";
 import { cut, events, now, stored } from "./fixture.ts";
 import { renderShell, text } from "./render.ts";
@@ -41,6 +41,7 @@ test("without a time and no filter the case shows both runs newest first, regres
   expect(rows(only?.html ?? "")).toEqual([
     [
       "2026-11-05T12:00:00Z",
+      "claude",
       "sonnet opus",
       "claude",
       "0",
@@ -49,7 +50,17 @@ test("without a time and no filter the case shows both runs newest first, regres
       "12 min",
       "laptop",
     ],
-    ["2026-11-03T14:00:00Z", "opus", "claude codex", "0", "pass", "PASS 3/3", "10 min", "studio"],
+    [
+      "2026-11-03T14:00:00Z",
+      "claude",
+      "opus",
+      "claude codex",
+      "0",
+      "pass",
+      "PASS 3/3",
+      "10 min",
+      "studio",
+    ],
   ]);
 
   expect(text(/<h2[^>]*>(.*?)<\/h2>/s.exec(only?.html ?? "")?.[1] ?? "")).toBe(
@@ -96,6 +107,7 @@ test("an exit 0 run with no grade reads ungraded and keeps its grade blank", () 
   const [only] = sections(history({ kind: "all" }, [...events, ungraded]));
   expect(rows(only?.html ?? "")[0]).toEqual([
     "2026-11-06T09:00:00Z",
+    "claude",
     "opus",
     "claude",
     "0",
@@ -112,4 +124,44 @@ test("at the cut the route renders no eval runs", () => {
   const html = shell(`?at=${cut}`);
   expect(html).toContain(">no eval runs</p>");
   expect(sections(html)).toEqual([]);
+});
+
+function hostRun(at: string, host?: Exclude<Host, "claude">): FeedEvent {
+  const run = {
+    case: "host-smoke",
+    models: ["opus"],
+    roster: "",
+    exit: 0,
+    verdict: "pass" as const,
+    grade: "PASS 1/1",
+    duration: 60_000,
+  };
+
+  return stored(at, "-", "-", "eval", host === undefined ? run : { ...run, host });
+}
+
+const hosted = [
+  hostRun("11-04T09:00", "opencode"),
+  hostRun("11-05T09:00", "codex"),
+  hostRun("11-06T09:00"),
+];
+
+function hostOptions(html: string): string[] {
+  const group = /<optgroup label="Host">(.*?)<\/optgroup>/s.exec(html)?.[1] ?? "";
+  return [...group.matchAll(/<option value="([^"]+)"/g)].map(([, value = ""]) => value);
+}
+
+test("the Host column reads claude for a run with no host, then each run's own host", () => {
+  const [only] = sections(history({ kind: "all" }, hosted));
+  expect(rows(only?.html ?? "").map((row) => row[1])).toEqual(["claude", "codex", "opencode"]);
+});
+
+test("the filter offers each stored host and a host keeps only that host's runs", () => {
+  const html = history({ kind: "all" }, hosted);
+  expect(hostOptions(html)).toEqual(["host:claude", "host:codex", "host:opencode"]);
+
+  for (const host of ["claude", "codex", "opencode"] as const) {
+    const [only] = sections(history({ kind: "host", host }, hosted));
+    expect(rows(only?.html ?? "").map((row) => row[1])).toEqual([host]);
+  }
 });

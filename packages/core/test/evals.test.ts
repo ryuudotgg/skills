@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  evalChoices,
   evalFrom,
   evalHistory,
   evalResult,
@@ -83,4 +84,30 @@ test("a failing run regresses only after a passing run on the same host", () => 
   );
 
   expect(within[0]!.runs.map((run) => run.regressed)).toEqual([true, false, false]);
+});
+
+test("the choices offer each host with a stored run, an event with no host as claude", () => {
+  const count = sequence();
+  const stored = (payload: EvalRecord): PlanEvent =>
+    placed(
+      { kind: "stored", type: "eval", payload },
+      {
+        machine: "m1",
+        wall: count(),
+        counter: 0,
+        ts: "2026-12-01T00:00:00Z",
+        project: "-",
+        plan: "-",
+      },
+    );
+
+  expect(evalChoices([stored({ ...record, host: "codex" })]).hosts).toEqual(["codex"]);
+
+  const choices = evalChoices([
+    stored({ ...record, host: "opencode" }),
+    stored(record),
+    stored({ ...record, host: "codex" }),
+  ]);
+
+  expect(choices.hosts).toEqual(["claude", "codex", "opencode"]);
 });
