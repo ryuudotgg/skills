@@ -18,7 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Context } from "../registry.ts";
-import { removeTemporary, runCommand, suiteEnvironment } from "../test/process.ts";
+import { removeTemporary, runCommand, startCommand, suiteEnvironment } from "../test/process.ts";
 import { storedEvents } from "../test/stored-events.ts";
 import { gradeOf, transcriptModels } from "./run.ts";
 import { shellQuote } from "../shell.ts";
@@ -1926,6 +1926,13 @@ case "\${EVAL_CODEX_AUTH:-}" in
     mv "$target.new" "$target"
     ;;
   directory) rm "$CODEX_HOME/auth.json"; mkdir "$CODEX_HOME/auth.json" ;;
+  interrupt)
+    cp "$EVAL_CODEX_AUTH_FROM" "$CODEX_HOME/auth.json.new"
+    mv "$CODEX_HOME/auth.json.new" "$CODEX_HOME/auth.json"
+    trap 'exit 130' INT
+    : > "$EVAL_CODEX_READY"
+    while :; do sleep 0.1; done
+    ;;
   redirect)
     ln -sfn "$EVAL_CODEX_OPERATOR_FROM" "$(readlink "$CODEX_HOME/auth.json")"
     cp "$EVAL_CODEX_AUTH_FROM" "$CODEX_HOME/auth.json.new"
@@ -2201,6 +2208,37 @@ test("a codex run keeps the operator's sign in when their auth.json link moves d
   );
 
   expect(readFileSync(profile, "utf8")).toBe(signIn("account-1", "start"));
+});
+
+test("an interrupted codex run still hands the refreshed tokens back", async () => {
+  const path = operatorAuth();
+  const directory = codexCase("codex-signin-interrupt");
+  const from = join(temporary, "interrupt-tokens.json");
+  const ready = join(temporary, "interrupt-ready");
+  writeFileSync(from, signIn("account-1", "refreshed"));
+
+  const started = startCommand(
+    [bin, "--root", join(root, "skills"), "eval", directory, "--host", "codex"],
+    {
+      cwd: temporary,
+      env: {
+        ...env,
+        ...codexEnv(),
+        CODEX_HOME: join(temporary, "operator-codex"),
+        EVAL_CODEX_AUTH: "interrupt",
+        EVAL_CODEX_AUTH_FROM: from,
+        EVAL_CODEX_READY: ready,
+      },
+    },
+  );
+
+  while (!existsSync(ready)) await Bun.sleep(20);
+  started.child.kill("SIGINT");
+
+  const result = await started.result;
+  expect(result.timedOut).toBe(false);
+  expect(result.code).toBe(130);
+  expect(readFileSync(path, "utf8")).toBe(signIn("account-1", "refreshed"));
 });
 
 test("a codex lead whose CLI replaces the linked file's target leaves the link and the tokens", async () => {

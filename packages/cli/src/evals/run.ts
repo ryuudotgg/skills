@@ -14,7 +14,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { userInfo } from "node:os";
+import { constants as osConstants, userInfo } from "node:os";
 import { AD_HOC_ID, isHost, type EvalRecord, type Host } from "@renga/core";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
@@ -68,7 +68,10 @@ type CommandOptions = {
   stderr?: string;
   input?: string;
   capture?: boolean;
+  interrupts?: NodeJS.Signals[];
 };
+
+const heldSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 type Lead = Exclude<Host, "opencode">;
 
@@ -423,8 +426,20 @@ async function command(
       ? new Response(child.stdout).arrayBuffer()
       : Promise.resolve(new ArrayBuffer(0));
 
-  const [code, stdout] = await Promise.all([child.exited, output]);
-  return { code, stdout: Buffer.from(stdout) };
+  const { interrupts } = options;
+  const forward = (signal: NodeJS.Signals) => {
+    interrupts?.push(signal);
+    child.kill(signal);
+  };
+
+  if (interrupts) for (const signal of heldSignals) process.on(signal, forward);
+
+  try {
+    const [code, stdout] = await Promise.all([child.exited, output]);
+    return { code, stdout: Buffer.from(stdout) };
+  } finally {
+    if (interrupts) for (const signal of heldSignals) process.off(signal, forward);
+  }
 }
 
 async function checked(argv: readonly string[], options: CommandOptions): Promise<Buffer> {
@@ -907,15 +922,20 @@ async function startLead(selected: EvalCase, run: LeadRun): Promise<number | nul
       env: agentEnv,
     });
 
+    const interrupts: NodeJS.Signals[] = [];
     const { code } = await command(lead.argv, {
       cwd: repo,
       env: lead.env,
       stdout: join(out, "events.jsonl"),
       stderr,
       input: prompt,
+      interrupts,
     });
 
     const handed = lead.signIn === null || reportHandback(lead.signIn, out);
+    const [interrupt] = interrupts;
+    if (interrupt) process.exit(128 + osConstants.signals[interrupt]);
+
     saveRollout(out);
     return handed ? code : null;
   }
