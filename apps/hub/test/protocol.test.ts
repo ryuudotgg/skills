@@ -246,7 +246,8 @@ test("a store from before the protocol column keeps its joins at protocol 1", as
   expect((await send(v.hub, undefined, "POST", "/v1/pair", body)).status).toBe(202);
 
   await v.hub.restart({
-    stopped: () => writable(v.hub, "ALTER TABLE pending DROP COLUMN protocol"),
+    stopped: () =>
+      writable(v.hub, "ALTER TABLE pending DROP COLUMN protocol; PRAGMA user_version = 0"),
   });
 
   const again = await send(v.hub, undefined, "POST", "/v1/pair", body);

@@ -427,7 +427,7 @@ function listenOn(listen: string): { hostname: string; port: number } {
 export async function startHub(options: HubOptions): Promise<RunningHub> {
   const { hostname, port } = listenOn(options.listen);
   const range = rangeOf(options.protocolMax);
-  const { db, incarnations } = openStore(options.data);
+  const { db, incarnations } = openStore(options.data, options.log);
 
   let server: ReturnType<typeof Bun.serve> | undefined;
   try {

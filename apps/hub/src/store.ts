@@ -16,7 +16,7 @@ const HEX32 = (column: string) =>
 
 const BYTES = (column: string, length: number) => `CHECK (length(${column}) = ${length})`;
 
-const ENVELOPE = `CHECK (length(envelope) >= 31 AND hex(substr(envelope, 1, 1)) = '01' AND hex(substr(envelope, 2, 2)) = printf('%04X', epoch))`;
+const ENVELOPE = `CHECK (length(envelope) >= 31 AND hex(substr(envelope, 1, 1)) IN ('01', '02') AND hex(substr(envelope, 2, 2)) = printf('%04X', epoch))`;
 
 const EPOCH = "CHECK (epoch BETWEEN 1 AND 65535)";
 
@@ -24,11 +24,33 @@ const PENDING_PROTOCOL = "protocol INTEGER NOT NULL DEFAULT 1 CHECK (protocol IN
 
 const EVENT_ID = `CHECK ((length(id) = 32 AND id NOT GLOB '*[^0-9a-f]*') OR (length(id) = 36 AND id GLOB '????????-????-????-????-????????????' AND replace(id, '-', '') NOT GLOB '*[^0-9a-f]*' AND length(replace(id, '-', '')) = 32))`;
 
+const EVENTS = `(
+  hub_seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  author TEXT NOT NULL ${HEX32("author")},
+  sequence INTEGER NOT NULL CHECK (sequence > 0),
+  previous BLOB NOT NULL ${BYTES("previous", 32)},
+  id TEXT NOT NULL UNIQUE ${EVENT_ID},
+  epoch INTEGER NOT NULL ${EPOCH},
+  envelope BLOB NOT NULL ${ENVELOPE},
+  signature BLOB NOT NULL ${BYTES("signature", 64)},
+  UNIQUE (author, sequence)
+) STRICT`;
+
+const BLOBS = `(
+  id TEXT PRIMARY KEY ${HEX32("id")},
+  epoch INTEGER NOT NULL ${EPOCH},
+  envelope BLOB NOT NULL ${ENVELOPE}
+) STRICT`;
+
+const RETIRED = "retired";
+
+const META = `(
+  key TEXT PRIMARY KEY CHECK (key IN ('incarnation', 'current', 'previous')),
+  value TEXT NOT NULL CHECK (CASE key WHEN 'incarnation' THEN value = '${RETIRED}' ELSE length(value) = 32 AND value NOT GLOB '*[^0-9a-f]*' END)
+) STRICT`;
+
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS meta (
-  key TEXT PRIMARY KEY CHECK (key IN ('incarnation', 'previous')),
-  value TEXT NOT NULL ${HEX32("value")}
-) STRICT;
+CREATE TABLE IF NOT EXISTS meta ${META};
 
 CREATE TABLE IF NOT EXISTS membership (
   position INTEGER PRIMARY KEY CHECK (position >= 0),
@@ -50,23 +72,9 @@ CREATE TABLE IF NOT EXISTS pending (
   UNIQUE (device)
 ) STRICT;
 
-CREATE TABLE IF NOT EXISTS events (
-  hub_seq INTEGER PRIMARY KEY AUTOINCREMENT,
-  author TEXT NOT NULL ${HEX32("author")},
-  sequence INTEGER NOT NULL CHECK (sequence > 0),
-  previous BLOB NOT NULL ${BYTES("previous", 32)},
-  id TEXT NOT NULL UNIQUE ${EVENT_ID},
-  epoch INTEGER NOT NULL ${EPOCH},
-  envelope BLOB NOT NULL ${ENVELOPE},
-  signature BLOB NOT NULL ${BYTES("signature", 64)},
-  UNIQUE (author, sequence)
-) STRICT;
+CREATE TABLE IF NOT EXISTS events ${EVENTS};
 
-CREATE TABLE IF NOT EXISTS blobs (
-  id TEXT PRIMARY KEY ${HEX32("id")},
-  epoch INTEGER NOT NULL ${EPOCH},
-  envelope BLOB NOT NULL ${ENVELOPE}
-) STRICT;
+CREATE TABLE IF NOT EXISTS blobs ${BLOBS};
 
 CREATE TABLE IF NOT EXISTS tombstones (
   blob TEXT PRIMARY KEY ${HEX32("blob")},
@@ -104,17 +112,26 @@ CREATE INDEX IF NOT EXISTS operations_time ON operations (time);
 CREATE INDEX IF NOT EXISTS pending_expires ON pending (expires, device);
 `;
 
-export function openStore(dir: string): { db: Database; incarnations: Incarnations } {
+export function openStore(
+  dir: string,
+  log: (line: string) => void,
+): { db: Database; incarnations: Incarnations } {
   mkdirSync(dir, { recursive: true });
 
   const db = new Database(join(dir, "hub.db"), { create: true, strict: true });
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA synchronous = FULL");
-  db.exec("PRAGMA foreign_keys = ON");
   db.exec("PRAGMA busy_timeout = 5000");
+  db.exec("PRAGMA foreign_keys = OFF");
 
-  db.exec(SCHEMA);
-  db.transaction(() => addPendingProtocol(db)).immediate();
+  try {
+    db.transaction(() => migrate(db, log)).immediate();
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+
+  db.exec("PRAGMA foreign_keys = ON");
 
   const marker = join(dir, RESTORE_MARKER);
   const restored = existsSync(marker);
@@ -123,6 +140,56 @@ export function openStore(dir: string): { db: Database; incarnations: Incarnatio
   if (restored) rmSync(marker, { force: true });
 
   return { db, incarnations };
+}
+
+const MIGRATIONS: readonly ((db: Database) => void)[] = [
+  (db) => {
+    addPendingProtocol(db);
+    rebuild(
+      db,
+      "meta",
+      META,
+      "key, value",
+      `SELECT iif(key = 'incarnation', 'current', key), value FROM meta WHERE value <> '${RETIRED}'`,
+    );
+
+    // A build from before store versions parses this key at start, so it stops instead of serving a store it would write wrongly.
+    db.run(`INSERT INTO meta (key, value) VALUES ('incarnation', '${RETIRED}')`);
+
+    rebuild(
+      db,
+      "events",
+      EVENTS,
+      "hub_seq, author, sequence, previous, id, epoch, envelope, signature",
+    );
+
+    rebuild(db, "blobs", BLOBS, "id, epoch, envelope");
+  },
+];
+
+export const STORE_VERSION = MIGRATIONS.length;
+
+function storeVersion(db: Database): number {
+  return db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
+}
+
+function migrate(db: Database, log: (line: string) => void): void {
+  const found = storeVersion(db);
+  if (found > STORE_VERSION)
+    throw new Error(`hub.db is store version ${found}, this hub reads up to ${STORE_VERSION}`);
+
+  if (found === STORE_VERSION) return;
+
+  const held = db.query("SELECT name FROM sqlite_schema LIMIT 1").get() !== null;
+  if (held) log(`upgrading hub.db from store version ${found} to ${STORE_VERSION}`);
+
+  db.exec(SCHEMA);
+  for (const step of MIGRATIONS.slice(found)) step(db);
+
+  const broken = db.query("PRAGMA foreign_key_check").all();
+  if (broken.length > 0) throw new Error("hub.db fails its foreign key check after the upgrade");
+
+  db.exec(`PRAGMA user_version = ${STORE_VERSION}`);
 }
 
 function addPendingProtocol(db: Database): void {
@@ -134,7 +201,35 @@ function addPendingProtocol(db: Database): void {
     db.exec(`ALTER TABLE pending ADD COLUMN ${PENDING_PROTOCOL}`);
 }
 
-function metaValue(db: Database, key: "incarnation" | "previous"): Id | undefined {
+function rebuild(
+  db: Database,
+  table: string,
+  shape: string,
+  columns: string,
+  source = `SELECT ${columns} FROM ${table}`,
+): void {
+  const counter = db
+    .query<{ seq: number }, { table: string }>(
+      "SELECT seq FROM sqlite_sequence WHERE name = $table",
+    )
+    .get({ table });
+
+  db.exec(`CREATE TABLE ${table}_next ${shape}`);
+  db.exec(`INSERT INTO ${table}_next (${columns}) ${source}`);
+  db.exec(`DROP TABLE ${table}`);
+  db.exec(`ALTER TABLE ${table}_next RENAME TO ${table}`);
+  if (counter === null) return;
+
+  db.query<never, { table: string }>("DELETE FROM sqlite_sequence WHERE name = $table").run({
+    table,
+  });
+
+  db.query<never, { table: string; seq: number }>(
+    "INSERT INTO sqlite_sequence (name, seq) VALUES ($table, $seq)",
+  ).run({ table, seq: counter.seq });
+}
+
+function metaValue(db: Database, key: "current" | "previous"): Id | undefined {
   const row = db
     .query<{ value: string }, { key: string }>("SELECT value FROM meta WHERE key = $key")
     .get({ key });
@@ -143,7 +238,7 @@ function metaValue(db: Database, key: "incarnation" | "previous"): Id | undefine
 }
 
 function settleIncarnation(db: Database, restored: boolean): Incarnations {
-  const current = metaValue(db, "incarnation");
+  const current = metaValue(db, "current");
   if (current !== undefined && !restored) return { current, previous: metaValue(db, "previous") };
 
   const minted = randomId();
@@ -151,7 +246,7 @@ function settleIncarnation(db: Database, restored: boolean): Incarnations {
     "INSERT INTO meta (key, value) VALUES ($key, $value) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
   );
 
-  upsert.run({ key: "incarnation", value: minted });
+  upsert.run({ key: "current", value: minted });
   if (current !== undefined) upsert.run({ key: "previous", value: current });
   db.run("DELETE FROM signatures");
 

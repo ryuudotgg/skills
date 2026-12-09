@@ -121,7 +121,8 @@ export function envelopeOf(value: unknown, field: string, max: number): Bytes {
   const bytes = base64(value, field);
   if (bytes.length < ENVELOPE.overhead) malformed(field);
   if (bytes.length > max) throw new Refusal("too-large", { field });
-  if (envelopeHeader(bytes).generation !== 1) throw new Refusal("envelope-version", { field });
+
+  envelopeHeader(bytes);
   return bytes;
 }
 
