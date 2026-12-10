@@ -1,9 +1,9 @@
 ---
 packages:
-  "@renga/cli": major
-  "@renga/hub": major
+  "@renga/cli": minor
+  "@renga/hub": minor
 ---
 
 ### 🚨 Syncing moves the vault to generation 2
 
-The first `renga hub sync` against a hub that speaks protocol 2 moves the vault to generation 2 and prints `vault now at generation 2`, and from then on the hub refuses every release older than this one, so upgrade every machine first or keep the hub on `HUB_PROTOCOL_MAX=1`, which never switches a vault. `renga hub status` prints the vault's generation.
+An existing vault moves to generation 2 at its first sync after the update, or at the sync after that when the first one reconciles a restored hub, and each machine shows `vault now at generation 2` once it sees the move. `renga hub status` prints the vault's generation.
