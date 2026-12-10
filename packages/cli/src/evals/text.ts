@@ -1,14 +1,19 @@
 import {
+  closeSync,
+  constants,
+  fstatSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { skillTextVerdict } from "../delivery.ts";
 import { isFile } from "../io.ts";
 import type { Context } from "../registry.ts";
@@ -18,8 +23,10 @@ export type TextFile = { path: string; blob: string; body: Buffer };
 
 type Ran = { skills: string[]; ran: TextFile[]; bytes: number };
 
-export type Side = Ran &
-  ({ kind: "tree"; label: "tree" } | { kind: "ref"; label: string; commit: string });
+export type Side = Ran & { text: TextFile[] } & (
+    | { kind: "tree"; label: "tree" }
+    | { kind: "ref"; label: string; commit: string }
+  );
 
 export type Pairing = { rule: Buffer; sides: readonly [Side, Side] };
 
@@ -147,6 +154,23 @@ function ran(text: readonly TextFile[], extensions: readonly string[], agents: b
   return { skills, ran: files, bytes };
 }
 
+function readRegular(path: string): Buffer | null {
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  } catch {
+    return null;
+  }
+
+  try {
+    return fstatSync(fd).isFile() ? readFileSync(fd) : null;
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function readPairing(
   ctx: Context,
   extensions: readonly string[],
@@ -154,15 +178,8 @@ export function readPairing(
   path: string,
   agents: boolean,
 ): Pairing | string {
-  if (!isFile(path)) return `unreadable rule file: ${path}`;
-
-  let rule: Buffer;
-  try {
-    rule = readFileSync(path);
-  } catch {
-    return `unreadable rule file: ${path}`;
-  }
-
+  const rule = isFile(path) ? readRegular(path) : null;
+  if (!rule) return `unreadable rule file: ${path}`;
   if (!rule.toString("utf8").trim()) return `empty rule file: ${path}`;
 
   const env = repositoryFree(process.env);
@@ -190,38 +207,93 @@ export function readPairing(
   return {
     rule,
     sides: [
-      { kind: "tree", label: "tree", ...ran(tree, extensions, agents) },
-      { kind: "ref", label: against, commit, ...ran(ref, extensions, agents) },
+      { kind: "tree", label: "tree", text: tree, ...ran(tree, extensions, agents) },
+      { kind: "ref", label: against, commit, text: ref, ...ran(ref, extensions, agents) },
     ],
   };
 }
 
 // Bun resolves a symlinked module from its real path, so a reviewer.ts linked here still finds the repo it imports from.
-function linkOther(source: string, target: string): void {
-  mkdirSync(target, { recursive: true });
+function listing(directory: string): string[] {
+  try {
+    return readdirSync(directory);
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      ["EACCES", "EPERM"].includes(String(error.code))
+    )
+      return [];
 
-  for (const name of readdirSync(source)) {
-    const from = join(source, name);
-    if (lstatSync(from).isDirectory()) linkOther(from, join(target, name));
-    else if (!name.endsWith(".md") && isFile(from))
-      symlinkSync(realpathSync(from), join(target, name));
+    throw error;
   }
+}
+
+function linkTree(
+  source: string,
+  target: string,
+  markdown: boolean,
+  skipped: readonly string[] = [],
+): void {
+  const names = listing(source);
+  if (markdown || !names.length) mkdirSync(target, { recursive: true });
+
+  for (const name of names) {
+    if (name === ".git" || skipped.includes(name)) continue;
+
+    const from = join(source, name);
+    const stat = lstatSync(from, { throwIfNoEntry: false });
+    if (!stat) continue;
+
+    if (stat.isDirectory() && (name !== "node_modules" || !markdown)) {
+      linkTree(from, join(target, name), markdown);
+      continue;
+    }
+
+    if (!markdown && name.endsWith(".md")) continue;
+
+    mkdirSync(target, { recursive: true });
+
+    if (!stat.isDirectory()) {
+      symlinkSync(stat.isFile() ? realpathSync(from) : from, join(target, name));
+      continue;
+    }
+
+    mkdirSync(join(target, name));
+
+    for (const entry of listing(from))
+      if (entry !== ".git") symlinkSync(join(from, entry), join(target, name, entry));
+  }
+}
+
+function placeText(text: string, path: string, body: Buffer): void {
+  let directory = text;
+  for (const part of path.split("/").slice(0, -1)) {
+    directory = join(directory, part);
+    if (lstatSync(directory, { throwIfNoEntry: false })?.isDirectory()) continue;
+
+    rmSync(directory, { force: true });
+    mkdirSync(directory);
+  }
+
+  const file = join(text, path);
+  if (!lstatSync(file, { throwIfNoEntry: false })?.isFile())
+    rmSync(file, { recursive: true, force: true });
+
+  writeFileSync(file, body, { flag: "wx" });
 }
 
 export function exportText(ctx: Context, side: Side, out: string): Linked {
   const text = join(out, "text");
   const skills = join(text, "skills");
   const agents = join(text, "agents");
-  mkdirSync(agents, { recursive: true });
+  linkTree(ctx.repo, text, true, ["skills", "agents"]);
+  linkTree(ctx.root, skills, false);
 
-  for (const name of side.skills)
-    if (lstatSync(join(ctx.root, name), { throwIfNoEntry: false })?.isDirectory())
-      linkOther(join(ctx.root, name), join(skills, name));
+  if (lstatSync(join(ctx.repo, "agents"), { throwIfNoEntry: false })?.isDirectory())
+    linkTree(join(ctx.repo, "agents"), agents, false);
 
-  for (const { path, body } of side.ran) {
-    mkdirSync(dirname(join(text, path)), { recursive: true });
-    writeFileSync(join(text, path), body, { flag: "wx" });
-  }
+  for (const { path, body } of side.text) placeText(text, path, body);
 
   const bin = join(skills, cliEntry);
   if (lstatSync(bin, { throwIfNoEntry: false })) {

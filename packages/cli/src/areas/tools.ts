@@ -52,7 +52,8 @@ export const tools: Area = {
         "trial <i>/<n>: <grade> <path>",
         "trial <i>/<n>: <host> <models> <grade> <path>",
         "trials: <passed>/<n> pass",
-        "<side>: <passed>/<n> pass, <bytes> bytes",
+        "tree: <passed>/<n> pass, <bytes> bytes",
+        "<ref> (<commit>): <passed>/<n> pass, <bytes> bytes",
       ],
       sync: true,
       async run(args, ctx) {
