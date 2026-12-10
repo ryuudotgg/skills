@@ -46,6 +46,7 @@ Don't dismiss findings just because they're uncomfortable. The whole point of ad
 
 - Multiple models flag the same issue independently (consensus signal)
 - The finding identifies a concrete execution path, not a hypothetical
+- A run shows the failure, which is what a `proven` mark records
 - The finding reveals a gap in your mental model of the code
 - You read the finding and think "...yeah, actually"
 

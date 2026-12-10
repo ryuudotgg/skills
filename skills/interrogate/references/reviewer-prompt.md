@@ -50,7 +50,8 @@ For each finding, provide:
    - `low`: A suspicion worth recording. Name what you could not establish
 3. **Finding**: What the problem is, in concrete terms. Reference specific lines/functions.
 4. **Evidence**: Why you believe this is a problem. Show your reasoning. Don't just assert.
-5. **Suggestion** (optional): What you'd do instead, if you have a concrete alternative. Skip this if you don't have a clear fix.
+5. **Command** and **Expected output** (where a command exists): the exact command that would show the failure, and the lines it prints when the finding is real. Do not run it. The lead decides whether to run it at Step 5, Lead Judgment, and marks the finding `proven` or `unproven` by what it prints. Prefer the narrowest form of a test or script the repo already has, one file or one test name, and name one that writes nowhere outside `/tmp/`, reaches no network and touches no remote. Leave both out when no command could show the failure.
+6. **Suggestion** (optional): What you'd do instead, if you have a concrete alternative. Skip this if you don't have a clear fix.
 
 ## What Makes a Good Finding
 
@@ -77,6 +78,8 @@ Return your findings as a structured list, sorted by severity, highest first. If
 **Location**: file:line or function name
 **Finding**: What's wrong
 **Evidence**: Why this matters
+**Command**: (optional) The command that would show the failure
+**Expected output**: (optional) The lines it prints when the finding is real
 **Suggestion**: (optional) What to do instead
 
 ### 2. [Severity] [Confidence] Short title
