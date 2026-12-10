@@ -1,5 +1,6 @@
 import {
   CryptoRefusal,
+  generationOf,
   isClosed,
   leaseKey,
   leasePlan,
@@ -215,14 +216,17 @@ export function heldOf(lease: HubLease, label: string): LeaseHeld {
   };
 }
 
-export async function leaserOf(current: Enrolled, call: Call): Promise<Leaser | undefined> {
+export async function leaserOf(
+  current: Pick<Enrolled, "device" | "membership" | "epochKeys">,
+  call: Call,
+): Promise<Leaser | undefined> {
   const founding = current.epochKeys.get(1);
   if (founding === undefined) return undefined;
 
   return {
     device: current.device,
     call,
-    leases: await subkey(1, founding, "leases"),
+    leases: await subkey(generationOf(current.membership, 1), founding, "leases"),
     label: (device) => labelOf(current.membership, current.epochKeys, device as Id),
   };
 }
