@@ -50,6 +50,7 @@ Can you tell that this code works from reading it?
 - Are there assertions/invariants that would catch regressions?
 - If this is a bug fix: is there a test for the bug?
 - If this touches an integration boundary: is the full path tested?
+- Hold findings about tests to one bar in both directions. A missing test, under any line above, is a finding only when it would be the sole guard of a realistic bug that the types, the lint and the existing tests all miss, so name that bug. A test in the change whose bug something else already catches is a finding too. Neither half applies to a bug fix's regression test, a refactor's pin, or a guard on auth, permissions, secrets, data loss, or anything that posts or pushes. One of those is a finding when missing, and its overlap with another guard is never a finding.
 - Check the real thing, not a proxy: if the code checks liveness via file mtime or cached state instead of reading the actual value, that's a verification gap.
 - For delegated or async work: does the code verify actual output artifacts, or does it trust self-reports and summaries?
 

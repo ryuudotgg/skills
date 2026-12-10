@@ -12,6 +12,8 @@ Classify each review thread before acting:
 
 A comment that cites one of the repository's reviewer rule files, a `.macroscope/check-run-agents/*.md` file, a Greptile custom rule or a CodeRabbit path instruction, is checked against that rule, read from the checkout, before it is fixed or dismissed. A comment citing a rule the checkout does not hold is triaged like any other.
 
+A comment that asks for a test inside the goal is triaged by the **make-each-test-earn-its-place** principle skill, whichever reviewer asks. It is a `fix` when that principle would have the test written, in the smallest form it allows. Otherwise it is a `dismiss`, and the reason names the guard that already covers the bug, or says why the bug is not realistic. With neither reason in hand it is an `ask`.
+
 When in doubt, ask. Skipping a noisy code-quality comment is cheap; skipping a real data or security bug is not.
 
 ## A Codex lead's dismissal
@@ -93,7 +95,7 @@ Do not auto-skip these categories, even if a previous PR dismissed something sim
 - Security, privacy, auth, billing, data retention, training-data, and permission-boundary findings.
 - High-severity findings.
 - Migration, schema, idempotency, concurrency, and cross-system behavior findings.
-- Comments inside the intended behaviour where the suggested fix is small and reduces risk without changing product intent.
+- Comments inside the intended behaviour where the suggested fix is small and reduces risk without changing product intent. A request for a test is triaged under the Decision rubric instead.
 
 Historical data showed humans sometimes dismiss security/data-flow comments. Treat those as owner judgment calls, not team-wide skip rules.
 

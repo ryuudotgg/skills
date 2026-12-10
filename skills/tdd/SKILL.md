@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 When fixing a bug with a clear, cheap test path, make the broken behavior executable before changing production code. The goal is a focused regression test that fails before the fix and passes after it.
 
-Do not force a test when it would be impractical. If the available test would require broad harness setup, brittle mocks, slow end-to-end infrastructure, production-only state, vague reproduction steps, or large unrelated fixture churn, skip adding a new test and use the closest useful verification instead.
+Do not force a test when it would be impractical. If the available test would require broad harness setup, brittle mocks, slow end-to-end infrastructure, production-only state, vague reproduction steps, or large unrelated fixture churn, skip adding a new test and use the closest useful verification instead. Cost alone is never the reason to skip a guard the **make-each-test-earn-its-place** principle skill says does not bend, here or under If a Failing Test Is Impractical.
 
 ## Workflow
 
@@ -33,7 +33,7 @@ Prefer no new test over a bad test. A bad test is one that mostly tests mocks, e
 - Keep the regression test focused on the bug; avoid broad fixture churn or unrelated coverage expansion.
 - Do not add tests when the practical signal is weak; use manual or scripted verification and say why.
 - If the bug is flaky, make the test deterministic where possible and document the signal being locked down.
-- If the bug exposes a broader class of failures, first land the focused regression path, then consider additional sibling coverage.
+- If the bug exposes a broader class of failures, first land the focused regression path, then judge each sibling case by the **make-each-test-earn-its-place** principle skill.
 - Run tests against whatever the project already has running. Never kill, restart or hijack a process, server or database you did not start in this session. If one is in the way, say so and ask.
 - Leave the test and the fix unstaged on the `feat/*` branch for the handback, the playbook skill's `playbooks/handing-back.md`; who stages, commits, pushes and posts is stated once, in the playbook skill's `references/delivery.md`.
 - No code comments in the test or the fix. No em dashes, no en dashes, no hyphen used as a dash.
