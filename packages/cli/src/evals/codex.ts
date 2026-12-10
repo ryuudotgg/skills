@@ -289,6 +289,76 @@ function threadId(events: string): string | null {
   return null;
 }
 
+export type SubagentMeta = {
+  thread: string;
+  parent: string;
+  nickname: string | null;
+  path: string | null;
+  start: number | null;
+};
+
+export function subagentRollout(thread: string): string {
+  return `subagent-${thread}.jsonl`;
+}
+
+const threadName = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/u;
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+export function subagentMeta(record: unknown): SubagentMeta | null {
+  if (!object(record) || record.type !== "session_meta" || !object(record.payload)) return null;
+
+  const meta = record.payload;
+  const subagent = object(meta.source) ? meta.source.subagent : null;
+  const spawn = object(subagent) ? subagent.thread_spawn : null;
+  if (!object(spawn)) return null;
+
+  const thread = text(meta.id);
+  const parent = text(spawn.parent_thread_id);
+  if (thread === null || parent === null || !threadName.test(thread)) return null;
+
+  const start = meta.subagent_history_start_ordinal;
+  return {
+    thread,
+    parent,
+    nickname: text(spawn.agent_nickname) ?? text(meta.agent_nickname),
+    path: text(spawn.agent_path) ?? text(meta.agent_path),
+    start: typeof start === "number" ? start : null,
+  };
+}
+
+const metaLimit = 4 * 1024 * 1024;
+function firstRecord(path: string): unknown {
+  let descriptor: number;
+  try {
+    descriptor = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch {
+    return null;
+  }
+
+  try {
+    if (!fstatSync(descriptor).isFile()) return null;
+
+    const buffer = Buffer.alloc(metaLimit);
+
+    let length = 0;
+    let end = -1;
+    for (let chunk = 1; chunk > 0 && end === -1 && length < buffer.length; length += chunk) {
+      chunk = readSync(descriptor, buffer, length, buffer.length - length, length);
+      end = buffer.subarray(length, length + chunk).indexOf(10);
+      if (end !== -1) end += length;
+    }
+
+    return JSON.parse(buffer.subarray(0, end === -1 ? length : end).toString("utf8"));
+  } catch {
+    return null;
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 export function saveRollout(out: string): void {
   const thread = isFile(join(out, "events.jsonl")) ? threadId(join(out, "events.jsonl")) : null;
   const sessions = join(out, "codex-home/sessions");
@@ -298,8 +368,33 @@ export function saveRollout(out: string): void {
     names = readdirSync(sessions, { recursive: true, encoding: "utf8" });
   } catch {}
 
-  const name =
-    thread === null ? undefined : names.find((path) => path.endsWith(`-${thread}.jsonl`));
+  if (thread === null) return;
 
+  const name = names.find((path) => path.endsWith(`-${thread}.jsonl`));
   if (name !== undefined) copyFileSync(join(sessions, name), join(out, "transcript.jsonl"));
+
+  const children = new Map<string, { thread: string; name: string }[]>();
+  for (const name of names.filter((path) => path.endsWith(".jsonl")).sort()) {
+    const meta = subagentMeta(firstRecord(join(sessions, name)));
+    if (meta === null) continue;
+
+    children.set(meta.parent, [
+      ...(children.get(meta.parent) ?? []),
+      { thread: meta.thread, name },
+    ]);
+  }
+
+  const saved = new Set([thread]);
+  const pending = [thread];
+  for (let parent = pending.pop(); parent !== undefined; parent = pending.pop())
+    for (const child of children.get(parent) ?? []) {
+      if (saved.has(child.thread)) continue;
+
+      saved.add(child.thread);
+      pending.push(child.thread);
+
+      try {
+        copyFileSync(join(sessions, child.name), join(out, subagentRollout(child.thread)));
+      } catch {}
+    }
 }

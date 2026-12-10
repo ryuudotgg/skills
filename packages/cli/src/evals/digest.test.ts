@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  chmodSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -9,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { subagentMeta } from "./codex.ts";
 import { codexDigestText, digestText, hideCheckText, opencodeDigestText } from "./digest.ts";
 
 const fixture = join(import.meta.dir, "fixture");
@@ -29,6 +31,163 @@ test("digest matches its golden", () => {
   );
 
   expect(digestText(join(fixture, "transcript.jsonl"))).toBe(expected);
+});
+
+test("a lead only codex digest matches its golden", () => {
+  const path = join(fixture, "codex-lead.jsonl");
+  const expected = readFileSync(join(fixture, "expected-codex-digest.txt"), "utf8").replace(
+    /^Full transcript: .*\n/u,
+    `Full transcript: ${realpathSync(path)}\n`,
+  );
+
+  expect(codexDigestText(path)).toBe(expected);
+});
+
+test("a codex digest names an unreadable subagent rollout and goes on", () => {
+  const path = join(temporary, "transcript.jsonl");
+  const rollout = join(temporary, "subagent-sub-gamma.jsonl");
+  const started = {
+    type: "event_msg",
+    payload: {
+      type: "item_completed",
+      item: {
+        type: "SubAgentActivity",
+        kind: "started",
+        agent_thread_id: "sub-gamma",
+        agent_path: "/root/gamma",
+      },
+    },
+  };
+
+  writeFileSync(
+    path,
+    [
+      { type: "session_meta", payload: { id: "lead" } },
+      started,
+      {
+        type: "response_item",
+        payload: {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: "Asked." }],
+        },
+      },
+    ]
+      .map((record) => JSON.stringify(record))
+      .join("\n"),
+  );
+
+  writeFileSync(rollout, Buffer.from([255]));
+
+  expect(codexDigestText(path)).toBe(
+    [
+      `Full transcript: ${realpathSync(path)}`,
+      "Skills the session lists:",
+      "none found",
+      "Asked.",
+      "Subagent /root/gamma thread=sub-gamma",
+      `rollout unreadable: ${rollout} is unavailable`,
+      "",
+    ].join("\n"),
+  );
+});
+
+test("a codex digest shows only subagents in the lead's lineage and survives a bad rollout", () => {
+  const path = join(temporary, "transcript.jsonl");
+  const reply = (text: string) => ({
+    type: "response_item",
+    payload: { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
+  });
+
+  const meta = (id: string, parent: string) => ({
+    type: "session_meta",
+    payload: { id, source: { subagent: { thread_spawn: { parent_thread_id: parent } } } },
+  });
+
+  const started = (id: string) => ({
+    type: "event_msg",
+    payload: {
+      type: "item_completed",
+      item: { type: "SubAgentActivity", kind: "started", agent_thread_id: id },
+    },
+  });
+
+  const write = (name: string, records: object[]) =>
+    writeFileSync(
+      join(temporary, name),
+      records.map((record) => JSON.stringify(record)).join("\n"),
+    );
+
+  write("transcript.jsonl", [
+    { type: "session_meta", payload: { id: "lead" } },
+    started("child"),
+    started("misparented"),
+    reply("Lead only."),
+  ]);
+
+  write("subagent-stray.jsonl", [meta("stray", "other"), reply("Unrelated evidence.")]);
+  write("subagent-renamed.jsonl", [meta("elsewhere", "lead"), reply("Renamed evidence.")]);
+  write("subagent-misparented.jsonl", [
+    meta("misparented", "other"),
+    reply("Misparented evidence."),
+  ]);
+
+  write("subagent-grand.jsonl", [meta("grand", "child"), reply("Grandchild evidence.")]);
+  symlinkSync("absent.jsonl", join(temporary, "subagent-child.jsonl"));
+
+  const child = join(temporary, "subagent-child.jsonl");
+  const misparented = realpathSync(join(temporary, "subagent-misparented.jsonl"));
+  const digest = codexDigestText(path);
+
+  expect(digest).not.toContain("Unrelated evidence.");
+  expect(digest).not.toContain("Renamed evidence.");
+  expect(digest).not.toContain("Misparented evidence.");
+  expect(digest).toEndWith(
+    [
+      "Lead only.",
+      "Subagent unknown thread=child",
+      `rollout unreadable: ${child} is unavailable`,
+      "Subagent unknown thread=grand",
+      `Full transcript: ${realpathSync(join(temporary, "subagent-grand.jsonl"))}`,
+      "Grandchild evidence.",
+      "Subagent unknown thread=misparented",
+      `rollout unreadable: ${misparented} records parent other`,
+      "",
+    ].join("\n"),
+  );
+});
+
+test("a codex digest of a run directory it cannot list keeps the lead", () => {
+  const path = join(temporary, "transcript.jsonl");
+  writeFileSync(
+    path,
+    JSON.stringify({
+      type: "response_item",
+      payload: { type: "message", role: "assistant", content: "Done." },
+    }),
+  );
+
+  const expected = codexDigestText(path);
+
+  chmodSync(temporary, 0o311);
+  try {
+    expect(codexDigestText(path)).toBe(expected);
+  } finally {
+    chmodSync(temporary, 0o755);
+  }
+});
+
+test("a subagent thread id that is not a plain name is rejected", () => {
+  const meta = (id: string) => ({
+    type: "session_meta",
+    payload: { id, source: { subagent: { thread_spawn: { parent_thread_id: "lead" } } } },
+  });
+
+  expect(subagentMeta(meta("01a25faf-5ac1-73d0-a36c-ab0c89aa4cd6"))?.thread).toBe(
+    "01a25faf-5ac1-73d0-a36c-ab0c89aa4cd6",
+  );
+
+  for (const id of ["../escape", "a/b", ".hidden", ".."]) expect(subagentMeta(meta(id))).toBeNull();
 });
 
 test("hide check matches its golden", () => {

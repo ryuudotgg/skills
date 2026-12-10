@@ -1,5 +1,15 @@
-import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { truthy } from "../sessions/claude.ts";
+import { subagentMeta, subagentRollout, type SubagentMeta } from "./codex.ts";
 import { escapePattern, object, recordsFromFile, type RecordObject } from "../sessions/jsonl.ts";
 
 const lineBreak = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/u;
@@ -182,24 +192,29 @@ function listedSkills(events: RecordObject[]): string[] {
   return ["none found"];
 }
 
-export function codexDigestText(path: string): string {
-  const events = eventsFromFile(path);
-  const lines = [`Full transcript: ${realpathSync(path)}`];
-  lines.push("Skills the session lists:", ...listedSkills(events));
+type CodexLines = { lines: string[]; found: number; finalAt: number | null };
 
-  const tools = new Map<unknown, unknown>();
-  const final = events.findLast(
+function lastTaskComplete(events: RecordObject[]): RecordObject | undefined {
+  return events.findLast(
     (event) =>
       event.type === "event_msg" && object(event.payload) && event.payload.type === "task_complete",
   );
+}
+
+function codexLines(events: RecordObject[], label: string): CodexLines {
+  const final = lastTaskComplete(events);
+  const lines: string[] = [];
+  const tools = new Map<unknown, unknown>();
 
   let found = 0;
+  let finalAt: number | null = null;
   for (const event of events) {
     const payload = event.payload;
     if (!object(payload)) continue;
 
     if (event === final) {
-      lines.push("Agent's final reply:", contentText(payload.last_agent_message));
+      finalAt = lines.length;
+      lines.push(label, contentText(payload.last_agent_message));
       continue;
     }
 
@@ -236,9 +251,173 @@ export function codexDigestText(path: string): string {
     }
   }
 
+  return { lines, found, finalAt };
+}
+
+type SavedSubagent = {
+  shown: string;
+  meta: SubagentMeta | null;
+  events: RecordObject[] | Error;
+};
+
+function savedSubagents(dir: string): Map<string, SavedSubagent> {
+  const saved = new Map<string, SavedSubagent>();
+
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir).sort();
+  } catch {}
+
+  for (const name of names) {
+    const thread = /^subagent-(.+)\.jsonl$/u.exec(name)?.[1];
+    if (thread === undefined) continue;
+
+    const path = join(dir, name);
+
+    let shown = path;
+    try {
+      shown = realpathSync(path);
+    } catch {}
+
+    let events: RecordObject[] | Error;
+    try {
+      const stat = statSync(path, { throwIfNoEntry: false });
+      if (stat && !stat.isFile()) throw new Error(`${path} is not a regular file`);
+      events = eventsFromFile(path);
+    } catch (error) {
+      events = error instanceof Error ? error : new Error(String(error));
+    }
+
+    let meta = events instanceof Error ? null : subagentMeta(events[0]);
+    if (meta !== null && meta.thread !== thread) {
+      events = new Error(`${path} records thread ${meta.thread}`);
+      meta = null;
+    }
+
+    saved.set(thread, { shown, meta, events });
+  }
+
+  return saved;
+}
+
+function startedSubagents(events: RecordObject[]): Map<string, string | null> {
+  const started = new Map<string, string | null>();
+  for (const event of events) {
+    const payload = event.payload;
+    if (event.type !== "event_msg" || !object(payload) || payload.type !== "item_completed")
+      continue;
+
+    const item = payload.item;
+    if (!object(item) || item.type !== "SubAgentActivity" || item.kind !== "started") continue;
+    if (typeof item.agent_thread_id !== "string") continue;
+
+    const path = typeof item.agent_path === "string" ? item.agent_path : null;
+    started.set(item.agent_thread_id, path);
+  }
+
+  return started;
+}
+
+function ownEvents(events: RecordObject[], meta: SubagentMeta | null): RecordObject[] {
+  const start = meta?.start ?? null;
+  if (start === null) return events;
+
+  return events.filter((event, index) =>
+    typeof event.ordinal === "number" ? event.ordinal >= start : index >= start,
+  );
+}
+
+type CheckedRollout =
+  | { problem: string }
+  | { meta: SubagentMeta; events: RecordObject[]; shown: string };
+
+function checkedRollout(
+  rollout: SavedSubagent | undefined,
+  parent: string | null,
+  missing: string,
+): CheckedRollout {
+  if (rollout === undefined) return { problem: `rollout missing: ${missing}` };
+  if (rollout.events instanceof Error)
+    return { problem: `rollout unreadable: ${rollout.events.message}` };
+
+  if (rollout.meta === null)
+    return { problem: `rollout unreadable: ${rollout.shown} records no subagent thread` };
+
+  if (rollout.meta.parent !== parent)
+    return {
+      problem: `rollout unreadable: ${rollout.shown} records parent ${rollout.meta.parent}`,
+    };
+
+  return {
+    meta: rollout.meta,
+    events: ownEvents(rollout.events, rollout.meta),
+    shown: rollout.shown,
+  };
+}
+
+function subagentLines(dir: string, lead: RecordObject[]): string[] {
+  const saved = savedSubagents(dir);
+  const lines: string[] = [];
+  const shown = new Set<string>();
+
+  const visit = (thread: string, startedAs: string | null, parent: string | null): void => {
+    if (shown.has(thread)) return;
+
+    shown.add(thread);
+
+    const missing = `no ${subagentRollout(thread)} in ${realpathSync(dir)}`;
+    const result = checkedRollout(saved.get(thread), parent, missing);
+    const meta = "meta" in result ? result.meta : null;
+    const names = [meta?.nickname, meta?.path ?? startedAs].filter((name) => name);
+    lines.push(`Subagent ${names.join(" ") || "unknown"} thread=${thread}`);
+
+    if ("problem" in result) {
+      lines.push(result.problem);
+      children(thread, []);
+      return;
+    }
+
+    const own = codexLines(result.events, "Subagent's final reply:");
+    const body = own.lines.length ? own.lines : ["rollout holds no replies or tool calls"];
+    lines.push(`Full transcript: ${result.shown}`);
+
+    for (const line of body) lines.push(line);
+
+    children(thread, result.events);
+  };
+
+  const children = (parent: string | null, events: RecordObject[]): void => {
+    const started = startedSubagents(events);
+    for (const [thread, { meta }] of saved)
+      if (meta?.parent === parent && !started.has(thread)) started.set(thread, null);
+
+    for (const [thread, path] of started) visit(thread, path, parent);
+  };
+
+  children(rolloutThread(lead), lead);
+
+  return lines;
+}
+
+function rolloutThread(events: RecordObject[]): string | null {
+  const meta = events.find((event) => event.type === "session_meta")?.payload;
+  return object(meta) && typeof meta.id === "string" ? meta.id : null;
+}
+
+export function codexDigestText(path: string): string {
+  const events = eventsFromFile(path);
+  const { lines, found, finalAt } = codexLines(events, "Agent's final reply:");
   if (!found) throw new Error(`${path} holds no replies or tool calls`);
 
-  return `${lines.join("\n")}\n`;
+  const at = finalAt ?? lines.length;
+  return `${[
+    `Full transcript: ${realpathSync(path)}`,
+    "Skills the session lists:",
+    ...listedSkills(events),
+    ...lines.slice(0, at),
+    ...subagentLines(dirname(path), events),
+    ...lines.slice(at),
+  ].join("\n")}\n`;
 }
 
 function records(value: unknown): RecordObject[] {

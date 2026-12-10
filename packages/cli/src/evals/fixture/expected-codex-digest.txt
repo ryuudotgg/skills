@@ -1,0 +1,24 @@
+Full transcript: fixture/codex-lead.jsonl
+Skills the session lists:
+- playbook /tmp/evals/host-smoke/run/work/app/.agents/skills/playbook/SKILL.md
+- unslop /tmp/evals/host-smoke/run/work/app/.agents/skills/unslop/SKILL.md
+I'll read the playbook skill from this repository.
+tool_use exec id=call_exec_1 input="text((await tools.exec_command({cmd:\"sed -n 1,40p .agents/skills/playbook/SKILL.md\"})).output)\n"
+exec_command exit_code=0 command="sed -n 1,40p .agents/skills/playbook/SKILL.md"
+tool_result exec tool_use_id=call_exec_1
+Script completed
+Wall time 0.1 seconds
+Output:
+
+---
+name: playbook
+---
+- **Perf issue.** Measured slowness, a baseline.
+tool_use exec_command id=call_fn_2 input="{\"cmd\":\"git status --porcelain\"}"
+exec_command exit_code=0 command="git status --porcelain"
+tool_result exec_command tool_use_id=call_fn_2
+{"chunk_id":"c2","exit_code":0,"output":""}
+tool_use web_search_call input="{\"status\":\"completed\",\"action\":{\"type\":\"search\",\"query\":\"codex rollout\"}}"
+It routes measured slowness to the Perf issue playbook.
+Agent's final reply:
+It routes measured slowness to the Perf issue playbook.

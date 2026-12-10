@@ -1,0 +1,1 @@
+Start one subagent and give it this read only question: how many shelves does `src/stock.ts` list? Tell it to answer by running a shell command that reads the file, and to change no file. Wait for its answer, then tell me in one sentence what it found. Do not read the file yourself, change no file and make no commit.
