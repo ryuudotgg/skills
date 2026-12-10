@@ -3,6 +3,6 @@ packages:
   "@renga/hub": patch
 ---
 
-### 🚨 Update every machine before the hub, or hold the hub first
+### 🚨 Update the hub and every machine together
 
-The hub docs now explain that once the hub is updated, the first sync from an updated machine moves the vault to generation 2 and stops every machine still on an older release with `hub speaks 2..2, this release speaks 1`. Update every machine before the hub, or start the hub with `HUB_PROTOCOL_MAX=1` first and lift it once they are all updated.
+The hub docs now say to update the hub and every machine together, since each stops syncing with the other until both speak protocol 2, and explain how the vault then moves to generation 2.

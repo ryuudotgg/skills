@@ -1,9 +1,9 @@
 ---
 packages:
-  "@renga/cli": major
-  "@renga/hub": major
+  "@renga/cli": minor
+  "@renga/hub": minor
 ---
 
 ### 🚨 The hub and the CLI speak protocol 2 alone
 
-A machine on a release that speaks only protocol 1 stops syncing with `hub speaks 2..2, this release speaks 1` until it updates, and an updated machine stops the same way against a hub that has not, so update the hub and every machine together. `HUB_PROTOCOL_MAX` no longer holds a hub back, and a join left waiting over protocol 1 has to run its `renga hub join` line again.
+A machine on 2.1.0 or older stops syncing with `hub speaks 2..2, this release speaks 1` until it updates, and an updated machine stops with `hub speaks 1..1, this release speaks 2` against a hub that has not. A join left waiting over protocol 1 starts again: run its `renga hub join` line once the machine is updated.
