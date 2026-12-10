@@ -2,6 +2,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { shellQuote } from "../shell.ts";
 
+export const heldSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
 const xdg = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"] as const;
 export function restoreOperator(operator: NodeJS.ProcessEnv): string {
   const home = operator.HOME ? `export HOME=${shellQuote(operator.HOME)}\n` : "";

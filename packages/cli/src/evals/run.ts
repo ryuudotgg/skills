@@ -48,8 +48,8 @@ import {
 } from "./codex.ts";
 import { codexDigestText, digestText, hideCheckText, opencodeDigestText } from "./digest.ts";
 import { hasFixtures } from "./gh-fake.ts";
-import { restoreOperator } from "./home.ts";
-import { forgetSignIn, runOpenCode } from "./opencode.ts";
+import { heldSignals, restoreOperator } from "./home.ts";
+import { runOpenCode } from "./opencode.ts";
 import { exportText, readPairing, type Linked, type PairedTrial, type Pairing } from "./text.ts";
 
 const allowedTools =
@@ -81,8 +81,6 @@ type CommandOptions = {
   capture?: boolean;
   interrupts?: NodeJS.Signals[];
 };
-
-const heldSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 type EvalCase = {
   dir: string;
@@ -810,8 +808,6 @@ export async function runEval(
   ctx: Context,
   now: () => Date = () => new Date(),
 ): Promise<number> {
-  forgetSignIn();
-
   const selected = readCase(args, ctx);
   if (!selected) return 2;
   if (selected.pairing) return runPaired(selected, selected.pairing, ctx, now);
@@ -1009,6 +1005,7 @@ async function startLead(selected: EvalCase, run: LeadRun): Promise<number | nul
   }
 
   if (selected.host === "opencode") {
+    const interrupts: NodeJS.Signals[] = [];
     const code = await runOpenCode({
       bin: selected.lead,
       repo,
@@ -1022,14 +1019,15 @@ async function startLead(selected: EvalCase, run: LeadRun): Promise<number | nul
       prompt,
       env: agentEnv,
       operator: env,
+      interrupts,
     });
 
-    if (typeof code === "string") {
-      reject(`eval failed: ${code} (${out}); stderr: ${stderr}`);
-      return null;
-    }
+    if (typeof code === "string") reject(`eval failed: ${code} (${out}); stderr: ${stderr}`);
 
-    return code;
+    const [interrupt] = interrupts;
+    if (interrupt) process.exit(128 + osConstants.signals[interrupt]);
+
+    return typeof code === "string" ? null : code;
   }
 
   const systemPrompt = system.length ? ["--append-system-prompt", system.join("\n\n")] : [];

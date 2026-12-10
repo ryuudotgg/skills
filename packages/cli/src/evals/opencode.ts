@@ -8,11 +8,13 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { agentContent, installOpenCodeCommands, pluginStub } from "../install/opencode.ts";
+import { osReason } from "../install/settings-file.ts";
 import { isDirectory, isFile } from "../io.ts";
 import { object, type RecordObject } from "../sessions/jsonl.ts";
 import { shellQuote } from "../shell.ts";
-import { leadHome, restoreOperator } from "./home.ts";
+import { heldSignals, leadHome, restoreOperator } from "./home.ts";
 
 export type OpenCodeLead = {
   bin: string;
@@ -27,12 +29,10 @@ export type OpenCodeLead = {
   prompt: string;
   env: NodeJS.ProcessEnv;
   operator: NodeJS.ProcessEnv;
+  interrupts: NodeJS.Signals[];
 };
 
-let carried: Buffer | null | undefined;
-export function forgetSignIn(): void {
-  carried = undefined;
-}
+type Credential = { id: string; integrationID: string; entry: RecordObject };
 
 function pluginLoads(lead: OpenCodeLead, cli: string): boolean {
   const plugin = lead.plugin;
@@ -66,46 +66,98 @@ function quiet(
   cwd: string,
   env: NodeJS.ProcessEnv,
   stdin?: Buffer,
-) {
-  const result = Bun.spawnSync(argv, { cwd, env, stdin, stderr: "pipe" });
-  if (result.stderr.length) appendFileSync(join(lead.out, "stderr.log"), result.stderr);
+): { exitCode: number; stdout: Buffer } {
+  // No auth call may throw between a hand-back's logout and its import, or its recovery never runs.
+  let result: { exitCode: number; stdout: Buffer; stderr: Buffer };
+  try {
+    result = Bun.spawnSync(argv, { cwd, env, stdin, stderr: "pipe" });
+  } catch {
+    return { exitCode: -1, stdout: Buffer.alloc(0) };
+  }
+
+  try {
+    if (result.stderr.length) appendFileSync(join(lead.out, "stderr.log"), result.stderr);
+  } catch {}
+
   return result;
 }
 
-function credentialList(text: Buffer): unknown[] | null {
+function unreadable(exported: { exitCode: number }): string {
+  return exported.exitCode === 0
+    ? "opencode auth export printed no credential list"
+    : `opencode auth export exited ${exported.exitCode}`;
+}
+
+function credentialList(text: Buffer): Credential[] | null {
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(text.toString());
-    return Array.isArray(parsed) ? parsed : null;
+    parsed = JSON.parse(text.toString());
   } catch {
     return null;
   }
+
+  if (!Array.isArray(parsed)) return null;
+
+  const list: Credential[] = [];
+  for (const entry of parsed) {
+    if (
+      !object(entry) ||
+      typeof entry.id !== "string" ||
+      typeof entry.integrationID !== "string" ||
+      !object(entry.value)
+    )
+      return null;
+
+    list.push({ id: entry.id, integrationID: entry.integrationID, entry });
+  }
+
+  return list;
+}
+
+function sameTokens(a: Credential, b: Credential): boolean {
+  return isDeepStrictEqual(a.entry.value, b.entry.value);
+}
+
+// Import ignores `active`, and a label is the operator's to rename, so neither is a change to the entry.
+function sameEntry(a: Credential, b: Credential): boolean {
+  return a.integrationID === b.integrationID && sameTokens(a, b);
+}
+
+function operatorAuth(lead: OpenCodeLead, args: string[], stdin?: Buffer) {
+  // OpenCode records the directory of every command as a project, and the operator's home is already one.
+  return quiet(lead, [lead.bin, "auth", ...args], lead.operator.HOME!, lead.operator, stdin);
+}
+
+function readOperator(lead: OpenCodeLead): Credential[] | null {
+  const exported = operatorAuth(lead, ["export"]);
+  return exported.exitCode === 0 ? credentialList(exported.stdout) : null;
 }
 
 function operatorSignIn(lead: OpenCodeLead): Buffer | null | string {
   const home = lead.operator.HOME;
   if (!home || !isDirectory(home)) return null;
 
-  // OpenCode records the directory of every command as a project, and the operator's home is already one.
-  const exported = quiet(lead, [lead.bin, "auth", "export"], home, lead.operator);
+  const exported = operatorAuth(lead, ["export"]);
   const list = exported.exitCode === 0 ? credentialList(exported.stdout) : null;
-  if (!list)
-    return `could not read your OpenCode sign-in: opencode auth export exited ${exported.exitCode}`;
+  if (!list) return `could not read your OpenCode sign-in: ${unreadable(exported)}`;
 
   return list.length ? exported.stdout : null;
 }
 
-function prepare(lead: OpenCodeLead, state: string, env: NodeJS.ProcessEnv): string | null {
+type Prepared = { refused: string } | { carried: Buffer | null };
+
+function prepare(lead: OpenCodeLead, state: string, env: NodeJS.ProcessEnv): Prepared {
   const config = join(state, "config/opencode");
   mkdirSync(join(config, "plugins"), { recursive: true });
 
   const untranslated = translateAgents(lead, config);
-  if (untranslated) return untranslated;
+  if (untranslated) return { refused: untranslated };
 
   const skipped = installOpenCodeCommands(config, lead.skills, lead.names).find((line) =>
     line.startsWith("skip"),
   );
 
-  if (skipped) return `could not write the OpenCode commands: ${skipped}`;
+  if (skipped) return { refused: `could not write the OpenCode commands: ${skipped}` };
   if (lead.instructions) writeFileSync(join(config, "AGENTS.md"), `${lead.instructions}\n`);
 
   const cli = join(state, "renga");
@@ -115,17 +167,14 @@ function prepare(lead: OpenCodeLead, state: string, env: NodeJS.ProcessEnv): str
     { mode: 0o755 },
   );
 
-  if (!pluginLoads(lead, cli)) return `the OpenCode plugin at ${lead.plugin} does not load`;
+  if (!pluginLoads(lead, cli))
+    return { refused: `the OpenCode plugin at ${lead.plugin} does not load` };
 
   writeFileSync(join(config, "plugins/renga.ts"), pluginStub(lead.plugin, cli));
 
-  if (carried === undefined) {
-    const signIn = operatorSignIn(lead);
-    if (typeof signIn === "string") return signIn;
-    carried = signIn;
-  }
-
-  if (!carried) return null;
+  const carried = operatorSignIn(lead);
+  if (typeof carried === "string") return { refused: carried };
+  if (!carried) return { carried };
 
   const imported = quiet(
     lead,
@@ -135,7 +184,9 @@ function prepare(lead: OpenCodeLead, state: string, env: NodeJS.ProcessEnv): str
     carried,
   );
 
-  return imported.exitCode === 0 ? null : "could not copy your OpenCode sign-in into the run";
+  return imported.exitCode === 0
+    ? { carried }
+    : { refused: "could not copy your OpenCode sign-in into the run" };
 }
 
 function leadSession(events: string): string | null {
@@ -223,18 +274,138 @@ function saveSessions(lead: OpenCodeLead, env: NodeJS.ProcessEnv): string | null
   return `could not export the OpenCode sessions ${failed.join(" ")}, partial transcript in transcript.partial.jsonl`;
 }
 
-function carryForward(lead: OpenCodeLead, env: NodeJS.ProcessEnv): string | null {
-  if (!carried) return null;
+type Holding = "refreshed" | "carried" | "absent" | "other" | "unread";
 
+function holding(
+  list: Credential[] | null,
+  id: string,
+  refreshed: Credential,
+  carried: Credential,
+): Holding {
+  if (!list) return "unread";
+
+  const found = list.find((credential) => credential.id === id);
+  if (!found) return "absent";
+  if (sameEntry(found, refreshed)) return "refreshed";
+  return sameEntry(found, carried) ? "carried" : "other";
+}
+
+function activeId(list: Credential[], integrationID: string): string | undefined {
+  return list.find(
+    (credential) => credential.integrationID === integrationID && credential.entry.active === true,
+  )?.id;
+}
+
+function keepActive(
+  lead: OpenCodeLead,
+  list: Credential[] | null,
+  integrationID: string,
+  active: string | undefined,
+): boolean {
+  if (active === undefined || (list && activeId(list, integrationID) === active)) return true;
+  return operatorAuth(lead, ["switch", integrationID, active]).exitCode === 0;
+}
+
+type Replaced = "handed" | "kept" | { failed: string; landed?: true };
+
+function replace(lead: OpenCodeLead, carried: Credential, fresh: Credential): Replaced {
+  const { id, integrationID } = carried;
+  const before = readOperator(lead);
+  if (!before) return { failed: `could not read your OpenCode sign-in before replacing ${id}` };
+
+  const current = before.find((credential) => credential.id === id);
+  if (!current || !sameEntry(current, carried)) return "kept";
+
+  const active = current.entry.active === true ? id : undefined;
+  const refreshed = { ...current, entry: { ...current.entry, value: fresh.entry.value } };
+
+  operatorAuth(lead, ["logout", integrationID, id]);
+  operatorAuth(lead, ["import"], Buffer.from(JSON.stringify([refreshed.entry])));
+
+  const handed = (list: Credential[] | null): Replaced =>
+    keepActive(lead, list, integrationID, active)
+      ? "handed"
+      : { failed: `${id} is no longer your active ${integrationID} account`, landed: true };
+
+  const after = readOperator(lead);
+  const landed = holding(after, id, refreshed, current);
+  if (landed === "refreshed") return handed(after);
+  if (landed === "carried") return { failed: `your entry for ${id} is as it was before the trial` };
+  if (landed === "other")
+    return { failed: `your entry for ${id} changed meanwhile, left as it is` };
+
+  operatorAuth(lead, ["import"], Buffer.from(JSON.stringify([current.entry])));
+
+  const back = readOperator(lead);
+  const putBack = holding(back, id, refreshed, current);
+  if (putBack === "refreshed") return handed(back);
+  if (putBack === "carried")
+    return {
+      failed: keepActive(lead, back, integrationID, active)
+        ? `your entry for ${id} is put back as it was before the trial`
+        : `your entry for ${id} is put back, but it is no longer your active ${integrationID} account`,
+    };
+
+  if (putBack === "absent")
+    return { failed: `putting it back failed too, so your OpenCode entry ${id} is gone` };
+
+  return { failed: `putting it back could not be confirmed, so check your OpenCode entry ${id}` };
+}
+
+type Unreturned = { message: string; keep: boolean };
+
+function handBack(lead: OpenCodeLead, env: NodeJS.ProcessEnv, carried: Buffer): Unreturned | null {
   const exported = quiet(lead, [lead.bin, "auth", "export", "--standalone"], lead.repo, env);
-  const list = exported.exitCode === 0 ? credentialList(exported.stdout) : null;
-  if (list?.length) {
-    carried = exported.stdout;
-    return null;
+  const run = exported.exitCode === 0 ? credentialList(exported.stdout) : null;
+  if (!run?.length) {
+    const reason = run ? "it holds no credential" : unreadable(exported);
+    return {
+      message: `could not read the run's OpenCode sign-in after the trial: ${reason}; it is kept in ${join(lead.out, "opencode-home/data")}`,
+      keep: true,
+    };
   }
 
-  carried = undefined;
-  return `could not read the run's OpenCode sign-in after the trial: opencode auth export exited ${exported.exitCode}`;
+  const before = new Map(credentialList(carried)!.map((credential) => [credential.id, credential]));
+  const refreshed = run.filter((credential) => {
+    const was = before.get(credential.id);
+    return was?.integrationID === credential.integrationID && !sameTokens(was, credential);
+  });
+
+  const handed: string[] = [];
+  for (const [index, fresh] of refreshed.entries()) {
+    const replaced = replace(lead, before.get(fresh.id)!, fresh);
+    if (replaced === "handed") {
+      handed.push(fresh.id);
+      continue;
+    }
+
+    if (replaced === "kept") {
+      process.stderr.write(
+        `sign in kept: your OpenCode credential ${fresh.id} changed during the run, so it stays as you left it\n`,
+      );
+
+      continue;
+    }
+
+    if (replaced.landed) handed.push(fresh.id);
+
+    const untried = refreshed.slice(index + 1).map((credential) => credential.id);
+    const message = [
+      `could not hand the refreshed OpenCode sign-in back: handed back ${handed.join(" ") || "none"}, failed on ${fresh.id}`,
+      ...(untried.length ? [`not tried ${untried.join(" ")}`] : []),
+      replaced.failed,
+      `the run's sign-in is kept in ${join(lead.out, "opencode-home/data")}`,
+    ].join("; ");
+
+    return { message, keep: true };
+  }
+
+  return null;
+}
+
+// Bun hands a signal to its listener only on a later event loop pass, so one caught during a sync CLI call waits for this.
+function signalsDelivered(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 export async function runOpenCode(lead: OpenCodeLead): Promise<number | string> {
@@ -254,11 +425,23 @@ export async function runOpenCode(lead: OpenCodeLead): Promise<number | string> 
     XDG_CACHE_HOME: join(state, "cache"),
   });
 
-  try {
-    const refused = prepare(lead, state, env);
-    if (refused) return refused;
+  let child: Bun.Subprocess | undefined;
+  const hold = (signal: NodeJS.Signals) => {
+    lead.interrupts.push(signal);
+    child?.kill(signal);
+  };
 
-    const child = Bun.spawn([lead.bin, "run", "--standalone", "--auto", "--format", "json"], {
+  for (const signal of heldSignals) process.on(signal, hold);
+
+  let keep = false;
+  try {
+    const prepared = prepare(lead, state, env);
+    if ("refused" in prepared) return prepared.refused;
+
+    await signalsDelivered();
+    if (lead.interrupts.length) return 1;
+
+    child = Bun.spawn([lead.bin, "run", "--standalone", "--auto", "--format", "json"], {
       cwd: lead.repo,
       env,
       stdin: new Blob([lead.prompt]),
@@ -267,10 +450,23 @@ export async function runOpenCode(lead: OpenCodeLead): Promise<number | string> 
     });
 
     const code = await child.exited;
-    const unsaved = saveSessions(lead, env);
-    const uncarried = carryForward(lead, env);
-    return unsaved ?? uncarried ?? code;
+    keep = prepared.carried !== null;
+
+    const unreturned = prepared.carried && handBack(lead, env, prepared.carried);
+    keep = unreturned?.keep ?? false;
+
+    let unsaved: string | null;
+    try {
+      unsaved = saveSessions(lead, env);
+    } catch (error) {
+      unsaved = `could not save the OpenCode transcript: ${osReason(error)}`;
+    }
+
+    const failures = [unreturned?.message, unsaved].filter((failure) => failure);
+    return failures.length ? failures.join("; ") : code;
   } finally {
-    rmSync(join(state, "data"), { recursive: true, force: true });
+    await signalsDelivered();
+    for (const signal of heldSignals) process.off(signal, hold);
+    if (!keep) rmSync(join(state, "data"), { recursive: true, force: true });
   }
 }
