@@ -32,6 +32,10 @@ async function buildPublishRepo(root: string, branch: string): Promise<RepoLayou
   return { repo, origin };
 }
 
+export function copyRepo(template: RepoLayout, copy: RepoLayout): Promise<void> {
+  return copyTemplate(template, copy, git, "default");
+}
+
 export async function publishRepo(copy: RepoLayout, branch: string): Promise<void> {
   const template = await repoTemplate(fixtureGitEnv(), ["publish", branch], (root) =>
     buildPublishRepo(root, branch),
@@ -65,5 +69,5 @@ async function buildStartCloseRepo(root: string): Promise<RepoLayout> {
 
 export async function startCloseRepo(copy: RepoLayout): Promise<void> {
   const template = await repoTemplate(fixtureGitEnv(), ["start-close"], buildStartCloseRepo);
-  await copyTemplate(template, copy, git, "default");
+  await copyRepo(template, copy);
 }

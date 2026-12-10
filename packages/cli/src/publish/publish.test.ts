@@ -6,6 +6,7 @@ import { fixtureGit, writeFixture } from "../test/fixtures.ts";
 import { disclosure } from "../review/outgoing.ts";
 import { removeTemporary, runCommand, suiteEnvironment } from "../test/process.ts";
 import { publishRepo } from "../test/repo-fixtures.ts";
+import { linkScript } from "../test/shared-script.ts";
 import { processIo } from "../io.ts";
 import { run } from "../run.ts";
 import { MESSAGE, messageProblem } from "./commit.ts";
@@ -139,7 +140,7 @@ describe("publish CLI", () => {
     await mkdir(testBin);
     await writeFile(log, "");
     await writeFile(env.RENGA_CONF ?? "", "DELIVERY=prs\n");
-    await writeFile(
+    linkScript(
       join(testBin, "gh"),
       `#!/usr/bin/env bun
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -175,8 +176,6 @@ if (args.join(" ") === "stack submit --auto --open") {
 }
 `,
     );
-
-    await chmod(join(testBin, "gh"), 0o755);
 
     await publishRepo({ repo, origin }, branch);
     await writeFixture(repo, "a", "changed\n");

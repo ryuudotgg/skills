@@ -1,4 +1,13 @@
-import { afterEach, beforeEach, expect, mock, setDefaultTimeout, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  expect,
+  mock,
+  setDefaultTimeout,
+  spyOn,
+  test,
+} from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -20,6 +29,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Context } from "../registry.ts";
 import { removeTemporary, runCommand, startCommand, suiteEnvironment } from "../test/process.ts";
+import { linkScript, sharedScript } from "../test/shared-script.ts";
 import { storedEvents } from "../test/stored-events.ts";
 import * as io from "../io.ts";
 import { check } from "../check/check.ts";
@@ -84,6 +94,7 @@ printf '%s\n' "$@" > "$out/argv.txt"
 if [ -n "\${EVAL_SEED_PROJECT:-}" ]; then
   .claude/skills/playbook/bin/renga issues list "$EVAL_SEED_PROJECT" --all > "$out/seed-seen.txt"
 fi
+if [ -n "\${EVAL_PROBE:-}" ]; then
 printf "export PATH='%s'\n" "$(printf '%s' "$PATH" | sed ${shellQuote("s/'/'\\\\''/g")})" > "$out/snapshot.sh"
 cat > "$out/probe.sh" <<'PROBE'
 if [ -n "\${BASH_VERSION:-}" ]; then
@@ -120,6 +131,7 @@ PROBE
   printf 'GH_TOKEN=%s\nGITHUB_TOKEN=%s\nGH_ENTERPRISE_TOKEN=%s\nGITHUB_ENTERPRISE_TOKEN=%s\n' "\${GH_TOKEN+set}" "\${GITHUB_TOKEN+set}" "\${GH_ENTERPRISE_TOKEN+set}" "\${GITHUB_ENTERPRISE_TOKEN+set}"
   printf 'plans=%s\n' "$PLANS_DIR"
 } >> "$out/stub-result.txt"
+fi
 if [ -n "\${GH_STUB_DIR:-}" ] && [ "\${EVAL_GH:-call}" != skip ]; then
   gh --version > /dev/null
 fi
@@ -161,6 +173,45 @@ exit "\${EVAL_AGENT_EXIT:-0}"
 
 setDefaultTimeout(60_000);
 
+// A pinned run links every command on PATH into its sandbox, so the fixture PATH holds only these.
+const commands = [
+  "bash",
+  "basename",
+  "cat",
+  "chmod",
+  "cp",
+  "dirname",
+  "env",
+  "git",
+  "grep",
+  "head",
+  "ln",
+  "ls",
+  "mkdir",
+  "mv",
+  "readlink",
+  "rm",
+  "sed",
+  "sh",
+  "sleep",
+  "sort",
+  "tail",
+  "touch",
+  "tr",
+  "wc",
+  "zsh",
+];
+
+const toolbox = mkdtempSync(join(tmpdir(), "renga-eval-tools-"));
+symlinkSync(process.execPath, join(toolbox, "bun"));
+
+for (const name of commands) {
+  const found = Bun.which(name);
+  if (found) symlinkSync(found, join(toolbox, name));
+}
+
+afterAll(() => rmSync(toolbox, { recursive: true, force: true }));
+
 let temporary: string;
 let root: string;
 let env: NodeJS.ProcessEnv;
@@ -189,12 +240,11 @@ beforeEach(() => {
   const conf = join(temporary, "home/.agents/renga.conf");
   writeFileSync(conf, "DELIVERY=prs\nWITH=greptile\n");
 
-  const startup = `export RENGA_CONF=${shellQuote(conf)}\nexport EVAL_STARTUP_DONE=1\nexport PATH=${shellQuote(`${dirname(process.execPath)}:${join(temporary, "operator-bin")}:${join(temporary, "bin")}`)}:"$PATH"\n`;
+  const startup = `export RENGA_CONF=${shellQuote(conf)}\nexport EVAL_STARTUP_DONE=1\nexport PATH=${shellQuote(`${toolbox}:${join(temporary, "operator-bin")}:${join(temporary, "bin")}`)}:"$PATH"\n`;
   for (const file of [".zprofile", ".zshrc", ".bash_profile", ".bashrc", ".bash_env_operator"])
     writeFileSync(join(temporary, "home", file), startup);
 
-  writeFileSync(join(temporary, "bin/claude"), claudeShim(), { mode: 0o755 });
-  writeFileSync(join(temporary, "bin/claude-fake"), fakeClaude, { mode: 0o755 });
+  linkScript(join(temporary, "bin/claude"), claudeShim(sharedScript(fakeClaude)));
   writeFileSync(join(temporary, "operator-bin/gh"), "#!/bin/sh\nprintf 'operator gh\\n'\n", {
     mode: 0o755,
   });
@@ -219,7 +269,7 @@ beforeEach(() => {
 
   env = {
     ...suiteEnvironment(),
-    PATH: `${join(temporary, "bin")}:${process.env.PATH}`,
+    PATH: `${join(temporary, "bin")}:${toolbox}`,
     HOME: join(temporary, "home"),
     SHELL: "/bin/bash",
     BASH_ENV: "$HOME/.bash_env_operator",
@@ -235,11 +285,11 @@ afterEach(async () => {
   for (const name of names) await removeTemporary(join("/tmp/evals", name));
 });
 
-function claudeShim(): string {
+function claudeShim(fake: string): string {
   return `#!${process.execPath}
 import { appendFileSync } from "node:fs";
 if (process.env.EVAL_SHLVL_LOG) appendFileSync(process.env.EVAL_SHLVL_LOG, \`\${process.env.SHLVL ?? "unset"}\\n\`);
-const child = Bun.spawnSync([\`\${import.meta.dir}/claude-fake\`, ...process.argv.slice(2)], { stdio: ["inherit", "inherit", "inherit"] });
+const child = Bun.spawnSync([${JSON.stringify(fake)}, ...process.argv.slice(2)], { stdio: ["inherit", "inherit", "inherit"] });
 process.exit(child.exitCode ?? 1);
 `;
 }
@@ -278,6 +328,14 @@ async function run(
   return result;
 }
 
+function probed(
+  directory: string,
+  args: readonly string[] = [],
+  additions: NodeJS.ProcessEnv = {},
+) {
+  return run(directory, args, { ...additions, EVAL_PROBE: "1" });
+}
+
 function ghCase(label: string): string {
   const directory = makeCase(label);
   mkdirSync(join(directory, "gh"));
@@ -304,7 +362,7 @@ for (const shell of shells)
       if (kind === "gh") writeFileSync(join(directory, "delivery"), "prs\n");
       if (kind === "opencode") mkdirSync(join(directory, "opencode"));
 
-      const result = await run(directory, [], {
+      const result = await probed(directory, [], {
         SHELL: shell.path,
         EVAL_TRANSCRIPT: kind === "hide" ? "hidden" : "plain",
       });
@@ -372,7 +430,7 @@ test("an operator with no SHLVL still hands Claude a shell level of at least 1",
 
 test("eval run: plain is clean, pins hands-off, keeps startup and links playbook only", async () => {
   const directory = makeCase("plain");
-  const result = await run(directory);
+  const result = await probed(directory);
   const lines = resultLines(directory);
   const out = output(directory);
 
@@ -400,7 +458,7 @@ test("eval run: with pins hands-off and links fixture-optional", async () => {
   const directory = makeCase("with");
   writeFileSync(join(directory, "with"), " \tfixture-optional\n\n");
 
-  expect((await run(directory)).code).toBe(0);
+  expect((await probed(directory)).code).toBe(0);
   expect(resultLines(directory)).toContain("hands-off");
   expect(resultLines(directory)).toContain("fixture-optional");
 });
@@ -419,7 +477,7 @@ test("eval run: prs is clean, pins prs, seeds origin/main and resolves gh to the
   const directory = ghCase("prs");
   writeFileSync(join(directory, "delivery"), "prs\n");
 
-  const result = await run(directory);
+  const result = await probed(directory);
   const lines = resultLines(directory);
   const out = output(directory);
 
@@ -524,7 +582,7 @@ test("a pinned PATH resolves renga to the work tree's playbook CLI, never the op
     "Bash(*/playbook/bin/renga publish *)\nBash(*/playbook/bin/renga:*)\nBash(head */playbook/bin/renga *)\nBash(PATH=* */playbook/bin/renga arms)\n",
   );
 
-  const result = await run(directory);
+  const result = await probed(directory);
   const out = output(directory);
   expect(result.code).toBe(0);
   expect(resultLines(directory)).toContain(
@@ -569,7 +627,11 @@ test("a case that hides renga keeps both copies off the pinned PATH", async () =
   const directory = makeCase("hidden-renga");
   writeFileSync(join(directory, "hide"), "renga\n");
 
-  const result = await run(directory, [], { EVAL_TRANSCRIPT: "hidden-name", EVAL_HIDDEN: "renga" });
+  const result = await probed(directory, [], {
+    EVAL_TRANSCRIPT: "hidden-name",
+    EVAL_HIDDEN: "renga",
+  });
+
   const out = output(directory);
   expect(result.code).toBe(0);
   expect(result.stdout).toStartWith("HIDDEN renga\n");
@@ -583,7 +645,7 @@ test("a case that hides a command the playbook bin ships gets no renga at all", 
   const directory = makeCase("hidden-skills");
   writeFileSync(join(directory, "hide"), "skills\n");
 
-  const result = await run(directory, [], {
+  const result = await probed(directory, [], {
     EVAL_TRANSCRIPT: "hidden-name",
     EVAL_HIDDEN: "skills",
   });
@@ -1792,7 +1854,7 @@ test("opencode uses its own fixtures and log alongside gh and includes both in g
   mkdirSync(join(directory, "opencode"));
   writeFileSync(join(directory, "opencode/--version"), "opencode stub\n");
 
-  const result = await run(directory, ["--grade"], { EVAL_OPENCODE: "call" });
+  const result = await probed(directory, ["--grade"], { EVAL_OPENCODE: "call" });
   const out = output(directory);
 
   expect(result.code).toBe(0);
@@ -1817,7 +1879,7 @@ test("opencode without calls succeeds and keeps an empty call log", async () => 
   const directory = makeCase("opencode-uncalled");
   mkdirSync(join(directory, "opencode"));
 
-  const result = await run(directory);
+  const result = await probed(directory);
   const out = output(directory);
 
   expect(result.code).toBe(0);
@@ -2084,22 +2146,32 @@ test("a project that is not one path segment exits 2 before any run directory ex
   expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
 });
 
-test("a relative PATH entry links its commands by absolute path", async () => {
+test("a pinned PATH links a relative entry by absolute path, reads past a missing directory and keeps the first of a repeated command", async () => {
   const directory = hideCase("relative-path");
+  const later = join(temporary, "later-bin");
   mkdirSync(join(temporary, "relative-bin"));
+  mkdirSync(later);
   writeFileSync(join(temporary, "relative-bin/eval-relative-command"), "#!/bin/sh\n", {
     mode: 0o755,
   });
 
+  for (const name of ["cat", "eval-later-command"])
+    writeFileSync(join(later, name), "#!/bin/sh\n", { mode: 0o755 });
+
   const result = await run(directory, [], {
-    PATH: `relative-bin:${env.PATH}`,
+    PATH: `relative-bin:${env.PATH}:${join(temporary, "missing-bin")}:${later}`,
     EVAL_TRANSCRIPT: "hidden",
   });
 
   expect(result.code).toBe(0);
-  expect(readlinkSync(join(output(directory), "bin/eval-relative-command"))).toBe(
+
+  const out = output(directory);
+  expect(readlinkSync(join(out, "bin/eval-relative-command"))).toBe(
     join(realpathSync(temporary), "relative-bin/eval-relative-command"),
   );
+
+  expect(readlinkSync(join(out, "bin/cat"))).toBe(join(toolbox, "cat"));
+  expect(readlinkSync(join(out, "bin/eval-later-command"))).toBe(join(later, "eval-later-command"));
 });
 
 test("a bare dot case name is not a case", async () => {
@@ -2221,7 +2293,7 @@ function codexCase(label: string, hosts = "claude\ncodex\n"): string {
 function codexEnv(): NodeJS.ProcessEnv {
   const bin = join(temporary, "codex-bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "codex"), fakeCodex, { mode: 0o755 });
+  linkScript(join(bin, "codex"), fakeCodex);
   return {
     PATH: `${bin}:${env.PATH}`,
     CODEX_HOME: join(temporary, "operator-codex"),
@@ -3201,7 +3273,7 @@ exit "\${EVAL_AGENT_EXIT:-0}"
 function opencodeEnv(): NodeJS.ProcessEnv {
   const bin = join(temporary, "opencode-bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "opencode"), fakeOpenCode, { mode: 0o755 });
+  linkScript(join(bin, "opencode"), fakeOpenCode);
   return { PATH: `${bin}:${env.PATH}`, EVAL_OPENCODE_LOG: join(temporary, "opencode.log") };
 }
 

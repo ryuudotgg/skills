@@ -15,8 +15,10 @@ import { updateUsage } from "../areas/install.ts";
 import type { Io } from "../io.ts";
 import { tryLock } from "../lock.ts";
 import { dashboardRelease } from "../test/dashboard-release.ts";
-import { fixtureGit, writeFixture } from "../test/fixtures.ts";
+import { fixtureGit, fixtureGitEnv, writeFixture } from "../test/fixtures.ts";
 import { runCommand, suiteEnvironment } from "../test/process.ts";
+import { copyRepo } from "../test/repo-fixtures.ts";
+import { repoTemplate, type RepoLayout } from "../test/repo-template.ts";
 import { updateLock } from "./release.ts";
 import { runUpdate } from "./update.ts";
 
@@ -29,15 +31,18 @@ afterEach(() => {
   for (const path of scratch.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
-type Spec = {
+type History = {
   tags?: readonly string[];
   offMain?: string;
   annotated?: boolean;
   labels?: Record<string, string>;
   brokenDependencies?: string;
+  workspaceFrom?: string;
+};
+
+type Spec = History & {
   unverified?: readonly string[];
   releases?: Record<string, Record<string, unknown> | "missing">;
-  workspaceFrom?: string;
   dashboard?: Record<string, "match" | "mismatch">;
 };
 
@@ -106,17 +111,12 @@ async function releaseAssets(root: string, tag: string, sums?: "match" | "mismat
   return release.assets;
 }
 
-async function fixture(spec: Spec = {}) {
-  const root = mkdtempSync(join(tmpdir(), "renga-update-"));
-  scratch.push(root);
+type Built = RepoLayout & { shas: Record<string, string> };
 
+async function buildHistory(root: string, spec: History): Promise<Built> {
   const seed = join(root, "seed");
   const bare = join(root, "origin.git");
   const clone = join(root, "clone");
-  const stubs = join(root, "gh");
-  const log = join(root, "install.log");
-
-  writeFileSync(log, "");
 
   await fixtureGit(root, ["init", "-q", "-b", "main", seed]);
   await writeFixture(seed, ".gitignore", "node_modules/\n");
@@ -144,11 +144,33 @@ async function fixture(spec: Spec = {}) {
 
   await fixtureGit(root, ["clone", "-q", bare, clone]);
   await fixtureGit(clone, ["reset", "-q", "--hard", "v1.0.0"]);
+
+  return { repo: clone, origin: bare, shas };
+}
+
+async function fixture({ unverified, releases, dashboard, ...history }: Spec = {}) {
+  const root = mkdtempSync(join(tmpdir(), "renga-update-"));
+  scratch.push(root);
+
+  const bare = join(root, "origin.git");
+  const clone = join(root, "clone");
+  const stubs = join(root, "gh");
+  const log = join(root, "install.log");
+
+  writeFileSync(log, "");
+
+  const built = await repoTemplate(fixtureGitEnv(), ["update", history], (at) =>
+    buildHistory(at, history),
+  );
+
+  const { shas } = built;
+  await copyRepo(built, { repo: clone, origin: bare });
+
   await fixtureGit(clone, ["remote", "set-url", "origin", origin]);
   await fixtureGit(clone, ["config", `url.${bare}.insteadOf`, origin]);
 
   for (const [tag, sha] of Object.entries(shas)) {
-    const release = spec.releases?.[tag];
+    const release = releases?.[tag];
     if (release !== "missing")
       await writeFixture(
         stubs,
@@ -159,7 +181,7 @@ async function fixture(spec: Spec = {}) {
           prerelease: false,
           published_at: "2026-10-30T00:00:00Z",
           html_url: url(tag),
-          assets: await releaseAssets(root, tag, spec.dashboard?.[tag]),
+          assets: await releaseAssets(root, tag, dashboard?.[tag]),
           ...release,
         }),
       );
@@ -169,7 +191,7 @@ async function fixture(spec: Spec = {}) {
       `api_--hostname_github.com_repos_ryuudotgg_skills_commits_${sha}`,
       JSON.stringify({
         sha,
-        commit: { verification: { verified: !spec.unverified?.includes(tag) } },
+        commit: { verification: { verified: !unverified?.includes(tag) } },
       }),
     );
   }

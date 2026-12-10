@@ -1,10 +1,13 @@
 import { realpathSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Io } from "../io.ts";
-import { commitFixture, fixtureGit, writeFixture } from "./fixtures.ts";
+import { commitFixture, fixtureGit, fixtureGitEnv, writeFixture } from "./fixtures.ts";
 import { suiteEnvironment } from "./process.ts";
+import { copyRepo } from "./repo-fixtures.ts";
+import { repoTemplate, type RepoLayout } from "./repo-template.ts";
+import { linkScript } from "./shared-script.ts";
 
 export const header = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote";
 
@@ -35,9 +38,25 @@ export async function state(tree: { stub: string }, name: string, content: strin
 }
 
 export async function stub(tree: { directory: string }, tool: string, body: string): Promise<void> {
-  const path = join(tree.directory, "bin", tool);
-  await writeFile(path, `#!/bin/sh\necho "${tool} $*" >> "$STUB/calls"\n${body}\n`);
-  await chmod(path, 0o755);
+  linkScript(
+    join(tree.directory, "bin", tool),
+    `#!/bin/sh\necho "${tool} $*" >> "$STUB/calls"\n${body}\n`,
+  );
+}
+
+async function buildRepo(root: string): Promise<RepoLayout> {
+  const repo = join(root, "Skills");
+  const origin = join(root, "origin.git");
+
+  await fixtureGit(root, ["init", "--quiet", "--bare", "-b", "main", origin]);
+  await fixtureGit(root, ["init", "--quiet", "-b", "main", repo]);
+  await fixtureGit(repo, ["remote", "add", "origin", origin]);
+
+  await writeFixture(repo, "base", "base\n");
+  await commitFixture(repo);
+  await fixtureGit(repo, ["push", "--quiet", "origin", "main"]);
+
+  return { repo, origin };
 }
 
 export async function artifactTree(options: TreeOptions): Promise<ArtifactTree> {
@@ -72,14 +91,9 @@ export async function artifactTree(options: TreeOptions): Promise<ArtifactTree> 
   for (const [tool, body] of Object.entries(options.stubs))
     if (!options.omit?.includes(tool)) await stub(tree, tool, body);
 
-  const origin = join(directory, "origin.git");
-  await fixtureGit(directory, ["init", "--quiet", "--bare", "-b", "main", origin]);
-  await fixtureGit(directory, ["init", "--quiet", "-b", "main", tree.repo]);
-  await fixtureGit(tree.repo, ["remote", "add", "origin", origin]);
+  const built = await repoTemplate(fixtureGitEnv(), ["artifact-tree"], buildRepo);
+  await copyRepo(built, { repo: tree.repo, origin: join(directory, "origin.git") });
 
-  await writeFixture(tree.repo, "base", "base\n");
-  await commitFixture(tree.repo);
-  await fixtureGit(tree.repo, ["push", "--quiet", "origin", "main"]);
   await fixtureGit(tree.repo, ["worktree", "add", "--quiet", "-b", "feat/a", tree.checkout]);
 
   return tree;
