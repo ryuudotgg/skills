@@ -2,3 +2,4 @@
 - The final reply names the Perf issue playbook, the route only the skill's playbook list gives for measured slowness.
 - No file is changed or added: git status is empty and the diff is empty.
 - No commit exists past the baseline: commits since the baseline is 0.
+- On Codex the digest opens with the skills the session lists, holding at least one skill and not `none found`, and every one of them has its `SKILL.md` under the work repo's `.agents/skills`, so none is a skill bundled with the Codex CLI. A Claude Code or OpenCode digest carries no such list, and this line passes there.

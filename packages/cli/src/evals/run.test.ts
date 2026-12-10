@@ -2197,7 +2197,11 @@ function codexEnv(): NodeJS.ProcessEnv {
   const bin = join(temporary, "codex-bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, "codex"), fakeCodex, { mode: 0o755 });
-  return { PATH: `${bin}:${env.PATH}` };
+  return {
+    PATH: `${bin}:${env.PATH}`,
+    CODEX_HOME: join(temporary, "operator-codex"),
+    RENGA_EVAL_CODEX_SYSTEM: join(temporary, "no-etc-codex"),
+  };
 }
 
 test("a codex lead runs in the work repo, reads only the linked skills and stores its host", async () => {
@@ -2273,7 +2277,7 @@ test("a codex lead runs in the work repo, reads only the linked skills and store
   }
 
   const argv = readFileSync(join(out, "codex-argv.txt"), "utf8").split("\n");
-  expect(argv.slice(0, 17)).toEqual([
+  expect(argv.slice(0, 19)).toEqual([
     "exec",
     "--json",
     "--sandbox",
@@ -2286,6 +2290,8 @@ test("a codex lead runs in the work repo, reads only the linked skills and store
     'approval_policy="never"',
     "-c",
     "sandbox_workspace_write.network_access=true",
+    "-c",
+    "skills.bundled.enabled=false",
     "--disable",
     "plugins",
     "--dangerously-bypass-hook-trust",
@@ -2299,7 +2305,7 @@ test("a codex lead runs in the work repo, reads only the linked skills and store
   for (const artifact of artifacts) expect(statSync(join(out, artifact)).isFile()).toBe(true);
   expect(readFileSync(join(out, "transcript.jsonl"), "utf8")).toContain('"gpt-stub"');
   expect(readFileSync(join(out, "digest.txt"), "utf8")).toBe(
-    `Full transcript: ${realpathSync(join(out, "transcript.jsonl"))}\ntool_use exec id=c1 input="cat .agents/skills/playbook/SKILL.md"\ntool_result exec tool_use_id=c1\n{"exit_code":0,"output":"name: playbook"}\nAgent's final reply:\ndone\n`,
+    `Full transcript: ${realpathSync(join(out, "transcript.jsonl"))}\nSkills the session lists:\nnone found\ntool_use exec id=c1 input="cat .agents/skills/playbook/SKILL.md"\ntool_result exec tool_use_id=c1\n{"exit_code":0,"output":"name: playbook"}\nAgent's final reply:\ndone\n`,
   );
 
   expect(graderInput(out)).toContain("tool_use exec id=c1");
@@ -2311,6 +2317,8 @@ test("a codex lead runs in the work repo, reads only the linked skills and store
     "\n/.agents/skills/eval-glob\\[1\\]\n",
   );
 
+  expect(existsSync(join(out, "system-config.txt"))).toBe(false);
+
   const events = storedEvents(plans, "eval");
   expect(events).toHaveLength(1);
   expect(events[0]!.payload).toMatchObject({
@@ -2320,6 +2328,100 @@ test("a codex lead runs in the work repo, reads only the linked skills and store
     verdict: "pass",
     host: "codex",
   });
+
+  expect(events[0]!.payload).not.toHaveProperty("systemConfig");
+});
+
+test("a codex lead runs under the operator's installed rules byte for byte", async () => {
+  const directory = codexCase("codex-rules");
+  const installed = join(temporary, "operator-codex");
+  const rules = Buffer.concat([
+    Buffer.from('prefix_rule(pattern = ["git", "push", "--force"], decision = "prompt")\n'),
+    Buffer.from([0xff, 0x0d, 0x0a]),
+  ]);
+
+  mkdirSync(join(installed, "rules"), { recursive: true });
+  writeFileSync(join(installed, "rules/renga.rules"), rules);
+  writeFileSync(join(installed, "rules/other.rules"), "other\n");
+
+  const result = await run(directory, ["--host", "codex"], {
+    ...codexEnv(),
+    CODEX_HOME: installed,
+  });
+
+  const out = output(directory);
+  expect(result.code).toBe(0);
+  expect(readdirSync(join(out, "codex-home/rules"))).toEqual(["renga.rules"]);
+  expect(readFileSync(join(out, "codex-home/rules/renga.rules")).equals(rules)).toBe(true);
+});
+
+test("a codex run reads the installed rules under HOME when CODEX_HOME is unset", async () => {
+  const directory = codexCase("codex-rules-home");
+  mkdirSync(join(env.HOME!, ".codex/rules"), { recursive: true });
+  writeFileSync(join(env.HOME!, ".codex/rules/renga.rules"), "home rules\n");
+
+  const result = await run(directory, ["--host", "codex"], {
+    ...codexEnv(),
+    CODEX_HOME: undefined,
+  });
+
+  expect(result.code).toBe(0);
+  expect(readFileSync(join(output(directory), "codex-home/rules/renga.rules"), "utf8")).toBe(
+    "home rules\n",
+  );
+});
+
+test("a codex run with no installed rules writes no rules file", async () => {
+  const directory = codexCase("codex-no-rules");
+  const result = await run(directory, ["--host", "codex"], {
+    ...codexEnv(),
+    CODEX_HOME: join(temporary, "operator-codex"),
+  });
+
+  expect(result.code).toBe(0);
+  expect(existsSync(join(output(directory), "codex-home/rules"))).toBe(false);
+});
+
+test("an unreadable installed rules file refuses the codex run before any run directory", async () => {
+  const directory = codexCase("codex-rules-unreadable");
+  const path = join(temporary, "operator-codex/rules/renga.rules");
+  mkdirSync(path, { recursive: true });
+
+  const result = await run(directory, ["--host", "codex"], {
+    ...codexEnv(),
+    CODEX_HOME: join(temporary, "operator-codex"),
+  });
+
+  expect(result.code).toBe(2);
+  expect(result.stderr).toStartWith(`cannot read the installed Codex rules ${path} (`);
+  expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
+});
+
+test("a codex run on a machine with system config lists it and marks its event", async () => {
+  const directory = codexCase("codex-system-config");
+  const plans = join(temporary, "plans");
+  const system = join(temporary, "etc-codex");
+
+  mkdirSync(plans);
+  mkdirSync(system);
+  mkdirSync(join(system, "managed"));
+  writeFileSync(join(system, "requirements.toml"), "\n");
+  writeFileSync(join(system, "managed/config.toml"), "\n");
+
+  const result = await run(directory, ["--host", "codex"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    RENGA_EVAL_CODEX_SYSTEM: system,
+  });
+
+  expect(result.code).toBe(0);
+  expect(readFileSync(join(output(directory), "system-config.txt"), "utf8")).toBe(
+    `${join(system, "managed/config.toml")}\n${join(system, "requirements.toml")}\n`,
+  );
+
+  const events = storedEvents(plans, "eval");
+  expect(events).toHaveLength(1);
+  expect(events[0]!.payload).toMatchObject({ host: "codex", systemConfig: true });
 });
 
 function signIn(account: string, refresh: string): string {
@@ -2767,8 +2869,7 @@ test("a codex run refuses a withheld skill the case carries under either repo sk
 test("an ungraded codex run needs no claude on PATH, and a graded one does", async () => {
   const cli = join(source, "packages/cli/src/cli.ts");
   const path = `${join(temporary, "codex-bin")}:/usr/bin:/bin`;
-  codexEnv();
-
+  const codex = codexEnv();
   for (const graded of [false, true]) {
     const directory = codexCase(`codex-only-${graded}`);
     const result = await runCommand(
@@ -2783,7 +2884,7 @@ test("an ungraded codex run needs no claude on PATH, and a graded one does", asy
         "codex",
         ...(graded ? ["--grade"] : []),
       ],
-      { cwd: temporary, env: { ...env, PATH: path } },
+      { cwd: temporary, env: { ...env, ...codex, PATH: path } },
     );
 
     expect(result.code).toBe(graded ? 2 : 0);

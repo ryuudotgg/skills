@@ -31,7 +31,7 @@ export function evalFrom(payload: unknown): EvalRecord | undefined {
   const record = fields(payload);
   if (!record) return undefined;
 
-  const { case: name, models, roster, exit, verdict, grade, duration, host } = record;
+  const { case: name, models, roster, exit, verdict, grade, duration, host, systemConfig } = record;
   if (!isText(name) || !Array.isArray(models) || !models.every(isText)) return undefined;
   if (typeof roster !== "string" || !Number.isInteger(exit) || !isVerdict(verdict))
     return undefined;
@@ -39,6 +39,7 @@ export function evalFrom(payload: unknown): EvalRecord | undefined {
   if (grade !== null && typeof grade !== "string") return undefined;
   if (typeof duration !== "number" || !Number.isFinite(duration) || duration < 0) return undefined;
   if (host !== undefined && (!isHost(host) || host === "claude")) return undefined;
+  if (systemConfig !== undefined && (systemConfig !== true || host !== "codex")) return undefined;
 
   const parsed: EvalRecord = {
     case: name,
@@ -50,7 +51,8 @@ export function evalFrom(payload: unknown): EvalRecord | undefined {
     duration,
   };
 
-  return host === undefined ? parsed : { ...parsed, host };
+  if (host === undefined) return parsed;
+  return systemConfig ? { ...parsed, host, systemConfig } : { ...parsed, host };
 }
 
 export function evalHost(record: EvalRecord): Host {
