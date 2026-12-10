@@ -194,7 +194,15 @@ function listedSkills(events: RecordObject[]): string[] {
 
 type CodexLines = { lines: string[]; found: number; finalAt: number | null };
 
-function codexLines(events: RecordObject[], final?: RecordObject): CodexLines {
+function lastTaskComplete(events: RecordObject[]): RecordObject | undefined {
+  return events.findLast(
+    (event) =>
+      event.type === "event_msg" && object(event.payload) && event.payload.type === "task_complete",
+  );
+}
+
+function codexLines(events: RecordObject[], label: string): CodexLines {
+  const final = lastTaskComplete(events);
   const lines: string[] = [];
   const tools = new Map<unknown, unknown>();
 
@@ -206,7 +214,7 @@ function codexLines(events: RecordObject[], final?: RecordObject): CodexLines {
 
     if (event === final) {
       finalAt = lines.length;
-      lines.push("Agent's final reply:", contentText(payload.last_agent_message));
+      lines.push(label, contentText(payload.last_agent_message));
       continue;
     }
 
@@ -369,7 +377,7 @@ function subagentLines(dir: string, lead: RecordObject[]): string[] {
       return;
     }
 
-    const own = codexLines(result.events);
+    const own = codexLines(result.events, "Subagent's final reply:");
     const body = own.lines.length ? own.lines : ["rollout holds no replies or tool calls"];
     lines.push(`Full transcript: ${result.shown}`);
 
@@ -398,12 +406,7 @@ function rolloutThread(events: RecordObject[]): string | null {
 
 export function codexDigestText(path: string): string {
   const events = eventsFromFile(path);
-  const final = events.findLast(
-    (event) =>
-      event.type === "event_msg" && object(event.payload) && event.payload.type === "task_complete",
-  );
-
-  const { lines, found, finalAt } = codexLines(events, final);
+  const { lines, found, finalAt } = codexLines(events, "Agent's final reply:");
   if (!found) throw new Error(`${path} holds no replies or tool calls`);
 
   const at = finalAt ?? lines.length;
