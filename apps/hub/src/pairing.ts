@@ -1,4 +1,4 @@
-import { LAYOUT, canonicalJoin, verify, type Id, type JoinRequest } from "@renga/core";
+import { LAYOUT, PROTOCOL, canonicalJoin, verify, type Id, type JoinRequest } from "@renga/core";
 import { Refusal, refusalJson } from "./refusal.ts";
 import { KIB, MEMBER, ok, type Answer, type Context, type Effect, type Route } from "./route.ts";
 import type { Tx } from "./store.ts";
@@ -106,7 +106,7 @@ async function postPair(context: Context): Promise<Effect> {
   const mac = base64(body.mac, "mac", LAYOUT.hash);
   const signature = base64(body.signature, "signature", LAYOUT.signature);
   try {
-    await verify(context.protocol, "join", request.signing, canonicalJoin(request), signature);
+    await verify(PROTOCOL, "join", request.signing, canonicalJoin(request), signature);
   } catch {
     throw new Refusal("join-signature");
   }
@@ -126,7 +126,7 @@ async function postPair(context: Context): Promise<Effect> {
     mac,
     signature,
     expires: Math.min(claimed, now + WEEK),
-    protocol: context.protocol,
+    protocol: PROTOCOL,
   };
 
   return (tx) => {

@@ -12,7 +12,10 @@ say() {
 
 checkout=$(git rev-parse --show-toplevel) || fail 'run it from a checkout of the renga repository'
 bun=$(command -v bun) || fail 'Bun 1.4.0 or newer must be on PATH'
-renga=$checkout/skills/playbook/bin/renga
+# The tree speaks protocol 2 alone, so the history stage runs the last commit that still speaks protocol 1.
+history_ref=${GENERATIONS_HISTORY:-628b0d93b1d40d1dcfdf592b70da64ba3a6d4b44}
+git -C "$checkout" rev-parse --verify --quiet "$history_ref^{commit}" >/dev/null ||
+  fail "no commit $history_ref in this checkout, fetch it or set GENERATIONS_HISTORY"
 
 mkdir -p "/tmp/plans-${PLAN_ID:-verify}"
 root=$(mktemp -d "/tmp/plans-${PLAN_ID:-verify}/generations.XXXXXX")
@@ -42,10 +45,17 @@ finish() {
 trap finish EXIT
 trap 'exit 130' INT TERM
 
+log=$root/hub.log
+mkdir -p "$root/hub" "$root/history"
+
+git -C "$checkout" archive "$history_ref" | tar -x -C "$root/history"
+(cd "$root/history" && "$bun" install --frozen-lockfile >"$root/install.out" 2>&1) ||
+  fail "could not install $history_ref: $(cat "$root/install.out")"
+
+tree=$root/history
+
 port=$("$bun" -e 'const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() }); process.stdout.write(String(server.port)); server.stop(true)')
 url=http://127.0.0.1:$port
-log=$root/hub.log
-mkdir -p "$root/hub"
 
 entries() {
   "$bun" -e '
@@ -59,7 +69,7 @@ entries() {
 start_hub() {
   : >"$log"
   HUB_DATA=$root/hub HUB_LISTEN=127.0.0.1:$port HUB_PROTOCOL_MAX=$1 \
-    "$bun" "$checkout/apps/hub/src/main.ts" >>"$log" 2>&1 &
+    "$bun" "$tree/apps/hub/src/main.ts" >>"$log" 2>&1 &
   hub_pid=$!
 
   tries=0
@@ -83,7 +93,7 @@ as() (
   dir=$root/$1
   shift
   exec env -u RENGA_CONF HOME="$dir/home" PLANS_DIR="$dir/plans" HUB_URL="$url" HUB_NETWORK=local \
-    HUB_KEYS=file "$renga" "$@"
+    HUB_KEYS=file "$tree/skills/playbook/bin/renga" "$@"
 )
 
 requests() {
@@ -148,7 +158,7 @@ quarantined() {
   ' "$root/a/plans/plans.db" "$root/b/plans/plans.db"
 }
 
-say 'history: a hub held at protocol 1, two stores enroll, write and sync'
+say "history: $history_ref runs a hub held at protocol 1, two stores enroll, write and sync"
 
 start_hub 1
 [ "$(curl -fsS "$url/v1/version" | "$bun" -e 'process.stdout.write(String(JSON.parse(await Bun.stdin.text()).max))')" = 1 ] ||
@@ -220,9 +230,10 @@ say "history: $(requests | wc -l | tr -d ' ') requests under protocol 1, no quar
   db.close();
 ' "$root/hub/hub.db" >"$root/history.ids"
 
-say 'wire: the hub starts again without the hold and both stores sync'
+say 'wire: the tree takes over the hub and both stores, which sync'
 
 stop_hub
+tree=$checkout
 start_hub ''
 [ "$(curl -fsS "$url/v1/version" | "$bun" -e 'process.stdout.write(String(JSON.parse(await Bun.stdin.text()).max))')" = 2 ] ||
   fail 'the hub without the hold does not report max 2'

@@ -42,8 +42,8 @@ test("version answers unsigned with the range and the incarnation", async () => 
   const { hub } = await vault();
   const response = await fetch(`${hub.url}/v1/version`);
 
-  expect(await response.text()).toBe(`{"min":1,"max":2,"incarnation":"${hub.incarnation}"}`);
-  expect(response.headers.get("x-skills-incarnation")).toBe(hub.incarnation);
+  expect(await response.text()).toBe(`{"min":2,"max":2,"incarnation":"${hub.incarnation}"}`);
+  expect(response.headers.get("x-renga-incarnation")).toBe(hub.incarnation);
 });
 
 test("refuses a clock more than five minutes off", async () => {
@@ -235,7 +235,7 @@ test("a founded hub refuses a vault post unread", async () => {
 
   await foundVault(hub);
   expect(await headOnly(hub, "/v1/vault", 32 * 1024 * 1024)).toEqual([409, "vault-exists"]);
-  expect(hubLog(hub)).toMatch(/^POST \/v1\/vault 409 - 1$/m);
+  expect(hubLog(hub)).toMatch(/^POST \/v1\/vault 409 - 2$/m);
   expect(await notJson(hub)).toEqual([409, "vault-exists"]);
 }, 15_000);
 
@@ -276,7 +276,7 @@ test("unknown routes, wrong methods, oversized bodies and foreign protocols each
   expect([route.status, route.json.reason]).toEqual([404, "route"]);
   expect([method.status, method.json.reason]).toEqual([405, "method"]);
   expect([large.status, large.json.reason]).toEqual([413, "too-large"]);
-  expect([protocol.status, protocol.text]).toEqual([426, "hub speaks 1..2, this release speaks 9"]);
+  expect([protocol.status, protocol.text]).toEqual([426, "hub speaks 2..2, this release speaks 9"]);
   expect(protocol.incarnation).toBe(hub.incarnation);
 });
 

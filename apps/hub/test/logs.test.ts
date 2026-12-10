@@ -144,7 +144,7 @@ test("an upload aborted mid body logs one aborted line and no internal error", a
 
   const fetched = await send(v.hub, v.founder, "GET", `/v1/blobs/${id}`);
 
-  expect(accessLines(v.hub, `PUT /v1/blobs/${id} `)).toEqual([`PUT /v1/blobs/${id} aborted - 1`]);
+  expect(accessLines(v.hub, `PUT /v1/blobs/${id} `)).toEqual([`PUT /v1/blobs/${id} aborted - 2`]);
   expect(errors).toEqual([]);
   expect(fetched.status).toBe(404);
 });
@@ -167,7 +167,7 @@ test("a fault after the client aborted still writes its diagnostic", async () =>
   await loggedOnce(v.hub, `PUT /v1/blobs/${id} `);
 
   expect(accessLines(v.hub, `PUT /v1/blobs/${id} `)).toEqual([
-    `PUT /v1/blobs/${id} aborted ${v.founder.id} 1`,
+    `PUT /v1/blobs/${id} aborted ${v.founder.id} 2`,
   ]);
 
   expect(errors).toEqual(["hub internal error: Error\n"]);
@@ -186,6 +186,6 @@ test("a plain Error is not aborted: it logs an internal error and a 500", async 
   expect(reply.status).toBe(500);
   expect(errors).toEqual(["hub internal error: Error\n"]);
   expect(accessLines(v.hub, `PUT /v1/blobs/${id} `)).toEqual([
-    `PUT /v1/blobs/${id} 500 ${v.founder.id} 1`,
+    `PUT /v1/blobs/${id} 500 ${v.founder.id} 2`,
   ]);
 });

@@ -2,6 +2,7 @@ import { dirname, join as joinPath } from "node:path";
 import {
   CryptoRefusal,
   Invite,
+  PROTOCOL,
   RECOVERY,
   canonicalJoin,
   decodeInvite,
@@ -82,6 +83,7 @@ export type Deps = {
   readonly out: (line: string) => void;
   readonly quiet?: boolean;
   readonly beforeRename?: BeforeRename;
+  readonly heldGeneration?: Generation;
 };
 
 export class EnrollRefusal extends Error {
@@ -111,13 +113,9 @@ const HUB_SENTENCES: Readonly<Record<string, string>> = {
   "no-vault": "the hub holds no vault yet",
   "chain-moved": "the membership chain moved, run the verb again",
   "chain-fork": "the membership chain moved, run the verb again",
-  "entry-generation":
-    "the hub runs with HUB_PROTOCOL_MAX=1, which refuses this vault's generation 2 entries, start it without that setting",
 };
 
 const MOVED = new Set(["chain-moved", "chain-fork"]);
-
-const UNSWITCHED = new Set([...MOVED, "entry-generation"]);
 
 const CRYPTO_SENTENCES: Partial<Record<CryptoRefusal["reason"], string>> = {
   "chain-root": "the hub's founding entry is not this vault's",
@@ -517,7 +515,7 @@ export async function init(
   }
 
   const { device, keys } = await deviceFor(deps, local, undefined);
-  const founding = client.protocol;
+  const founding = deps.heldGeneration ?? PROTOCOL;
   const secret = recoverySecret();
   const recovery = await recoveryKeys(founding, secret);
   const key = epochKey(1);
@@ -661,16 +659,16 @@ export async function settle(deps: Deps, start: Enrolled): Promise<Enrolled> {
   return current;
 }
 
-function behind(current: Enrolled): Generation | undefined {
-  const spoken = current.client.protocol;
-  return generationOf(current.membership) < spoken ? spoken : undefined;
+function behind(deps: Deps, current: Enrolled): Generation | undefined {
+  const writes = deps.heldGeneration ?? PROTOCOL;
+  return generationOf(current.membership) < writes ? writes : undefined;
 }
 
 export async function switchVault(deps: Deps, start: Enrolled): Promise<Enrolled> {
-  if (behind(start) === undefined) return start;
+  if (behind(deps, start) === undefined) return start;
 
   const draft: Draft = async (latest) => {
-    const generation = behind(latest);
+    const generation = behind(deps, latest);
     if (generation === undefined) return undefined;
 
     const key = epochKey(latest.membership.checkpoint.epoch + 1);
@@ -681,7 +679,7 @@ export async function switchVault(deps: Deps, start: Enrolled): Promise<Enrolled
   try {
     posted = await post(deps, start, draft, false);
   } catch (error) {
-    if (!(error instanceof HubRefusal) || !UNSWITCHED.has(error.reason)) throw error;
+    if (!(error instanceof HubRefusal) || !MOVED.has(error.reason)) throw error;
     return pull(deps, start);
   }
 
@@ -807,23 +805,14 @@ async function postJoin(
   };
 
   const mac = base64(await joinMac(invite.secret, request));
-  const bodyUnder = async (protocol: Generation) => ({
+  const body = {
     request: { ...request, signing: base64(request.signing), wrapping: base64(request.wrapping) },
     mac,
-    signature: base64(await sign(protocol, "join", keys.sign, canonicalJoin(request))),
+    signature: base64(await sign(PROTOCOL, "join", keys.sign, canonicalJoin(request))),
     expires: invite.expires,
-  });
+  };
 
-  const signed = client.protocol;
-  try {
-    await client.call("POST", "/v1/pair", await bodyUnder(signed), undefined);
-  } catch (error) {
-    const renegotiated = client.protocol !== signed;
-    if (!(error instanceof HubRefusal) || error.reason !== "join-signature" || !renegotiated)
-      throw error;
-
-    await client.call("POST", "/v1/pair", await bodyUnder(client.protocol), undefined);
-  }
+  await client.call("POST", "/v1/pair", body, undefined);
 }
 
 async function verifyJoined(

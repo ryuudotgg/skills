@@ -7,8 +7,10 @@ if (import.meta.main) {
     data: process.env.HUB_DATA ?? "/data",
     listen: process.env.HUB_LISTEN ?? ":8080",
     log: (line) => process.stdout.write(`${line}\n`),
-    protocolMax: process.env.HUB_PROTOCOL_MAX,
   });
+
+  if ((process.env.HUB_PROTOCOL_MAX ?? "") !== "")
+    process.stdout.write("hold ignored, this hub speaks protocol 2 alone\n");
 
   for (const signal of ["SIGINT", "SIGTERM"] as const)
     process.once(signal, () => {

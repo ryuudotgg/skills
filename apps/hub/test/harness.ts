@@ -32,11 +32,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, setSystemTime } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  startHubFixture,
-  type HubFixture,
-  type HubFixtureOptions,
-} from "../../../packages/cli/src/test/hub-fixture.ts";
+import { startHubFixture, type HubFixture } from "../../../packages/cli/src/test/hub-fixture.ts";
 import { ChainMemo } from "../src/chain.ts";
 import { SKEW } from "../src/store.ts";
 import { toBase64 } from "../src/wire.ts";
@@ -60,12 +56,7 @@ export type Vault = {
   readonly keys: EpochKey[];
   entries: Bytes[];
   membership: Membership;
-  wire?: Generation;
 };
-
-export function spoken(vault: Vault): SignOptions | undefined {
-  return vault.wire === undefined ? undefined : { wire: vault.wire };
-}
 
 export type Prepared = {
   readonly method: string;
@@ -149,7 +140,7 @@ export async function prepare(
   options: SignOptions = {},
 ): Promise<Prepared> {
   const text = body === undefined ? "" : JSON.stringify(body);
-  const wire = options.wire ?? 1;
+  const wire = options.wire ?? 2;
   const prefix = NAMES[wire].header;
   const protocol = options.protocol ?? String(wire);
   const headers: Record<string, string> = {
@@ -207,7 +198,7 @@ export async function deliver(hub: HubFixture, prepared: Prepared): Promise<Repl
     status: response.status,
     text,
     json,
-    incarnation: response.headers.get("x-skills-incarnation"),
+    incarnation: response.headers.get("x-renga-incarnation"),
     headers: response.headers,
   };
 }
@@ -284,14 +275,10 @@ export async function extend(
   entry: Bytes,
   signer: Signer = vault.founder,
 ): Promise<Reply> {
-  const reply = await send(
-    vault.hub,
-    signer,
-    "POST",
-    "/v1/membership",
-    { from: vault.entries.length, entries: [toBase64(entry)] },
-    spoken(vault),
-  );
+  const reply = await send(vault.hub, signer, "POST", "/v1/membership", {
+    from: vault.entries.length,
+    entries: [toBase64(entry)],
+  });
 
   if (reply.status === 200) await adopt(vault, entry);
   return reply;
@@ -378,14 +365,9 @@ export async function push(
   events: readonly AuthoredEvent[],
   history = false,
 ): Promise<Reply> {
-  return send(
-    vault.hub,
-    device,
-    "POST",
-    history ? "/v1/events?history=1" : "/v1/events",
-    { events: events.map(wire) },
-    spoken(vault),
-  );
+  return send(vault.hub, device, "POST", history ? "/v1/events?history=1" : "/v1/events", {
+    events: events.map(wire),
+  });
 }
 
 export async function sealBlob(key: EpochKey, id: Id, content: string): Promise<string> {
@@ -402,7 +384,7 @@ export async function joinBody(
   device: Device,
   invite: Id,
   expires = Date.now() + 60 * 60 * 1000,
-  domain: Generation = 1,
+  domain: Generation = 2,
 ) {
   const request = {
     invite,
@@ -432,8 +414,8 @@ export function hubPool() {
     await Promise.all(hubs.splice(0).map((hub) => hub.stop()));
   });
 
-  const hub = async (options?: HubFixtureOptions) => {
-    const started = await startHubFixture(options);
+  const hub = async () => {
+    const started = await startHubFixture();
     hubs.push(started);
     return started;
   };

@@ -19,12 +19,9 @@ import {
   count,
   currentKey,
   extend,
-  hubLog,
   hubPool,
-  overlapped,
   push,
   send,
-  spoken,
   wire,
   type Device,
   type Vault,
@@ -32,7 +29,7 @@ import {
 import { STORE_VERSION } from "../src/store.ts";
 import { toBase64 } from "../src/wire.ts";
 
-const { hub: freshHub, vault } = hubPool();
+const { vault } = hubPool();
 
 const KEPT = ["meta", "membership", "events", "blobs", "tombstones"] as const;
 
@@ -103,7 +100,6 @@ async function switchVault(v: Vault): Promise<Bytes> {
     v.membership,
   );
 
-  v.wire = 2;
   const reply = await extend(v, entry);
   if (reply.status !== 200) throw new Error(`the switch failed: ${reply.text}`);
 
@@ -143,28 +139,14 @@ test("an entry, an event and a blob under generation 2 read back byte for byte",
   const blob = await blobUnder(2, currentKey(v));
 
   const pushed = await push(v, v.founder, [event]);
-  const stored = await send(
-    v.hub,
-    v.founder,
-    "PUT",
-    `/v1/blobs/${blob.id}`,
-    {
-      envelope: toBase64(blob.envelope),
-    },
-    spoken(v),
-  );
+  const stored = await send(v.hub, v.founder, "PUT", `/v1/blobs/${blob.id}`, {
+    envelope: toBase64(blob.envelope),
+  });
 
-  const membership = await send(
-    v.hub,
-    v.founder,
-    "GET",
-    "/v1/membership?after=1",
-    undefined,
-    spoken(v),
-  );
+  const membership = await send(v.hub, v.founder, "GET", "/v1/membership?after=1", undefined);
 
-  const events = await send(v.hub, v.founder, "GET", "/v1/events", undefined, spoken(v));
-  const fetched = await send(v.hub, v.founder, "GET", `/v1/blobs/${blob.id}`, undefined, spoken(v));
+  const events = await send(v.hub, v.founder, "GET", "/v1/events", undefined);
+  const fetched = await send(v.hub, v.founder, "GET", `/v1/blobs/${blob.id}`, undefined);
 
   expect([pushed.status, stored.status]).toEqual([200, 201]);
   expect(membership.json.entries).toEqual([toBase64(entry)]);
@@ -179,7 +161,7 @@ test("generation 1 history still pushes after the switch", async () => {
 
   const after = await eventUnder(2, v.founder, currentKey(v));
   const pushed = await push(v, v.founder, [before, after], true);
-  const events = await send(v.hub, v.founder, "GET", "/v1/events", undefined, spoken(v));
+  const events = await send(v.hub, v.founder, "GET", "/v1/events", undefined);
 
   expect(pushed.status).toBe(200);
   expect(events.json.events).toEqual([
@@ -191,30 +173,16 @@ test("generation 1 history still pushes after the switch", async () => {
 test("a blob is refused when its marker is not its epoch's generation", async () => {
   const v = await vault();
   const early = await blobUnder(2, currentKey(v));
-  const refusedEarly = await send(
-    v.hub,
-    v.founder,
-    "PUT",
-    `/v1/blobs/${early.id}`,
-    {
-      envelope: toBase64(early.envelope),
-    },
-    spoken(v),
-  );
+  const refusedEarly = await send(v.hub, v.founder, "PUT", `/v1/blobs/${early.id}`, {
+    envelope: toBase64(early.envelope),
+  });
 
   await switchVault(v);
 
   const late = await blobUnder(1, currentKey(v));
-  const refusedLate = await send(
-    v.hub,
-    v.founder,
-    "PUT",
-    `/v1/blobs/${late.id}`,
-    {
-      envelope: toBase64(late.envelope),
-    },
-    spoken(v),
-  );
+  const refusedLate = await send(v.hub, v.founder, "PUT", `/v1/blobs/${late.id}`, {
+    envelope: toBase64(late.envelope),
+  });
 
   expect([refusedEarly.status, refusedEarly.json.reason, refusedEarly.json.epoch]).toEqual([
     409,
@@ -243,16 +211,9 @@ test("marker 3 is refused as envelope-version and stores no row", async () => {
   );
 
   const pushed = await push(v, v.founder, [{ ...event, envelope: withMarker(event.envelope, 3) }]);
-  const stored = await send(
-    v.hub,
-    v.founder,
-    "PUT",
-    `/v1/blobs/${blob.id}`,
-    {
-      envelope: toBase64(withMarker(blob.envelope, 3)),
-    },
-    spoken(v),
-  );
+  const stored = await send(v.hub, v.founder, "PUT", `/v1/blobs/${blob.id}`, {
+    envelope: toBase64(withMarker(blob.envelope, 3)),
+  });
 
   const extended = await extend(v, withMarker(entry, 3));
 
@@ -272,18 +233,11 @@ test("a store from main keeps its generation 1 rows and takes generation 2 besid
   await push(v, v.founder, [event]);
 
   for (const put of [blob, gone])
-    await send(
-      v.hub,
-      v.founder,
-      "PUT",
-      `/v1/blobs/${put.id}`,
-      {
-        envelope: toBase64(put.envelope),
-      },
-      spoken(v),
-    );
+    await send(v.hub, v.founder, "PUT", `/v1/blobs/${put.id}`, {
+      envelope: toBase64(put.envelope),
+    });
 
-  await send(v.hub, v.founder, "DELETE", `/v1/blobs/${gone.id}`, { event: event.id }, spoken(v));
+  await send(v.hub, v.founder, "DELETE", `/v1/blobs/${gone.id}`, { event: event.id });
 
   const before = readRows(v.hub.dir);
   await v.hub.restart({ stopped: asStoreZero });
@@ -293,25 +247,11 @@ test("a store from main keeps its generation 1 rows and takes generation 2 besid
   const later = await eventUnder(2, v.founder, currentKey(v));
   const pushed = await push(v, v.founder, [later]);
   const fresh = await blobUnder(2, currentKey(v));
-  const stored = await send(
-    v.hub,
-    v.founder,
-    "PUT",
-    `/v1/blobs/${fresh.id}`,
-    {
-      envelope: toBase64(fresh.envelope),
-    },
-    spoken(v),
-  );
+  const stored = await send(v.hub, v.founder, "PUT", `/v1/blobs/${fresh.id}`, {
+    envelope: toBase64(fresh.envelope),
+  });
 
-  const fetched = await send(
-    v.hub,
-    v.founder,
-    "GET",
-    `/v1/blobs/${fresh.id}`,
-    undefined,
-    spoken(v),
-  );
+  const fetched = await send(v.hub, v.founder, "GET", `/v1/blobs/${fresh.id}`, undefined);
 
   const after = readRows(v.hub.dir);
 
@@ -375,71 +315,17 @@ async function versionOf(v: Vault): Promise<[unknown, unknown]> {
   return [body.min, body.max];
 }
 
-test("a switched vault makes the hub speak 2..2 and answer protocol 1 with the 426", async () => {
+test("a hub speaks 2..2 before and after the switch and answers protocol 1 with the 426", async () => {
   const v = await vault();
-  expect(await versionOf(v)).toEqual([1, 2]);
+  const before = await send(v.hub, v.founder, "GET", "/v1/leases", undefined, { wire: 1 });
+  expect(await versionOf(v)).toEqual([2, 2]);
 
   await switchVault(v);
-  const old = await send(v.hub, v.founder, "GET", "/v1/leases", undefined, { wire: 1 });
-  const current = await send(v.hub, v.founder, "GET", "/v1/leases", undefined, spoken(v));
+  const after = await send(v.hub, v.founder, "GET", "/v1/leases", undefined, { wire: 1 });
+  const current = await send(v.hub, v.founder, "GET", "/v1/leases");
 
   expect(await versionOf(v)).toEqual([2, 2]);
-  expect([old.status, old.text]).toEqual([426, "hub speaks 2..2, this release speaks 1"]);
+  expect([before.status, before.text]).toEqual([426, "hub speaks 2..2, this release speaks 1"]);
+  expect([after.status, after.text]).toEqual([426, "hub speaks 2..2, this release speaks 1"]);
   expect(current.status).toBe(200);
-});
-
-test("a hub held at protocol 1 whose vault switched ignores the hold and logs it", async () => {
-  const v = await vault();
-  await switchVault(v);
-  await v.hub.restart({ protocolMax: "1" });
-
-  const reply = await send(v.hub, v.founder, "GET", "/v1/leases", undefined, spoken(v));
-
-  expect(await versionOf(v)).toEqual([2, 2]);
-  expect(reply.status).toBe(200);
-  expect(hubLog(v.hub)).toContain("hold ignored, the vault is at generation 2\n");
-});
-
-test("an entry above the request's protocol is refused on the membership and vault routes", async () => {
-  const v = await vault();
-  const key = epochKey(currentKey(v).epoch + 1);
-  const signer = { kind: "device" as const, id: v.founder.id, keys: v.founder.sign };
-  const entry = await signEntry(2, signer, { kind: "epoch", key }, v.membership);
-
-  const extended = await extend(v, entry);
-  expect([extended.status, extended.json.reason, extended.json.entry]).toEqual([
-    409,
-    "entry-generation",
-    1,
-  ]);
-
-  expect(count(v.hub, "membership")).toBe(1);
-  expect(await versionOf(v)).toEqual([1, 2]);
-
-  const fresh = await freshHub();
-  const chain = { code: fresh.initCode, entries: [...v.entries, entry].map(toBase64) };
-  const under1 = await send(fresh, undefined, "POST", "/v1/vault", chain);
-  const under2 = await send(fresh, undefined, "POST", "/v1/vault", chain, { wire: 2 });
-
-  expect([under1.status, under1.json.reason]).toEqual([409, "entry-generation"]);
-  expect(under2.status).toBe(201);
-});
-
-test("a protocol 1 request in flight when the vault switches is answered with the 426", async () => {
-  const v = await vault();
-  const key = epochKey(currentKey(v).epoch + 1);
-  const signer = { kind: "device" as const, id: v.founder.id, keys: v.founder.sign };
-  const entry = await signEntry(2, signer, { kind: "epoch", key }, v.membership);
-
-  const switching = async () => {
-    v.wire = 2;
-    const reply = await extend(v, entry);
-    if (reply.status !== 200) throw new Error(`the switch failed: ${reply.text}`);
-  };
-
-  const reply = await overlapped([switching], () =>
-    send(v.hub, v.founder, "GET", "/v1/membership?after=0", undefined, { wire: 1 }),
-  );
-
-  expect([reply.status, reply.text]).toEqual([426, "hub speaks 2..2, this release speaks 1"]);
 });

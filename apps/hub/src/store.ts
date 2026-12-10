@@ -125,7 +125,10 @@ export function openStore(
   db.exec("PRAGMA foreign_keys = OFF");
 
   try {
-    db.transaction(() => migrate(db, log)).immediate();
+    db.transaction(() => {
+      migrate(db, log);
+      db.run("DELETE FROM pending WHERE protocol = 1");
+    }).immediate();
   } catch (error) {
     db.close();
     throw error;

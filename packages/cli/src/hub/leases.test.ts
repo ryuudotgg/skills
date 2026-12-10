@@ -35,6 +35,7 @@ import {
   enroll,
   enrolledPair,
   hub,
+  lift,
   machine,
   sync,
   syncedPair,
@@ -671,9 +672,9 @@ test("a start whose landed PUT lost its answer replays it, and abandon releases 
 });
 
 test("a lease taken before the switch is renewed and released by its holder, then another device takes it", async () => {
-  const fixture = await startHubFixture({ protocolMax: "1" });
+  const fixture = await startHubFixture();
   cleanup.push(() => fixture.stop());
-  const { a, b } = await syncedPair(fixture);
+  const { a, b } = await syncedPair(fixture, undefined, true);
 
   const before = await openLeaser(a.deps, fixture.url);
   const key = await keyFor(before, "Skills", "001");
@@ -684,7 +685,7 @@ test("a lease taken before the switch is renewed and released by its holder, the
   const taken = (await hubLeases(before.call)).get(key);
   if (taken === undefined) throw new Error("A took no lease");
 
-  await fixture.restart({ protocolMax: "2" });
+  lift(a, b);
   expect(await sync(a, fixture.url)).toContain("vault now at generation 2");
   expect(await sync(b, fixture.url)).toContain("vault now at generation 2");
 

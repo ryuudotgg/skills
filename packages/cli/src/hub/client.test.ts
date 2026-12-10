@@ -20,8 +20,8 @@ function recording(): { fetcher: Fetch; seen: { url: string; host: string | null
   const fetcher: Fetch = async (url, init) => {
     seen.push({ url, host: new Headers(init.headers).get("host") });
     return Response.json(
-      { min: 1, max: 1, incarnation: INCARNATION },
-      { headers: { "x-skills-incarnation": INCARNATION } },
+      { min: 2, max: 2, incarnation: INCARNATION },
+      { headers: { "x-renga-incarnation": INCARNATION } },
     );
   };
 
@@ -63,7 +63,7 @@ test("public mode refuses plain http", async () => {
 test("a body that stalls past the deadline rejects with the client's timeout sentence", async () => {
   const stalling: Fetch = async (url, init) => {
     if (url.endsWith("/v1/version"))
-      return Response.json({ min: 1, max: 1, incarnation: INCARNATION });
+      return Response.json({ min: 2, max: 2, incarnation: INCARNATION });
 
     const body = new ReadableStream({
       start(controller) {
@@ -72,7 +72,7 @@ test("a body that stalls past the deadline rejects with the client's timeout sen
       },
     });
 
-    return new Response(body, { headers: { "x-skills-incarnation": INCARNATION } });
+    return new Response(body, { headers: { "x-renga-incarnation": INCARNATION } });
   };
 
   const client = await connect(
@@ -94,7 +94,7 @@ test("a request whose injected timeout fires rejects with the client's timeout s
   const reached = Promise.withResolvers<void>();
   const waiting: Fetch = async (url, init) => {
     if (url.endsWith("/v1/version"))
-      return Response.json({ min: 1, max: 1, incarnation: INCARNATION });
+      return Response.json({ min: 2, max: 2, incarnation: INCARNATION });
 
     reached.resolve();
     return new Promise((_, reject) => {
@@ -117,7 +117,7 @@ test("a connect whose injected clock stands past its deadline refuses before any
   let requests = 0;
   const fetcher: Fetch = async () => {
     requests++;
-    return Response.json({ min: 1, max: 1, incarnation: INCARNATION });
+    return Response.json({ min: 2, max: 2, incarnation: INCARNATION });
   };
 
   const clock = { now: () => 2_000, timeout: () => new AbortController().signal };
@@ -175,8 +175,8 @@ test("a signed call answered without the incarnation header is parsed once and n
 
     if (path === "/v1/version")
       return Response.json(
-        { min: 1, max: 1, incarnation: served },
-        { headers: { "x-skills-incarnation": served } },
+        { min: 2, max: 2, incarnation: served },
+        { headers: { "x-renga-incarnation": served } },
       );
 
     return answer();
@@ -193,12 +193,12 @@ test("a signed call answered without the incarnation header is parsed once and n
   served = OTHER;
   let refused = false;
   answer = () => {
-    if (refused) return Response.json({}, { headers: { "x-skills-incarnation": OTHER } });
+    if (refused) return Response.json({}, { headers: { "x-renga-incarnation": OTHER } });
 
     refused = true;
     return Response.json(
       { reason: "incarnation", message: "stale incarnation" },
-      { status: 401, headers: { "x-skills-incarnation": OTHER } },
+      { status: 401, headers: { "x-renga-incarnation": OTHER } },
     );
   };
 
@@ -220,14 +220,14 @@ async function carries(
     method: (init.method ?? "GET") as "GET" | "POST" | "PUT" | "DELETE",
     path,
     body: new TextEncoder().encode(typeof init.body === "string" ? init.body : ""),
-    time: Number(headers.get("x-skills-time")),
+    time: Number(headers.get("x-renga-time")),
     device: signer.device,
     incarnation: parseId(incarnation),
   });
 
-  const signature = Buffer.from(headers.get("x-skills-signature") ?? "", "base64");
+  const signature = Buffer.from(headers.get("x-renga-signature") ?? "", "base64");
   try {
-    await verify(1, "request", signer.keys.publicKey, message, signature);
+    await verify(2, "request", signer.keys.publicKey, message, signature);
     return true;
   } catch {
     return false;
@@ -244,12 +244,12 @@ function replacedHub(
   const fetcher: Fetch = async (url, init) => {
     const path = new URL(url).pathname;
     const serving = served;
-    const headers = { "x-skills-incarnation": serving };
+    const headers = { "x-renga-incarnation": serving };
     const attempt = (attempts.get(path) ?? 0) + 1;
     attempts.set(path, attempt);
 
     if (path === "/v1/version")
-      return Response.json({ min: 1, max: 1, incarnation: serving }, { headers });
+      return Response.json({ min: 2, max: 2, incarnation: serving }, { headers });
 
     await hold(path, attempt);
 
@@ -325,7 +325,7 @@ test("a signed call refused under the incarnation it was sent with is never rese
 test("a body that breaks off mid read rejects as the hub being unreachable", async () => {
   const breaking: Fetch = async (url) => {
     if (url.endsWith("/v1/version"))
-      return Response.json({ min: 1, max: 1, incarnation: INCARNATION });
+      return Response.json({ min: 2, max: 2, incarnation: INCARNATION });
 
     const body = new ReadableStream({
       start(controller) {
@@ -334,7 +334,7 @@ test("a body that breaks off mid read rejects as the hub being unreachable", asy
       },
     });
 
-    return new Response(body, { headers: { "x-skills-incarnation": INCARNATION } });
+    return new Response(body, { headers: { "x-renga-incarnation": INCARNATION } });
   };
 
   const client = await connect("https://hub.example", "public", breaking);
@@ -358,9 +358,9 @@ test("a call given its own deadline arms the incarnation refresh and the resend 
   let served = INCARNATION;
   let refused = false;
   const fetcher: Fetch = async (url) => {
-    const headers = { "x-skills-incarnation": served };
+    const headers = { "x-renga-incarnation": served };
     if (url.endsWith("/v1/version"))
-      return Response.json({ min: 1, max: 1, incarnation: served }, { headers });
+      return Response.json({ min: 2, max: 2, incarnation: served }, { headers });
 
     if (refused) return Response.json({}, { headers });
 
@@ -386,7 +386,7 @@ function speaking(max: number): { fetcher: Fetch; sent: string[][] } {
 
     return Response.json(
       { min: 1, max, incarnation: INCARNATION },
-      { headers: { [max === 1 ? "x-skills-incarnation" : "x-renga-incarnation"]: INCARNATION } },
+      { headers: { "x-renga-incarnation": INCARNATION } },
     );
   };
 
@@ -401,26 +401,19 @@ test("a hub that speaks protocol 2 gets only x-renga- headers after the version 
   await client.call("GET", "/v1/membership?after=0", undefined, signer);
   await client.call("POST", "/v1/pair", {}, undefined);
 
-  expect(client.protocol).toBe(2);
   expect(sent).toEqual([
     ["x-renga-device", "x-renga-protocol", "x-renga-signature", "x-renga-time"],
     ["x-renga-protocol"],
   ]);
 });
 
-test("a hub that speaks only protocol 1 gets only x-skills- headers after the version request", async () => {
-  const signer = { device: randomId(), keys: await signingKeys() };
+test("a hub that speaks only protocol 1 stops the verb before any request", async () => {
   const { fetcher, sent } = speaking(1);
-  const client = await connect("https://hub.example", "public", fetcher);
+  const refused = connect("https://hub.example", "public", fetcher);
 
-  await client.call("GET", "/v1/membership?after=0", undefined, signer);
-  await client.call("POST", "/v1/pair", {}, undefined);
-
-  expect(client.protocol).toBe(1);
-  expect(sent).toEqual([
-    ["x-skills-device", "x-skills-protocol", "x-skills-signature", "x-skills-time"],
-    ["x-skills-protocol"],
-  ]);
+  await expect(refused).rejects.toBeInstanceOf(Offline);
+  await expect(refused).rejects.toThrow(/^hub speaks 1\.\.1, this release speaks 2$/);
+  expect(sent).toEqual([]);
 });
 
 test("a hub past this release's highest protocol stops the verb naming that highest", async () => {
@@ -431,7 +424,7 @@ test("a hub past this release's highest protocol stops the verb naming that high
   await expect(refused).rejects.toThrow(/^hub speaks 3\.\.3, this release speaks 2$/);
 });
 
-test("a hub that drops to protocol 1 mid session is asked again and the request resent under 1", async () => {
+test("a hub that drops to protocol 1 mid session is asked again and stops the verb", async () => {
   const signer = { device: randomId(), keys: await signingKeys() };
   const sent: string[] = [];
   let max = 2;
@@ -454,12 +447,9 @@ test("a hub that drops to protocol 1 mid session is asked again and the request 
   const client = await connect("https://hub.example", "public", fetcher);
   max = 1;
 
-  expect(await client.call("GET", "/v1/events", undefined, signer)).toEqual({});
-  expect(client.protocol).toBe(1);
-  expect(sent).toEqual([
-    "/v1/version",
-    "/v1/events x-renga-",
-    "/v1/version",
-    "/v1/events x-skills-",
-  ]);
+  await expect(client.call("GET", "/v1/events", undefined, signer)).rejects.toThrow(
+    /^hub speaks 1\.\.1, this release speaks 2$/,
+  );
+
+  expect(sent).toEqual(["/v1/version", "/v1/events x-renga-", "/v1/version"]);
 });

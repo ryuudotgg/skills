@@ -32,7 +32,6 @@ const HUB_REASONS = {
   "sequence-taken": [409, "the author already used that sequence for another event"],
   "epoch-ahead": [409, "the envelope is sealed under an epoch the chain has not started"],
   "envelope-generation": [409, "the envelope names another generation than its epoch's"],
-  "entry-generation": [409, "the entry names a later generation than the request's protocol"],
   "blob-conflict": [409, "the hub holds other bytes under that blob id"],
   "tombstone-event": [409, "the hub holds no event by that id"],
   "lease-held": [409, "another device holds the lease"],
