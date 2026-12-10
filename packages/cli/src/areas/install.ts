@@ -4,7 +4,8 @@ import type { Area } from "../registry.ts";
 // A fixed 4 starved the 3 core macOS runner: --parallel already runs a worker per core.
 const concurrentCases = Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2)));
 
-export const testUsage = "renga test [--all | --list | <name>...] [--jobs <n>]";
+export const testUsage =
+  "renga test [--all | --list | <name>...] [--jobs <n>] [--budget <seconds>]";
 
 export const updateUsage = "renga update [--check]";
 
@@ -136,6 +137,8 @@ export const install: Area = {
         "ok <n> suites",
         "ok <n> suites, <m> flaky",
         "FAIL <k> of <n> suites",
+        "FAIL budget <seconds>s, limit <limit>s",
+        "slow <seconds>s <file>",
         "<name>",
       ],
       async run(args, ctx) {
