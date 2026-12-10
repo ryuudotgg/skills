@@ -12,12 +12,12 @@
 
    **Fast path.** The `effort` column of the item's `index.tsv` row decides which of the copied steps run. Around three plans in five are XS or S, and walking the full route for one of those is where a fifteen minute task turns into an hour.
 
-   | effort | `how` | `architect`                     | design opinion                                  | implementation                                      | review arms                                                                     | comment sweep   |
-   | ------ | ----- | ------------------------------- | ----------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------- | --------------- |
-   | XS     | skip  | skip                            | none                                            | the lead; arm tier luna if mechanical, else terra   | the review arm                                                                  | hooks only      |
-   | S      | skip  | skip                            | none                                            | the lead; arm tier terra                            | the review arm                                                                  | hooks only      |
-   | M      | run   | run unless the shape is settled | `opus-review` on the design                     | the lead; arm tier terra, sol if the change is hard | the review arm and `opus-review`                                                | `comment-sicko` |
-   | L      | run   | run                             | `opus-review` or `fable-judgment` on the design | the lead; arm tier sol, astra on critical work      | the review arm and `opus-review`, plus `interrogate` if the design is contested | `comment-sicko` |
+   | effort | `how` | `architect` | design opinion | implementation | review arms | comment sweep |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | XS | skip | skip | none | the lead; arm tier luna if mechanical, else terra | the review arm | hooks only |
+   | S | skip | skip | none | the lead; arm tier terra | the review arm | hooks only |
+   | M | run | run unless the shape is settled | `opus-review` on the design | the lead; arm tier terra, sol if the change is hard | the review arm and `opus-review` | `comment-sicko` |
+   | L | run | run | `opus-review` or `fable-judgment` on the design | the lead; arm tier sol, astra on critical work | the review arm and `opus-review`, plus `interrogate` if the design is contested | `comment-sicko` |
 
    The design opinion runs before implementation and the review arms after it, so they are never the same spawn. Each cell is exhaustive, not a menu to draw from. The lead writes the code on every row. The arm tier is not a choice: it applies only when the playbook skill's `references/codex-arms.md` **Implementation** sends work to an arm. Run `../bin/renga arms`, relative to this file, by its absolute path before the first edit, test files included: an `implementation=` family other than `lead` gives every implementation edit, its tests included, to that arm. An implementation arm is neither a design opinion nor a review arm. A tier arm goes where the playbook skill's `references/codex-arms.md` **Roster** sends it, and is a Task subagent only as its Claude fallback. A spawn or arm the row does not name is the cost these rows exist to cut.
 

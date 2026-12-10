@@ -37,7 +37,7 @@ Outside class 1 a probe beats the ask, handing the human a result to react to in
 Read a principle's skill (`principle-<slug>`, also `/principle-<slug>`) in full before applying it.
 
 | principle | when | rule |
-| -------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------- |
+| --- | --- | --- |
 | principle-laziness-protocol | refactoring, diff size, new layers | smallest change, delete first |
 | principle-foundational-thinking | before writing logic | data structures first |
 | principle-redesign-from-first-principles | a new requirement | redesign as if foundational |
@@ -55,6 +55,7 @@ Read a principle's skill (`principle-<slug>`, also `/principle-<slug>`) in full 
 | principle-separate-before-serializing-shared-state | concurrent writers | eliminate sharing first |
 | principle-prove-it-works | before declaring done | verify the real artifact |
 | principle-explain-the-number | before measuring, trusting or using a number | name the limiter, check what it measured |
+| principle-make-each-test-earn-its-place | before adding a test, or changing behavior a test pins | sole guard of a real bug, else no test |
 | principle-test-behavior-not-implementation | writing, changing or keeping a test | fail on broken behavior, not new internals |
 | principle-fix-root-causes | debugging | reproduce, ask why to the root |
 | principle-attack-the-premise | two fixes on one premise failed the same gate | write down and test it before retrying |

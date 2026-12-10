@@ -30,6 +30,7 @@ const groups = [
       "principle-foundational-thinking",
       "principle-guard-the-context-window",
       "principle-laziness-protocol",
+      "principle-make-each-test-earn-its-place",
       "principle-make-operations-idempotent",
       "principle-migrate-callers-then-delete-legacy-apis",
       "principle-minimize-reader-load",
