@@ -39,6 +39,7 @@ import { commitBaseline } from "./baseline.ts";
 import {
   handBack,
   installedRules,
+  keyringSignIn,
   prepareCodex,
   recordSystemConfig,
   saveRollout,
@@ -270,6 +271,9 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
 
   const rules = host === "codex" ? installedRules(process.env) : null;
   if (typeof rules === "string") return reject(rules);
+
+  const keyring = host === "codex" ? keyringSignIn(process.env) : null;
+  if (keyring) return reject(keyring);
 
   const shell = loginShell();
   if (

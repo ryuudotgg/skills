@@ -2225,6 +2225,7 @@ function codexEnv(): NodeJS.ProcessEnv {
   return {
     PATH: `${bin}:${env.PATH}`,
     CODEX_HOME: join(temporary, "operator-codex"),
+    CODEX_API_KEY: undefined,
     RENGA_EVAL_CODEX_SYSTEM: join(temporary, "no-etc-codex"),
   };
 }
@@ -2420,6 +2421,98 @@ test("an unreadable installed rules file refuses the codex run before any run di
   expect(result.code).toBe(2);
   expect(result.stderr).toStartWith(`cannot read the installed Codex rules ${path} (`);
   expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
+});
+
+test.each([
+  ["keyring", true],
+  ["auto", false],
+])(
+  "a codex sign in kept in the %s store refuses the run before any run directory",
+  async (store, withAuth) => {
+    const directory = codexCase(`codex-keyring-${store}`);
+    const installed = join(temporary, "operator-codex");
+    const path = join(installed, "config.toml");
+
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(path, `model = "operator-model"\ncli_auth_credentials_store = "${store}"\n`);
+    if (withAuth) writeFileSync(join(installed, "auth.json"), "{}\n");
+
+    const result = await run(directory, ["--host", "codex"], {
+      ...codexEnv(),
+      CODEX_HOME: installed,
+    });
+
+    expect(result.code).toBe(2);
+    expect(result.stderr).toBe(
+      `an eval run cannot reach a Codex sign in kept in the keyring (cli_auth_credentials_store = "${store}" in ${path}): set it to "file" and run codex login\n`,
+    );
+
+    expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
+  },
+);
+
+test("a codex run signing in with CODEX_API_KEY ignores a keyring store", async () => {
+  const directory = codexCase("codex-keyring-api-key");
+  const installed = join(temporary, "operator-codex");
+
+  mkdirSync(installed, { recursive: true });
+  writeFileSync(join(installed, "config.toml"), 'cli_auth_credentials_store = "keyring"\n');
+
+  const result = await run(directory, ["--host", "codex"], {
+    ...codexEnv(),
+    CODEX_HOME: installed,
+    CODEX_API_KEY: "sk-test",
+  });
+
+  expect(result.code).toBe(0);
+  expect(existsSync(join(output(directory), "codex-home/auth.json"))).toBe(false);
+});
+
+test.each(["file", "auto"])(
+  "a codex sign in in auth.json under the %s store links it into the run",
+  async (store) => {
+    const directory = codexCase(`codex-store-${store}`);
+    const installed = join(temporary, "operator-codex");
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(join(installed, "config.toml"), `cli_auth_credentials_store = "${store}"\n`);
+    writeFileSync(join(installed, "auth.json"), "{}\n");
+
+    const result = await run(directory, ["--host", "codex"], {
+      ...codexEnv(),
+      CODEX_HOME: installed,
+    });
+
+    expect(result.code).toBe(0);
+    expect(readlinkSync(join(output(directory), "codex-home/auth.json"))).toBe(
+      join(installed, "auth.json"),
+    );
+  },
+);
+
+test.each([
+  ["unparsable", "broken", 'cli_auth_credentials_store = "keyring"\n[[\n'],
+  ["not utf8", "binary", Buffer.from('# \xff\ncli_auth_credentials_store = "keyring"\n', "latin1")],
+  ["a fifo", "fifo", null],
+])("a codex config that is %s leaves the sign in to auth.json", async (_, label, text) => {
+  const directory = codexCase(`codex-config-${label}`);
+  const installed = join(temporary, "operator-codex");
+  const path = join(installed, "config.toml");
+
+  mkdirSync(installed, { recursive: true });
+  writeFileSync(join(installed, "auth.json"), "{}\n");
+
+  if (text === null) expect(Bun.spawnSync(["mkfifo", path]).exitCode).toBe(0);
+  else writeFileSync(path, text);
+
+  const result = await run(directory, ["--host", "codex"], {
+    ...codexEnv(),
+    CODEX_HOME: installed,
+  });
+
+  expect(result.code).toBe(0);
+  expect(readlinkSync(join(output(directory), "codex-home/auth.json"))).toBe(
+    join(installed, "auth.json"),
+  );
 });
 
 test("a codex run on a machine with system config lists it and marks its event", async () => {

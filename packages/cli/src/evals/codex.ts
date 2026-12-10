@@ -64,6 +64,33 @@ export function installedRules(env: NodeJS.ProcessEnv): Buffer | null | string {
   }
 }
 
+export function keyringSignIn(env: NodeJS.ProcessEnv): string | null {
+  const dir = operatorCodexHome(env);
+  if (!dir || env.CODEX_API_KEY?.trim()) return null;
+
+  const path = resolve(dir, "config.toml");
+
+  let store: unknown;
+  let descriptor: number | undefined;
+  try {
+    descriptor = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    if (!fstatSync(descriptor).isFile()) return null;
+
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(descriptor));
+    store = (Bun.TOML.parse(text) as Record<string, unknown>).cli_auth_credentials_store;
+  } catch {
+    return null;
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+  }
+
+  // Codex names its keyring entry after the canonical CODEX_HOME, so a run home never finds it.
+  const keyring = store === "keyring" || (store === "auto" && !isFile(join(dir, "auth.json")));
+  if (!keyring) return null;
+
+  return `an eval run cannot reach a Codex sign in kept in the keyring (cli_auth_credentials_store = "${store}" in ${path}): set it to "file" and run codex login`;
+}
+
 export const systemConfigDir = "/etc/codex";
 
 export function recordSystemConfig(dir: string, out: string): boolean {
