@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { leasePlan, leaseTime } from "@renga/core";
 import { plans } from "../areas/plans.ts";
 import { capture, envOf, holderOf, must, repo, scratch } from "../test/hub-checkout.ts";
-import { cleanup, hub, runCleanup, syncedPair, type Machine } from "../test/hub-machines.ts";
-import type { HubFixture } from "../test/hub-fixture.ts";
+import { cleanup, hub, runCleanup, sync, syncedPair, type Machine } from "../test/hub-machines.ts";
+import { startHubFixture, type HubFixture } from "../test/hub-fixture.ts";
 import { updateIndex } from "./commit.ts";
 import { pinVerb } from "./lease-verbs.ts";
 import { leasesIn } from "./leases.ts";
@@ -26,8 +26,8 @@ const startUsage = usageOf("plans start");
 
 const skillsRoot = join(repo, "skills");
 
-async function setup() {
-  const fixture = await hub();
+async function setup(held?: HubFixture) {
+  const fixture = held ?? (await hub());
   const { a, b } = await syncedPair(fixture);
   const env = envOf(a, fixture);
 
@@ -45,14 +45,15 @@ async function setup() {
   await must(["git", "remote", "add", "origin", origin], checkout, env);
   await must(["git", "push", "-q", "origin", "main"], checkout, env);
 
-  const start = async (args: readonly string[]) => {
-    const { io, out, err } = capture(checkout, env);
+  const startAs = async (m: Machine, args: readonly string[]) => {
+    const { io, out, err } = capture(checkout, envOf(m, fixture));
     const code = await startVerb(args, startUsage, skillsRoot, io);
     return { code, out: out.join(""), err: err.join("") };
   };
 
+  const start = (args: readonly string[]) => startAs(a, args);
   const git = (args: readonly string[]) => must(["git", ...args], checkout, env);
-  return { fixture, a, b, env, checkout, start, git };
+  return { fixture, a, b, env, checkout, start, startAs, git };
 }
 
 function claimOf(m: Machine, id: string) {
@@ -101,6 +102,27 @@ test("another device's lease refuses the start before a branch is cut", async ()
   expect(await git(["for-each-ref", "refs/heads/feat/one"])).toBe("");
   expect(readFileSync(join(a.root, "Skills", "index.tsv"))).toEqual(index);
   expect(readFileSync(join(a.root, "log.tsv"))).toEqual(log);
+});
+
+test("a lease taken before the switch refuses another device's start after it", async () => {
+  const held = await startHubFixture({ protocolMax: "1" });
+  cleanup.push(() => held.stop());
+
+  const { fixture, a, b, startAs, git } = await setup(held);
+  const since = await pinOn(a, fixture, "001");
+
+  await fixture.restart({ protocolMax: "2" });
+  expect(await sync(a, fixture.url)).toContain("vault now at generation 2");
+  expect(await sync(b, fixture.url)).toContain("vault now at generation 2");
+
+  expect(await startAs(b, ["Skills", "001"])).toEqual({
+    code: 1,
+    out: "",
+    err: `start: 001 held by A since ${since}\n`,
+  });
+
+  expect(await git(["for-each-ref", "refs/heads/feat/one"])).toBe("");
+  expect(statusOf(b, "001")).toBe("TODO");
 });
 
 test("an unreachable hub starts the plan under a provisional lease", async () => {

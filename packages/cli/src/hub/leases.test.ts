@@ -2,7 +2,22 @@ import { afterEach, expect, setDefaultTimeout, setSystemTime, spyOn, test } from
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LEASE_CONFLICT, leasePlan, randomId } from "@renga/core";
+import {
+  LEASE_CONFLICT,
+  epochKey,
+  leaseKey,
+  leasePlan,
+  randomId,
+  recoveryKeys,
+  recoverySecret,
+  rootFingerprint,
+  signEntry,
+  signingKeys,
+  subkey,
+  verifyChain,
+  wrappingKeys,
+  type Generation,
+} from "@renga/core";
 import { updateIndex } from "../plans/commit.ts";
 import {
   leasesIn,
@@ -13,6 +28,7 @@ import {
 } from "../plans/leases.ts";
 import { leaseEvents, write } from "../plans/store.ts";
 import { envOf, holderOf } from "../test/hub-checkout.ts";
+import { startHubFixture } from "../test/hub-fixture.ts";
 import {
   cleanup,
   runCleanup,
@@ -31,11 +47,13 @@ import {
   hubLeases,
   iso,
   keyFor,
+  leaserOf,
   openLeaser,
   removeLease,
   standingConflicts,
   syncLeases,
   take,
+  type Call,
   type Leaser,
 } from "./leases.ts";
 import type { Fetch } from "./client.ts";
@@ -48,6 +66,8 @@ setDefaultTimeout(60_000);
 // real request overruns leaves the faked clock as the only thing that spends it.
 const BUDGET = 30_000;
 const PAST_BUDGET = BUDGET + 100;
+
+const HOUR = 60 * 60 * 1000;
 
 afterEach(runCleanup);
 
@@ -648,4 +668,80 @@ test("a start whose landed PUT lost its answer replays it, and abandon releases 
 
   expect([started.kind, lost]).toEqual(["taken", false]);
   expect(await holderOf(a, fixture.url, "002")).toBeUndefined();
+});
+
+test("a lease taken before the switch is renewed and released by its holder, then another device takes it", async () => {
+  const fixture = await startHubFixture({ protocolMax: "1" });
+  cleanup.push(() => fixture.stop());
+  const { a, b } = await syncedPair(fixture);
+
+  const before = await openLeaser(a.deps, fixture.url);
+  const key = await keyFor(before, "Skills", "001");
+  await takeAndRecord(a, before, "001");
+  await setStatus(a, "001", "DOING");
+  await sync(a, fixture.url);
+
+  const taken = (await hubLeases(before.call)).get(key);
+  if (taken === undefined) throw new Error("A took no lease");
+
+  await fixture.restart({ protocolMax: "2" });
+  expect(await sync(a, fixture.url)).toContain("vault now at generation 2");
+  expect(await sync(b, fixture.url)).toContain("vault now at generation 2");
+
+  const keys = [await openLeaser(a.deps, fixture.url), await openLeaser(b.deps, fixture.url)];
+  expect(await Promise.all(keys.map((leaser) => keyFor(leaser, "Skills", "001")))).toEqual([
+    key,
+    key,
+  ]);
+
+  setSystemTime(taken.acquired + 13 * HOUR);
+  await sync(a, fixture.url);
+
+  const leaserB = await openLeaser(b.deps, fixture.url);
+  const renewed = (await hubLeases(leaserB.call)).get(key);
+  expect(renewed && [renewed.holder, renewed.acquired]).toEqual([taken.holder, taken.acquired]);
+  expect(renewed?.expires).toBeGreaterThan(taken.expires);
+
+  const wanted = { ttl: DOING_TTL, pinned: false };
+  expect(await take(leaserB, key, wanted)).toEqual({
+    kind: "held",
+    holder: taken.holder,
+    acquired: taken.acquired,
+  });
+
+  await setStatus(a, "001", "TODO");
+  await sync(a, fixture.url);
+  expect(await holderOf(a, fixture.url, "001")).toBeUndefined();
+
+  const after = await take(await openLeaser(b.deps, fixture.url), key, wanted);
+  expect(after.kind === "taken" && after.lease.holder).toBe(leaserB.device);
+});
+
+async function foundedUnder(generation: Generation) {
+  const keys = await signingKeys();
+  const wrapping = (await wrappingKeys()).publicKey;
+  const device = { id: randomId(), signing: keys.publicKey, wrapping, label: new Uint8Array() };
+  const recovery = (await recoveryKeys(generation, recoverySecret())).card;
+
+  const key = epochKey(1);
+  const signer = { kind: "device" as const, id: device.id, keys };
+  const wire = await signEntry(generation, signer, { kind: "founding", device, recovery, key });
+  const membership = await verifyChain([wire], { fingerprint: await rootFingerprint(wire) });
+  return { device: device.id, membership, epochKeys: new Map([[1, key]]), key };
+}
+
+test("a lease key takes the generation of the vault's founding epoch", async () => {
+  const call: Call = async () => ({});
+  for (const generation of [1, 2] as const) {
+    const founded = await foundedUnder(generation);
+    const leaser = await leaserOf(founded, call);
+    if (leaser === undefined) throw new Error("no leaser for the founding epoch");
+
+    const under = async (named: Generation) =>
+      leaseKey(await subkey(named, founded.key, "leases"), "Skills", "001");
+
+    const key = await keyFor(leaser, "Skills", "001");
+    expect(key).toBe(await under(generation));
+    expect(key).not.toBe(await under(generation === 1 ? 2 : 1));
+  }
 });

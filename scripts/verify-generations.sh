@@ -116,6 +116,15 @@ markers() {
   ' "$root/hub/hub.db" "$root/a/plans/plans.db" "$root/b/plans/plans.db"
 }
 
+leases() {
+  "$bun" -e '
+    import { Database } from "bun:sqlite";
+    const db = new Database(process.argv[1], { readonly: true });
+    for (const row of db.query("SELECT key, holder, acquired, expires FROM leases ORDER BY key").values()) console.log(row.join(" "));
+    db.close();
+  ' "$root/hub/hub.db"
+}
+
 synced() {
   as "$1" hub sync >"$root/sync.out" 2>&1 || fail "store $1 could not sync: $(cat "$root/sync.out")"
 }
@@ -184,6 +193,12 @@ synced a
 holds 001 from-a
 holds 002 from-b
 as b plans show Skills 001 2>&1 | grep -q 'written under generation 1' || fail 'store b cannot read the plan file store a wrote'
+as a plans pin Skills 001 >"$root/pin.out" 2>&1 || fail "store a could not pin 001: $(cat "$root/pin.out")"
+as b plans pin Skills 001 >"$root/pin-held.out" 2>&1 && fail 'store b pinned 001 while store a holds it'
+grep -q '^pin 001 refused: held by A since ' "$root/pin-held.out" || fail "store b's pin of 001 does not name store a: $(cat "$root/pin-held.out")"
+leases >"$root/leases.pinned"
+cut -d ' ' -f 1-3 "$root/leases.pinned" >"$root/leases.before"
+[ "$(wc -l <"$root/leases.before" | tr -d ' ')" = 1 ] || fail "the hub holds $(wc -l <"$root/leases.before" | tr -d ' ') leases after one pin, not 1"
 
 spoken=$(requests | awk '{ print $NF }' | sort -u)
 [ "$spoken" = 1 ] || fail "the held hub logged requests under protocols: $(printf '%s' "$spoken" | tr '\n' ' ')"
@@ -304,5 +319,21 @@ as b hub status >"$root/status.out" 2>&1 || fail "hub status failed: $(cat "$roo
 grep -qx 'generation 2' "$root/status.out" || fail "hub status prints no generation 2 line: $(cat "$root/status.out")"
 [ "$(quarantined)" = 0 ] || fail 'a store quarantined events in the switch stage'
 say "switch: one switch entry, the hub reports 2..2, both stores write marker 2 and read all $(wc -l <"$root/history.ids" | tr -d ' ') history events"
+
+say 'leases: the plan store a pinned in the history stage is still its lease after the switch'
+
+as b plans pin Skills 001 >"$root/pin-after.out" 2>&1 && fail 'store b pinned 001 after the switch while store a holds it'
+cmp -s "$root/pin-held.out" "$root/pin-after.out" ||
+  fail "store b's refusal changed across the switch: $(cat "$root/pin-held.out") then $(cat "$root/pin-after.out")"
+leases >"$root/leases.after"
+cmp -s "$root/leases.pinned" "$root/leases.after" ||
+  fail "the hub's leases changed across the switch: $(cat "$root/leases.pinned") then $(tr '\n' ' ' <"$root/leases.after")"
+as a plans pin Skills 001 --for 30d >"$root/pin.out" 2>&1 || fail "store a could not renew its pin of 001 after the switch: $(cat "$root/pin.out")"
+leases >"$root/leases.renewed"
+cut -d ' ' -f 1-3 "$root/leases.renewed" | cmp -s "$root/leases.before" - ||
+  fail "store a's renewal left another lease than the one it took: $(tr '\n' ' ' <"$root/leases.renewed")"
+[ "$(cut -d ' ' -f 4 "$root/leases.renewed")" -gt "$(cut -d ' ' -f 4 "$root/leases.pinned")" ] ||
+  fail "store a's renewal did not move the lease's expiry: $(cat "$root/leases.pinned") then $(cat "$root/leases.renewed")"
+say "leases: $(cat "$root/pin-after.out"), and store a renews its pin"
 
 say 'passed'
