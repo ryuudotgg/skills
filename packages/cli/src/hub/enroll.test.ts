@@ -175,7 +175,7 @@ test("enrolls, revokes, recovers and rotates against a live hub", async () => {
     expect.stringMatching(/^device A [0-9a-f]{32}$/),
     "devices 2",
     "epoch 1",
-    "generation 1",
+    "generation 2",
     "chain 1 entry",
   ]);
 
@@ -185,24 +185,19 @@ test("enrolls, revokes, recovers and rotates against a live hub", async () => {
   const b = joiner(a, fixture.url);
   await join(b.deps, fixture.url, line);
 
-  expect(b.lines.slice(0, 3)).toEqual([
-    "vault founded by A",
-    "vault now at generation 2",
-    "device B added by A",
-  ]);
-
-  expect(b.lines.slice(3)).toEqual([expect.stringMatching(/^head [0-9a-f]{64}$/), "enrolled"]);
+  expect(b.lines.slice(0, 2)).toEqual(["vault founded by A", "device B added by A"]);
+  expect(b.lines.slice(2)).toEqual([expect.stringMatching(/^head [0-9a-f]{64}$/), "enrolled"]);
   expect(await refusal(join(machine().deps, fixture.url, line))).toBe("invite consumed");
 
   a.lines.length = 0;
   await devices(a.deps);
   expect(a.lines).toHaveLength(3);
-  expect(a.lines[1]).toMatch(/^[0-9a-f]{32} B enrolled 1\.\.2$/);
+  expect(a.lines[1]).toMatch(/^[0-9a-f]{32} B enrolled 1\.\.1$/);
 
   const bId = a.lines[1]?.split(" ")[0] ?? "";
   a.lines.length = 0;
   await revoke(a.deps, fixture.url, bId);
-  expect(a.lines.at(-1)).toBe("revoked B, epoch 3, cutoff 0");
+  expect(a.lines.at(-1)).toBe("revoked B, epoch 2, cutoff 0");
 
   b.lines.length = 0;
   await status(b.deps, fixture.url);
@@ -216,11 +211,11 @@ test("enrolls, revokes, recovers and rotates against a live hub", async () => {
 
   c.lines.length = 0;
   await devices(c.deps);
-  expect(c.lines.find((text) => / C /.test(text))).toMatch(/ C enrolled 1\.\.3$/);
+  expect(c.lines.find((text) => / C /.test(text))).toMatch(/ C enrolled 1\.\.2$/);
 
   a.lines.length = 0;
   await rotateRecovery(a.deps, fixture.url);
-  expect(a.lines.at(-1)).toBe("epoch 4");
+  expect(a.lines.at(-1)).toBe("epoch 3");
   expect(await refusal(recover(machine().deps, fixture.url, code, "D"))).toBe(
     "recovery identity revoked",
   );
@@ -261,7 +256,6 @@ test("refuses a wrong or expired join MAC", async () => {
   a.lines.length = 0;
   await sync(a.deps, fixture.url);
   expect(a.lines).toEqual([
-    "vault now at generation 2",
     "join refused for invite B: the join request does not match its MAC",
     "pushed 0 events, 0 blobs, pulled 0 events, 0 blobs, conflicts 0",
   ]);
@@ -277,7 +271,7 @@ test("refuses a wrong or expired join MAC", async () => {
 
   a.lines.length = 0;
   await status(a.deps, fixture.url);
-  expect(a.lines.slice(3, 6)).toEqual(["epoch 2", "generation 2", "chain 2 entries"]);
+  expect(a.lines.slice(3, 6)).toEqual(["epoch 1", "generation 2", "chain 1 entry"]);
 });
 
 async function tampered(line: string, change: (invite: Invite) => Invite): Promise<string> {
@@ -637,7 +631,7 @@ test("a join request that breaks a membership rule is skipped, and later ones st
   await join(b.deps, fixture.url, await invited(a, fixture.url, "B"));
   expect(b.lines.at(-1)).toBe("enrolled");
   expect(a.lines).toContain(
-    "join refused for invite reused: entry 2: an entry breaks a membership rule",
+    "join refused for invite reused: entry 1: an entry breaks a membership rule",
   );
 });
 
@@ -948,10 +942,9 @@ test("a waiting invite signs on the chain a sync extended between rounds", async
   poll();
   await joining;
 
-  expect(readLocal(a.deps.store).wires).toHaveLength(4);
-  expect(b.lines.slice(0, 4)).toEqual([
+  expect(readLocal(a.deps.store).wires).toHaveLength(3);
+  expect(b.lines.slice(0, 3)).toEqual([
     "vault founded by A",
-    "vault now at generation 2",
     "device C added by A",
     "device B added by A",
   ]);

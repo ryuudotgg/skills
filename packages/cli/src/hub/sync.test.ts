@@ -118,7 +118,6 @@ test("a second machine pulls every event, blob, view and plan file", async () =>
   );
 
   expect(await sync(b, fixture.url)).toEqual([
-    "vault now at generation 2",
     `pushed 0 events, 0 blobs, pulled ${events} events, 2 blobs, conflicts 0`,
   ]);
 
@@ -836,7 +835,7 @@ test("a device revoked mid flush leaves every later blob sealed under the new ep
   expect(refreshesBeforeLastPut(held)).toBe(1);
 
   const later = [...hubBlobs(fixture)].filter(([id]) => !stored.has(id));
-  expect(later.map(([, epoch]) => epoch)).toEqual(Array.from({ length: 9 }, () => 3));
+  expect(later.map(([, epoch]) => epoch)).toEqual(Array.from({ length: 9 }, () => 2));
 
   await sync(b, fixture.url);
   for (const [path, text] of notes) expect(readFileSync(join(b.root, path), "utf8")).toBe(text);
@@ -873,7 +872,7 @@ test("a device revoked mid reupload leaves every blob sealed under the new epoch
   expect(await held.revoked).toBeUndefined();
   expect(held.refused).toBeGreaterThanOrEqual(2);
   expect(refreshesBeforeLastPut(held)).toBe(1);
-  expect([...hubBlobs(fixture).values()]).toEqual(Array.from({ length: pushed }, () => 3));
+  expect([...hubBlobs(fixture).values()]).toEqual(Array.from({ length: pushed }, () => 2));
 
   await sync(b, fixture.url);
   for (const [path, text] of notes) expect(readFileSync(join(b.root, path), "utf8")).toBe(text);

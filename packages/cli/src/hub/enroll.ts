@@ -517,11 +517,12 @@ export async function init(
   }
 
   const { device, keys } = await deviceFor(deps, local, undefined);
+  const founding = client.protocol;
   const secret = recoverySecret();
-  const recovery = await recoveryKeys(1, secret);
+  const recovery = await recoveryKeys(founding, secret);
   const key = epochKey(1);
   const wire = await signEntry(
-    1,
+    founding,
     { kind: "device", id: device, keys: keys.sign },
     {
       kind: "founding",
@@ -529,7 +530,7 @@ export async function init(
         id: device,
         signing: keys.sign.publicKey,
         wrapping: keys.wrap.publicKey,
-        label: await sealLabel(key, 1, device, label),
+        label: await sealLabel(key, founding, device, label),
       },
       recovery: recovery.card,
       key,
