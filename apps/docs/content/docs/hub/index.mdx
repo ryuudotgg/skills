@@ -53,9 +53,10 @@ hub https://renga.example.ts.net (tailscale)
 tailnet example.ts.net
 device Studio Mac eacbe61fd4e82e5130cb97cd643c47c7
 devices 3
-epoch 1
-chain 2 entries
-head a664424fff4f85c46a66da6fb12eda37b35858bb54a0eb02694d3cdaa473edd6
+epoch 2
+generation 2
+chain 3 entries
+head 18e8006c5b50aa4c81d65b7b2f118dedc0e0e613848ecf1b800f3be26bc88eab
 incarnation e8c1da62994016bfbe6920911bb628d6
 queue 0
 quarantined 0
@@ -67,11 +68,11 @@ transcripts: 0 chunks pending, 0 withheld
 last sync 2026-11-12T15:51:40.098Z
 ```
 
-`devices` counts the recovery identity as one. `queue` is the events and files waiting to be pushed, `fetching` the files pulled events name that have not landed yet, `history` what a [reconciliation](/hub/recovery#a-restored-or-replaced-hub) still has to send back to a restored hub, and `conflicts` the files kept because both machines changed them. Each one has its own line under the count until it is dealt with: `conflict <path>, run renga plans show --conflict <Project> <id>` for a plan or ctx file, readable with [`renga plans show --conflict`](/workflow/plans#reading-history), and `conflict <path>, kept the local file` for any other project file. With no `HUB_URL` it prints `no hub configured` and exits 1, and on a store that has not joined it prints `not enrolled`. Once sync has stopped on a store [restored or copied](/hub/recovery#a-restored-or-copied-store) from another machine, it ends with the sentence sync stopped on, without the `hub sync:` prefix, unless another problem line takes its place.
+`devices` counts the recovery identity as one. `generation` is the vault's [name generation](/hub/security#name-generations), 1 until the vault [moves to generation 2](/hub/setup#the-move-to-generation-2). `queue` is the events and files waiting to be pushed, `fetching` the files pulled events name that have not landed yet, `history` what a [reconciliation](/hub/recovery#a-restored-or-replaced-hub) still has to send back to a restored hub, and `conflicts` the files kept because both machines changed them. Each one has its own line under the count until it is dealt with: `conflict <path>, run renga plans show --conflict <Project> <id>` for a plan or ctx file, readable with [`renga plans show --conflict`](/workflow/plans#reading-history), and `conflict <path>, kept the local file` for any other project file. With no `HUB_URL` it prints `no hub configured` and exits 1, and on a store that has not joined it prints `not enrolled`. Once sync has stopped on a store [restored or copied](/hub/recovery#a-restored-or-copied-store) from another machine, it ends with the sentence sync stopped on, without the `hub sync:` prefix, unless another problem line takes its place.
 
 ## In This Section
 
-- [Setting Up](/hub/setup): join a hub from a new machine, or start one.
+- [Setting Up](/hub/setup): join a hub from a new machine, start one, or update one.
 - [Network Modes](/hub/network-modes): `public`, `tailscale` and `local`, and what each requires of the URL.
 - [Security](/hub/security): what the hub can see, what it cannot do, and what is not defended.
 - [Recovery](/hub/recovery): the recovery code, a lost machine, a restored hub and backups.
