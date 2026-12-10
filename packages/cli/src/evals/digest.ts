@@ -156,9 +156,37 @@ function shellScript(command: unknown): string {
 
 const codexCalls = new Set(["function_call", "custom_tool_call"]);
 const codexResults = new Set(["function_call_output", "custom_tool_call_output"]);
+
+const skillsBlock = /<skills_instructions>([\s\S]*?)<\/skills_instructions>/u;
+const skillRoot = /^- `([^`]+)` = `([^`]+)`$/gmu;
+const listedSkill = /^- (.+?): .*\(file: (.+)\)$/gmu;
+const aliased = /^([^/]+)\/(.*)$/u;
+
+function listedSkills(events: RecordObject[]): string[] {
+  for (const event of events) {
+    const payload = event.payload;
+    if (event.type !== "response_item" || !object(payload)) continue;
+    if (payload.type !== "message" || payload.role !== "developer") continue;
+
+    const block = skillsBlock.exec(contentText(payload.content))?.[1];
+    if (block === undefined) continue;
+
+    const roots = new Map([...block.matchAll(skillRoot)].map(([, key, dir]) => [key, dir]));
+    return [...block.matchAll(listedSkill)].map(([, name, file]) => {
+      const [, root, rest] = aliased.exec(file!) ?? [];
+      const dir = root === undefined ? undefined : roots.get(root);
+      return `- ${name} ${dir === undefined ? file : `${dir}/${rest}`}`;
+    });
+  }
+
+  return ["none found"];
+}
+
 export function codexDigestText(path: string): string {
   const events = eventsFromFile(path);
   const lines = [`Full transcript: ${realpathSync(path)}`];
+  lines.push("Skills the session lists:", ...listedSkills(events));
+
   const tools = new Map<unknown, unknown>();
   const final = events.findLast(
     (event) =>

@@ -28,6 +28,11 @@ test("an eval payload parses only with every field in its recorded shape", () =>
   });
 
   expect(evalFrom({ ...record, host: "codex" })).toEqual({ ...record, host: "codex" });
+  expect(evalFrom({ ...record, host: "codex", systemConfig: true })).toEqual({
+    ...record,
+    host: "codex",
+    systemConfig: true,
+  });
 
   for (const broken of [
     null,
@@ -42,6 +47,9 @@ test("an eval payload parses only with every field in its recorded shape", () =>
     { ...record, duration: undefined, durationMs: 600000 },
     { ...record, host: "claude" },
     { ...record, host: "cursor" },
+    { ...record, systemConfig: true },
+    { ...record, host: "codex", systemConfig: false },
+    { ...record, host: "opencode", systemConfig: true },
   ])
     expect(evalFrom(broken)).toBeUndefined();
 });

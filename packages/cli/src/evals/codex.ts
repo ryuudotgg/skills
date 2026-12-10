@@ -30,6 +30,7 @@ export type CodexLead = {
   out: string;
   cli: readonly string[];
   instructions: string;
+  rules: Buffer | null;
   env: NodeJS.ProcessEnv;
 };
 
@@ -41,9 +42,50 @@ export type Handback =
   | { kind: "kept"; reason: "changed" | "foreign" }
   | { kind: "failed"; reason: string };
 
+function operatorCodexHome(env: NodeJS.ProcessEnv): string | undefined {
+  const { CODEX_HOME, HOME } = env;
+  return CODEX_HOME || (HOME ? join(HOME, ".codex") : undefined);
+}
+
+export function installedRules(env: NodeJS.ProcessEnv): Buffer | null | string {
+  const dir = operatorCodexHome(env);
+  if (!dir) return null;
+
+  const path = resolve(dir, "rules/renga.rules");
+  try {
+    if (!statSync(path).isFile())
+      return `cannot read the installed Codex rules ${path} (not a file)`;
+
+    return readFileSync(path);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    return `cannot read the installed Codex rules ${path} (${osReason(error)})`;
+  }
+}
+
+export const systemConfigDir = "/etc/codex";
+
+export function recordSystemConfig(dir: string, out: string): boolean {
+  let listing: string;
+  try {
+    if (!lstatSync(dir, { throwIfNoEntry: false })) return false;
+
+    listing = readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => `${join(entry.parentPath, entry.name)}\n`)
+      .sort()
+      .join("");
+  } catch (error) {
+    listing = `${dir}: ${osReason(error)}\n`;
+  }
+
+  writeFileSync(join(out, "system-config.txt"), listing);
+  return true;
+}
+
 function linkSignIn(lead: CodexLead, home: string): SignIn | null {
-  const { CODEX_HOME, HOME } = lead.env;
-  const dir = CODEX_HOME || (HOME && join(HOME, ".codex"));
+  const dir = operatorCodexHome(lead.env);
   if (!dir || !isFile(join(dir, "auth.json"))) return null;
 
   const configured = resolve(dir, "auth.json");
@@ -180,6 +222,12 @@ function codexHome(lead: CodexLead): { home: string; signIn: SignIn | null } {
   );
 
   writeFileSync(join(home, "hooks.json"), `${JSON.stringify(hooks, null, 2)}\n`);
+
+  if (lead.rules) {
+    mkdirSync(join(home, "rules"));
+    writeFileSync(join(home, "rules/renga.rules"), lead.rules, { mode: 0o600 });
+  }
+
   return { home, signIn };
 }
 
@@ -210,6 +258,8 @@ export function prepareCodex(lead: CodexLead): {
       'approval_policy="never"',
       "-c",
       "sandbox_workspace_write.network_access=true",
+      "-c",
+      "skills.bundled.enabled=false",
       "--disable",
       "plugins",
       "--dangerously-bypass-hook-trust",

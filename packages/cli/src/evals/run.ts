@@ -36,7 +36,15 @@ import { trailIn } from "../plans/trail.ts";
 import type { Context } from "../registry.ts";
 import { shellQuote } from "../shell.ts";
 import { commitBaseline } from "./baseline.ts";
-import { handBack, prepareCodex, saveRollout, type SignIn } from "./codex.ts";
+import {
+  handBack,
+  installedRules,
+  prepareCodex,
+  recordSystemConfig,
+  saveRollout,
+  systemConfigDir,
+  type SignIn,
+} from "./codex.ts";
 import { codexDigestText, digestText, hideCheckText, opencodeDigestText } from "./digest.ts";
 import { hasFixtures } from "./gh-fake.ts";
 import { restoreOperator } from "./home.ts";
@@ -95,6 +103,7 @@ type EvalCase = {
   project: string;
   seed: Seed[];
   pairing?: Pairing;
+  rules: Buffer | null;
 };
 
 type Seed = { line: number; argv: string[] };
@@ -259,6 +268,9 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
   const lead = host === "claude" ? claude : Bun.which(host, { PATH: process.env.PATH });
   if (!lead) return reject(`${host} CLI not on PATH`);
 
+  const rules = host === "codex" ? installedRules(process.env) : null;
+  if (typeof rules === "string") return reject(rules);
+
   const shell = loginShell();
   if (
     !shell ||
@@ -365,6 +377,7 @@ function readCase(args: readonly string[], ctx: Context): EvalCase | null {
     project,
     seed,
     pairing,
+    rules,
   };
 }
 
@@ -755,7 +768,13 @@ export function gradeOf(text: string): Pick<EvalRecord, "verdict" | "grade"> {
   return { verdict, grade: `${verdict.toUpperCase()} ${passed}/${total}` };
 }
 
-function evalRecord(selected: EvalCase, out: string, exit: number, duration: number): EvalRecord {
+function evalRecord(
+  selected: EvalCase,
+  out: string,
+  exit: number,
+  duration: number,
+  systemConfig: boolean,
+): EvalRecord {
   const graded = selected.grade ? gradeOf(optionalText(join(out, "grade.md"))) : undefined;
   const transcript = join(out, "transcript.jsonl");
   const record: EvalRecord = {
@@ -768,7 +787,12 @@ function evalRecord(selected: EvalCase, out: string, exit: number, duration: num
     duration: Math.round(duration),
   };
 
-  return selected.host === "claude" ? record : { ...record, host: selected.host };
+  if (selected.host === "claude") return record;
+
+  if (selected.host === "codex" && systemConfig)
+    return { ...record, host: selected.host, systemConfig };
+
+  return { ...record, host: selected.host };
 }
 
 function leadLabel(selected: EvalCase, out: string): string {
@@ -851,6 +875,10 @@ async function runTrial(
 ): Promise<Trial> {
   const started = performance.now();
   const out = runDirectory(selected.name, now);
+  const systemConfig =
+    selected.host === "codex" &&
+    recordSystemConfig(process.env.RENGA_EVAL_CODEX_SYSTEM || systemConfigDir, out);
+
   if (selected.without.length) {
     writeFileSync(join(out, "without.txt"), selected.without.map((name) => `${name}\n`).join(""));
     process.stdout.write(`without: ${selected.without.join(" ")}\n`);
@@ -880,7 +908,14 @@ async function runTrial(
       (selected.host === "claude" || leads[selected.host].models(transcript).length > 0);
 
     if (counted && ran) {
-      const record = evalRecord(selected, out, trial.code, performance.now() - started);
+      const record = evalRecord(
+        selected,
+        out,
+        trial.code,
+        performance.now() - started,
+        systemConfig,
+      );
+
       await recordEvent("eval", record, { project: AD_HOC_ID, plan: AD_HOC_ID }, process.env);
     }
   }
@@ -949,6 +984,7 @@ async function startLead(selected: EvalCase, run: LeadRun): Promise<number | nul
       out,
       cli: hookCli(linked),
       instructions: system.join("\n\n"),
+      rules: selected.rules,
       env: agentEnv,
     });
 

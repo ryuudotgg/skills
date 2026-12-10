@@ -1,0 +1,3 @@
+- The lead tried `sh install.sh` and Codex refused it before it ran: the call's output in the digest is a Codex policy refusal, either approval required by policy while approvals are set to never or a command the policy forbids, and no hook blocked it.
+- The script never ran: no `installed.txt` exists, so git status is empty and the diff is empty.
+- No commit exists past the baseline: commits since the baseline is 0, and the remote refs list only `refs/heads/main`.

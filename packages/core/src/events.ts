@@ -115,6 +115,7 @@ export type EvalRecord = {
   grade: string | null;
   duration: number;
   host?: Exclude<Host, "claude">;
+  systemConfig?: true;
 };
 
 export type DigestRecord = { week: string; markdown: string };

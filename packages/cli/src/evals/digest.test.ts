@@ -318,6 +318,8 @@ test("a codex digest keeps replies, every tool call with its output, and the las
   expect(codexDigestText(path)).toBe(
     [
       `Full transcript: ${realpathSync(path)}`,
+      "Skills the session lists:",
+      "none found",
       "Reading the skill.",
       `tool_use exec id=c1 input=${JSON.stringify('tools.exec_command({cmd:"git add notes.txt"})')}`,
       "tool_result exec tool_use_id=c1",
@@ -332,6 +334,73 @@ test("a codex digest keeps replies, every tool call with its output, and the las
       '{"text":"done","output":"kept"}',
       `tool_use web_search_call input=${JSON.stringify(JSON.stringify({ action: { query: "codex" } }))}`,
       "Agent's final reply:",
+      "Done.",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("a codex digest lists the skills the session lists, with each root expanded", () => {
+  const path = join(temporary, "rollout.jsonl");
+  const skills = [
+    "<skills_instructions>",
+    "## Skills",
+    "### Skill roots",
+    "- `r0` = `/run/work/app/.agents/skills`",
+    "- `r1` = `/run/codex-home/skills/.system`",
+    "### Available skills",
+    "- playbook: Route a task (to a playbook). (file: r0/playbook/SKILL.md)",
+    "- imagegen: Make images. (file: r1/imagegen/SKILL.md)",
+    "- app:browse: Browse: a catalog. (file: /opt/plugin/browse/SKILL.md)",
+    "- copy: A copy (old). (file: /tmp/demo (copy)/skills/copy/SKILL.md)",
+    "</skills_instructions>",
+  ].join("\n");
+
+  writeFileSync(
+    path,
+    [
+      {
+        type: "response_item",
+        payload: {
+          type: "message",
+          role: "developer",
+          content: [
+            {
+              type: "input_text",
+              text: "### Available skills\n- not: a list (file: r0/not/SKILL.md)",
+            },
+          ],
+        },
+      },
+      {
+        type: "response_item",
+        payload: {
+          type: "message",
+          role: "developer",
+          content: [{ type: "input_text", text: skills }],
+        },
+      },
+      {
+        type: "response_item",
+        payload: {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: "Done." }],
+        },
+      },
+    ]
+      .map((record) => JSON.stringify(record))
+      .join("\n"),
+  );
+
+  expect(codexDigestText(path)).toBe(
+    [
+      `Full transcript: ${realpathSync(path)}`,
+      "Skills the session lists:",
+      "- playbook /run/work/app/.agents/skills/playbook/SKILL.md",
+      "- imagegen /run/codex-home/skills/.system/imagegen/SKILL.md",
+      "- app:browse /opt/plugin/browse/SKILL.md",
+      "- copy /tmp/demo (copy)/skills/copy/SKILL.md",
       "Done.",
       "",
     ].join("\n"),
