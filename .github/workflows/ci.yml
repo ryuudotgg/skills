@@ -45,21 +45,11 @@ jobs:
       - name: Type Checks
         run: bun run typecheck
 
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            name: macOS
-
-          - os: ubuntu-latest
-            name: Ubuntu
-
-    name: Test (${{ matrix.name }})
-    runs-on: ${{ matrix.os }}
+  test-ubuntu:
+    name: Test (Ubuntu)
+    runs-on: ubuntu-latest
     timeout-minutes: 30
-    steps:
+    steps: &test-steps
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,3 +83,11 @@ jobs:
 
       - name: Test
         run: skills/playbook/bin/renga test --all
+
+  # Its own job, not a matrix leg: main requires this check name, and a skipped matrix job reports its name unexpanded.
+  test-macos:
+    name: Test (macOS)
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps: *test-steps
