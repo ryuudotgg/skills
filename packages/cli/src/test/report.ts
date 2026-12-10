@@ -1,9 +1,9 @@
-import { readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 
 export type Test = { name: string; passed: number; failed: number };
 export type Tests = ReadonlyMap<string, Test>;
 export type Report = ReadonlyMap<string, Tests>;
+export type FileTimes = ReadonlyMap<string, number>;
 
 export type Rerunnable = {
   first(report: string): string[];
@@ -86,12 +86,24 @@ export function parseReport(xml: string, cwd: string): Report | undefined {
   return report;
 }
 
-export async function readReport(path: string, cwd: string): Promise<Report | undefined> {
+export function parseTimes(xml: string, cwd: string): FileTimes {
+  const times = new Map<string, number>();
+
+  let root: Bun.XML.Node;
   try {
-    return parseReport(await readFile(path, "utf8"), cwd);
+    root = Bun.XML.parse(xml, { compact: false });
   } catch {
-    return undefined;
+    return times;
   }
+
+  for (const { name, attributes } of elements(root)) {
+    const { file, time } = attributes;
+    const seconds = Number(time);
+    const timed = time?.trim() && Number.isFinite(seconds) && seconds >= 0;
+    if (name === "testsuite" && file !== undefined && timed) times.set(resolve(cwd, file), seconds);
+  }
+
+  return times;
 }
 
 export function failedTests(tests: Tests): string[] {
