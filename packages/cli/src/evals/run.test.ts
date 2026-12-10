@@ -3229,14 +3229,90 @@ test("a paired codex run links each side's text, counts no agents and points hoo
   }
 });
 
+const fakeOpenCodeAuth = `const { existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { dirname, join } = require("node:path");
+const args = process.argv.slice(2);
+const standalone = args.includes("--standalone");
+const [verb, ...rest] = args.filter((arg) => arg !== "--standalone");
+const store = standalone ? join(process.env.XDG_DATA_HOME, "credentials.json") : process.env.EVAL_OPENCODE_STORE;
+const read = () => (existsSync(store) ? JSON.parse(readFileSync(store, "utf8")) : []);
+const write = (list) => {
+  mkdirSync(dirname(store), { recursive: true });
+  writeFileSync(store, JSON.stringify(list, null, 2) + "\\n");
+};
+const list = read();
+const find = (id) => list.find((entry) => entry.id === id);
+if (verb === "export") {
+  process.stdout.write(JSON.stringify(list, null, 2) + "\\n");
+} else if (verb === "import") {
+  const text = readFileSync(0, "utf8");
+  if (standalone) writeFileSync(join(dirname(dirname(process.env.XDG_CONFIG_HOME)), "opencode-imported.json"), text);
+  else {
+    if (process.env.EVAL_OPENCODE_IMPORT_READY) {
+      writeFileSync(process.env.EVAL_OPENCODE_IMPORT_READY, "");
+      const pause = new Int32Array(new SharedArrayBuffer(4));
+      for (let waited = 0; !existsSync(process.env.EVAL_OPENCODE_IMPORT_READY + ".release"); waited++) {
+        if (waited === 500) process.exit(1);
+        Atomics.wait(pause, 0, 0, 20);
+      }
+    }
+    const counter = store + ".imports";
+    const count = (existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0) + 1;
+    writeFileSync(counter, String(count));
+    if ((process.env.EVAL_OPENCODE_IMPORT_FAILS ?? "").split(" ").includes(String(count))) {
+      process.stderr.write("import refused\\n");
+      process.exit(1);
+    }
+  }
+  for (const entry of JSON.parse(text)) {
+    if (find(entry.id)) continue;
+    const active = !list.some((other) => other.integrationID === entry.integrationID);
+    list.push({ ...entry, active });
+    if (!standalone && entry.id === process.env.EVAL_OPENCODE_RENAME_ON_IMPORT) list.at(-1).label = "Renamed";
+  }
+  write(list);
+} else if (verb === "logout" || verb === "switch") {
+  const [integrationID, id] = rest;
+  const entry = find(id);
+  if (!entry || entry.integrationID !== integrationID) process.exit(1);
+  if (verb === "switch" && !standalone && process.env.EVAL_OPENCODE_SWITCH_FAILS) process.exit(1);
+  if (verb === "switch") for (const other of list) if (other.integrationID === integrationID) other.active = other === entry;
+  if (verb === "logout") {
+    list.splice(list.indexOf(entry), 1);
+    const next = list.find((other) => other.integrationID === integrationID);
+    if (entry.active && next) next.active = true;
+  }
+  write(list);
+} else if (verb === "rename" || verb === "move") {
+  if (verb === "rename") find(rest[0]).label = "Renamed";
+  else find(rest[0]).integrationID = "other";
+  write(list);
+} else if (verb === "refresh" || verb === "change") {
+  for (const id of rest[0].split(" ")) {
+    const entry = find(id);
+    entry.value = verb === "refresh"
+      ? { ...entry.value, access: entry.value.access + "+", refresh: entry.value.refresh + "+" }
+      : { ...entry.value, access: "operator", refresh: "operator" };
+  }
+  write(list);
+}
+`;
+
 const fakeOpenCode = `#!/bin/sh
 set -eu
 log=\${EVAL_OPENCODE_LOG:-/dev/null}
+auth() { ${shellQuote(process.execPath)} ${shellQuote(sharedScript(fakeOpenCodeAuth))} "$@"; }
+if [ "$1" = auth ] && [ -n "\${EVAL_OPENCODE_STORE:-}" ]; then
+  printf '%s\\n' "$*" >> "$log"
+  shift
+  auth "$@"
+  exit
+fi
 if [ "$1" = auth ] && [ "$2" = export ]; then
   printf 'export pwd=%s data=%s\\n' "$(pwd -P)" "\${XDG_DATA_HOME:-unset}" >> "$log"
   if [ "\${EVAL_OPENCODE_SIGNIN:-stored}" = broken ]; then exit 3; fi
   if [ "\${3:-}" = --standalone ] && [ "\${EVAL_OPENCODE_CARRY:-ok}" = broken ]; then exit 4; fi
-  if [ "\${EVAL_OPENCODE_SIGNIN:-stored}" = none ]; then printf '[]\\n'; else printf '%s\\n' '[{"id":"cred_stub","label":"Personal"}]'; fi
+  if [ "\${EVAL_OPENCODE_SIGNIN:-stored}" = none ]; then printf '[]\\n'; else printf '%s\\n' '[{"id":"cred_stub","integrationID":"opencode","label":"Personal","value":{"type":"oauth"}}]'; fi
   exit 0
 fi
 if [ "$1" = auth ] && [ "$2" = import ]; then
@@ -3279,6 +3355,16 @@ for root in "$XDG_CONFIG_HOME/opencode/agents" "$(pwd)/.opencode/agents"; do
   done
 done > "$out/opencode-agents.txt"
 mkdir -p "$sessions"
+if [ -n "\${EVAL_OPENCODE_REFRESH:-}" ]; then auth refresh "$EVAL_OPENCODE_REFRESH" --standalone; fi
+if [ -n "\${EVAL_OPENCODE_CHANGE:-}" ]; then auth change "$EVAL_OPENCODE_CHANGE"; fi
+if [ -n "\${EVAL_OPENCODE_RENAME:-}" ]; then auth rename "$EVAL_OPENCODE_RENAME"; fi
+if [ -n "\${EVAL_OPENCODE_MOVE:-}" ]; then auth move "$EVAL_OPENCODE_MOVE"; fi
+if [ -n "\${EVAL_OPENCODE_EMPTY:-}" ]; then printf '[]' > "$XDG_DATA_HOME/credentials.json"; fi
+if [ -n "\${EVAL_OPENCODE_READY:-}" ]; then
+  trap 'exit 130' INT
+  : > "$EVAL_OPENCODE_READY"
+  while :; do sleep 0.1; done
+fi
 mode=\${EVAL_OPENCODE_LEAD:-plain}
 if [ "$mode" != nosession ]; then
   model='"model":{"id":"stub-model","providerID":"opencode"},'
@@ -3413,11 +3499,11 @@ test("an opencode lead runs in the work repo, reads only the run's skills and su
 
   const log = readFileSync(join(temporary, "opencode.log"), "utf8");
   expect(log).toBe(
-    `export pwd=${realpathSync(env.HOME!)} data=unset\nimport auth import --standalone\nsession session export --standalone ses_lead\nsession session export --standalone ses_child\nexport pwd=${realpathSync(repo)} data=${state}/data\n`,
+    `export pwd=${realpathSync(env.HOME!)} data=unset\nimport auth import --standalone\nexport pwd=${realpathSync(repo)} data=${state}/data\nsession session export --standalone ses_lead\nsession session export --standalone ses_child\n`,
   );
 
   expect(readFileSync(join(out, "opencode-imported.json"), "utf8")).toBe(
-    '[{"id":"cred_stub","label":"Personal"}]\n',
+    '[{"id":"cred_stub","integrationID":"opencode","label":"Personal","value":{"type":"oauth"}}]\n',
   );
 
   expect(statSync(state).mode & 0o777).toBe(0o700);
@@ -3470,7 +3556,7 @@ test("an opencode lead with no stored sign-in imports nothing and still runs", a
   expect(existsSync(join(output(directory), "opencode-imported.json"))).toBe(false);
 });
 
-test("opencode trials name the host and model on each trial line", async () => {
+test("opencode trials name the host and model on each trial line and read the sign-in for each", async () => {
   const directory = opencodeCase("opencode-trials");
   const result = await run(
     directory,
@@ -3489,9 +3575,365 @@ test("opencode trials name the host and model on each trial line", async () => {
   const log = readFileSync(join(temporary, "opencode.log"), "utf8").split("\n");
   expect(
     log.filter((line) => line.startsWith(`export pwd=${realpathSync(env.HOME!)} `)),
-  ).toHaveLength(1);
+  ).toHaveLength(2);
 
   expect(log.filter((line) => line.startsWith("import "))).toHaveLength(2);
+});
+
+function credential(id: string, label: string, active: boolean) {
+  return {
+    id,
+    integrationID: "opencode",
+    label,
+    active,
+    value: { type: "oauth", methodID: "device", refresh: `r-${id}`, access: `a-${id}`, expires: 1 },
+  };
+}
+
+type StoredCredential = ReturnType<typeof credential>;
+
+function operatorStore(): string {
+  const path = join(temporary, "opencode-store.json");
+  const list = [credential("cred_a", "Personal", true), credential("cred_b", "Work", false)];
+  writeFileSync(path, `${JSON.stringify(list, null, 2)}\n`);
+  return path;
+}
+
+function stored(path: string): StoredCredential[] {
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+function storedAccess(path: string, id: string): string | undefined {
+  return stored(path).find((entry) => entry.id === id)?.value.access;
+}
+
+async function readyOrExited(ready: string, result: Promise<unknown>): Promise<void> {
+  let exited = false;
+  void result.then(() => (exited = true));
+
+  while (!existsSync(ready) && !exited) await Bun.sleep(20);
+
+  if (!existsSync(ready))
+    throw new Error(`exited before ${ready}: ${JSON.stringify(await result)}`);
+}
+
+function signInEnv(store: string, additions: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  return { ...opencodeEnv(), EVAL_OPENCODE_STORE: store, ...additions };
+}
+
+function operatorWrites(): string[] {
+  return readFileSync(join(temporary, "opencode.log"), "utf8")
+    .split("\n")
+    .filter(
+      (line) => /^auth (logout|switch|import)/u.test(line) && !line.endsWith(" --standalone"),
+    );
+}
+
+test("an opencode run hands a refreshed entry back under its id and the next trial starts from it", async () => {
+  const store = operatorStore();
+  const [personal, work] = stored(store);
+  const directory = opencodeCase("opencode-handback");
+  const result = await run(
+    directory,
+    ["--host", "opencode", "--grade", "--trials", "2"],
+    signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a" }),
+  );
+
+  const [first, second] = trialLines(result.stdout).map(trialOut);
+  const carried = (out: string) =>
+    JSON.parse(readFileSync(join(out, "opencode-imported.json"), "utf8")).find(
+      (entry: StoredCredential) => entry.id === "cred_a",
+    ).value.access;
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(stored(store)).toEqual([
+    work!,
+    { ...personal!, value: { ...personal!.value, access: "a-cred_a++", refresh: "r-cred_a++" } },
+  ]);
+
+  expect([carried(first!), carried(second!)]).toEqual(["a-cred_a", "a-cred_a+"]);
+  expect(operatorWrites()).toEqual([
+    "auth logout opencode cred_a",
+    "auth import",
+    "auth switch opencode cred_a",
+    "auth logout opencode cred_a",
+    "auth import",
+    "auth switch opencode cred_a",
+  ]);
+
+  expect(existsSync(join(first!, "opencode-home/data"))).toBe(false);
+});
+
+test("an opencode run keeps an entry the operator changed during the trial", async () => {
+  const store = operatorStore();
+  const directory = opencodeCase("opencode-handback-kept");
+  const result = await run(
+    directory,
+    ["--host", "opencode"],
+    signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a", EVAL_OPENCODE_CHANGE: "cred_a" }),
+  );
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe(
+    "sign in kept: your OpenCode credential cred_a changed during the run, so it stays as you left it\n",
+  );
+
+  expect(storedAccess(store, "cred_a")).toBe("operator");
+  expect(operatorWrites()).toEqual([]);
+
+  const next = await run(
+    directory,
+    ["--host", "opencode"],
+    signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a" }),
+  );
+
+  const carried = JSON.parse(
+    readFileSync(join(output(directory), "opencode-imported.json"), "utf8"),
+  );
+
+  expect(next.code).toBe(0);
+  expect(carried[0].value.access).toBe("operator");
+  expect(storedAccess(store, "cred_a")).toBe("operator+");
+});
+
+test("an opencode run hands back an entry the operator only renamed during the trial", async () => {
+  const store = operatorStore();
+  const directory = opencodeCase("opencode-handback-renamed");
+  const result = await run(
+    directory,
+    ["--host", "opencode"],
+    signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a", EVAL_OPENCODE_RENAME: "cred_a" }),
+  );
+
+  const entry = stored(store).find((credential) => credential.id === "cred_a")!;
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe("");
+  expect([entry.label, entry.value.access, entry.active]).toEqual(["Renamed", "a-cred_a+", true]);
+});
+
+test("an opencode run finishes the hand-back when the operator renames the entry right after the import", async () => {
+  const store = operatorStore();
+  const directory = opencodeCase("opencode-handback-renamed-late");
+  const result = await run(
+    directory,
+    ["--host", "opencode"],
+    signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a", EVAL_OPENCODE_RENAME_ON_IMPORT: "cred_a" }),
+  );
+
+  const entry = stored(store).find((credential) => credential.id === "cred_a")!;
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe("");
+  expect([entry.label, entry.value.access, entry.active]).toEqual(["Renamed", "a-cred_a+", true]);
+});
+
+test("an opencode run keeps an entry the operator moved to another integration during the trial", async () => {
+  const store = operatorStore();
+  const directory = opencodeCase("opencode-handback-moved");
+  const result = await run(
+    directory,
+    ["--host", "opencode"],
+    signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a", EVAL_OPENCODE_MOVE: "cred_a" }),
+  );
+
+  const entry = stored(store).find((credential) => credential.id === "cred_a")!;
+
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe(
+    "sign in kept: your OpenCode credential cred_a changed during the run, so it stays as you left it\n",
+  );
+
+  expect([entry.integrationID, entry.value.access]).toEqual(["other", "a-cred_a"]);
+  expect(operatorWrites()).toEqual([]);
+});
+
+test("an opencode run whose replace fails puts the entry back, keeps its data dir and fails", async () => {
+  const store = operatorStore();
+  const [, work] = stored(store);
+  const directory = opencodeCase("opencode-handback-failed");
+  const result = await run(
+    directory,
+    ["--host", "opencode"],
+    signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a cred_b", EVAL_OPENCODE_IMPORT_FAILS: "2" }),
+  );
+
+  const out = output(directory);
+  const data = join(out, "opencode-home/data");
+
+  expect(result.code).toBe(1);
+  expect(result.stderr).toBe(
+    `eval failed: could not hand the refreshed OpenCode sign-in back: handed back cred_a, failed on cred_b; your entry for cred_b is put back as it was before the trial; the run's sign-in is kept in ${data} (${out}); stderr: ${out}/stderr.log\n`,
+  );
+
+  expect(stored(store).find((entry) => entry.id === "cred_b")).toEqual(work);
+  expect(storedAccess(store, "cred_a")).toBe("a-cred_a+");
+  expect(storedAccess(join(data, "credentials.json"), "cred_b")).toBe("a-cred_b+");
+});
+
+test("an opencode run whose replace of the active entry fails makes it active again", async () => {
+  const store = operatorStore();
+  const before = stored(store);
+  const directory = opencodeCase("opencode-handback-active");
+  const result = await run(
+    directory,
+    ["--host", "opencode"],
+    signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a", EVAL_OPENCODE_IMPORT_FAILS: "1" }),
+  );
+
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain(
+    ": handed back none, failed on cred_a; your entry for cred_a is put back as it was before the trial; ",
+  );
+
+  expect(stored(store).toSorted((a, b) => a.id.localeCompare(b.id))).toEqual(before);
+});
+
+test("an opencode run that refreshes an inactive entry leaves the active account to the store", async () => {
+  const store = operatorStore();
+  const directory = opencodeCase("opencode-handback-inactive");
+  const result = await run(
+    directory,
+    ["--host", "opencode"],
+    signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_b" }),
+  );
+
+  expect(result.code).toBe(0);
+  expect(storedAccess(store, "cred_b")).toBe("a-cred_b+");
+  expect(operatorWrites()).toEqual(["auth logout opencode cred_b", "auth import"]);
+});
+
+test("an opencode run whose switch back fails counts the entry handed back and fails", async () => {
+  const store = operatorStore();
+  const directory = opencodeCase("opencode-handback-switch");
+  const result = await run(
+    directory,
+    ["--host", "opencode"],
+    signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a", EVAL_OPENCODE_SWITCH_FAILS: "1" }),
+  );
+
+  const out = output(directory);
+
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain(
+    `: handed back cred_a, failed on cred_a; cred_a is no longer your active opencode account; the run's sign-in is kept in ${out}/opencode-home/data (`,
+  );
+
+  expect(storedAccess(store, "cred_a")).toBe("a-cred_a+");
+});
+
+test("an opencode run whose store comes back empty after the trial keeps the data dir and fails", async () => {
+  const store = operatorStore();
+  const before = readFileSync(store, "utf8");
+  const directory = opencodeCase("opencode-handback-empty");
+  const result = await run(
+    directory,
+    ["--host", "opencode"],
+    signInEnv(store, { EVAL_OPENCODE_EMPTY: "1" }),
+  );
+
+  const out = output(directory);
+
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain(
+    `could not read the run's OpenCode sign-in after the trial: it holds no credential; it is kept in ${out}/opencode-home/data (`,
+  );
+
+  expect(readFileSync(store, "utf8")).toBe(before);
+  expect(existsSync(join(out, "opencode-home/data"))).toBe(true);
+});
+
+test("an opencode run whose put back fails too says the entry is gone", async () => {
+  const store = operatorStore();
+  const directory = opencodeCase("opencode-handback-gone");
+  const result = await run(
+    directory,
+    ["--host", "opencode"],
+    signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a cred_b", EVAL_OPENCODE_IMPORT_FAILS: "2 3" }),
+  );
+
+  const out = output(directory);
+
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain(
+    `: handed back cred_a, failed on cred_b; putting it back failed too, so your OpenCode entry cred_b is gone; the run's sign-in is kept in ${out}/opencode-home/data (`,
+  );
+
+  expect(stored(store).map((entry) => entry.id)).toEqual(["cred_a"]);
+  expect(storedAccess(join(out, "opencode-home/data/credentials.json"), "cred_b")).toBe(
+    "a-cred_b+",
+  );
+});
+
+test("an opencode run that refreshed nothing leaves the operator's store as it was", async () => {
+  const store = operatorStore();
+  const exported = () =>
+    Bun.spawnSync([join(temporary, "opencode-bin/opencode"), "auth", "export"], {
+      env: { ...env, ...signInEnv(store) },
+    }).stdout.toString();
+
+  const before = exported();
+  const directory = opencodeCase("opencode-handback-unchanged");
+  const result = await run(
+    directory,
+    ["--host", "opencode", "--grade", "--trials", "2"],
+    signInEnv(store),
+  );
+
+  expect(result.code).toBe(0);
+  expect(before).toContain('"id": "cred_a"');
+  expect(exported()).toBe(before);
+  expect(operatorWrites()).toEqual([]);
+});
+
+test("a signal that lands while the opencode hand-back writes ends the run once the write is done", async () => {
+  const store = operatorStore();
+  const ready = join(temporary, "opencode-import-ready");
+  const directory = opencodeCase("opencode-handback-signal");
+  const started = startCommand(
+    [bin, "--root", join(root, "skills"), "eval", directory, "--host", "opencode"],
+    {
+      cwd: temporary,
+      env: {
+        ...env,
+        ...signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a", EVAL_OPENCODE_IMPORT_READY: ready }),
+      },
+    },
+  );
+
+  await readyOrExited(ready, started.result);
+  started.child.kill("SIGTERM");
+  writeFileSync(`${ready}.release`, "");
+
+  const result = await started.result;
+  expect(result.timedOut).toBe(false);
+  expect(result.code).toBe(143);
+  expect(storedAccess(store, "cred_a")).toBe("a-cred_a+");
+});
+
+test("an interrupted opencode run still hands the refreshed entry back", async () => {
+  const store = operatorStore();
+  const ready = join(temporary, "opencode-ready");
+  const directory = opencodeCase("opencode-handback-interrupt");
+  const started = startCommand(
+    [bin, "--root", join(root, "skills"), "eval", directory, "--host", "opencode"],
+    {
+      cwd: temporary,
+      env: {
+        ...env,
+        ...signInEnv(store, { EVAL_OPENCODE_REFRESH: "cred_a", EVAL_OPENCODE_READY: ready }),
+      },
+    },
+  );
+
+  await readyOrExited(ready, started.result);
+  started.child.kill("SIGINT");
+
+  const result = await started.result;
+  expect(result.timedOut).toBe(false);
+  expect(result.code).toBe(130);
+  expect(storedAccess(store, "cred_a")).toBe("a-cred_a+");
 });
 
 test("an agent OpenCode cannot load fails the trial before the lead starts", async () => {
@@ -3664,7 +4106,7 @@ test("a plugin that does not load fails the trial before the lead starts", async
   expect(existsSync(join(out, "opencode-home/data"))).toBe(false);
 });
 
-test("a sign-in the run cannot export after the trial fails the trial and is still deleted", async () => {
+test("a sign-in the run cannot export after the trial fails the trial and keeps the data dir", async () => {
   const directory = opencodeCase("opencode-uncarried");
   const result = await run(directory, ["--host", "opencode"], {
     ...opencodeEnv(),
@@ -3675,8 +4117,8 @@ test("a sign-in the run cannot export after the trial fails the trial and is sti
 
   expect(result.code).toBe(1);
   expect(result.stderr).toBe(
-    `eval failed: could not read the run's OpenCode sign-in after the trial: opencode auth export exited 4 (${out}); stderr: ${out}/stderr.log\n`,
+    `eval failed: could not read the run's OpenCode sign-in after the trial: opencode auth export exited 4; it is kept in ${out}/opencode-home/data (${out}); stderr: ${out}/stderr.log\n`,
   );
 
-  expect(existsSync(join(out, "opencode-home/data"))).toBe(false);
+  expect(existsSync(join(out, "opencode-home/data"))).toBe(true);
 });
