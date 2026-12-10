@@ -24,8 +24,11 @@ import { tryLock } from "../lock.ts";
 import { detectProject } from "../project.ts";
 import { encodedName } from "../sessions/claude.ts";
 import { shellWord } from "../shell.ts";
-import { captureIo, fixtureGit, fixtureGitEnv } from "../test/fixtures.ts";
+import { captureIo, fixtureGit, fixtureGitEnv, initRepo } from "../test/fixtures.ts";
 import { installerEnvironment, removeTemporary, runCommand } from "../test/process.ts";
+import { copyRepo } from "../test/repo-fixtures.ts";
+import { repoTemplate, type RepoLayout } from "../test/repo-template.ts";
+import { linkScript } from "../test/shared-script.ts";
 import { openPlansStore } from "./commit.ts";
 import { newestFacts, recordFacts } from "./machine.ts";
 import { readStore } from "./projection.ts";
@@ -74,10 +77,15 @@ async function relocate(...args: string[]) {
   return { code, stdout: io.stdout, stderr: io.stderr };
 }
 
+async function buildCheckout(root: string): Promise<RepoLayout> {
+  const built = join(root, "checkout");
+  await initRepo(built);
+  return { repo: built, origin: join(root, "origin.git") };
+}
+
 async function makeCheckout(path: string): Promise<void> {
-  mkdirSync(path, { recursive: true });
-  await fixtureGit(path, ["init", "-q", "-b", "main"]);
-  await fixtureGit(path, ["commit", "-q", "--allow-empty", "-m", "init"]);
+  const built = await repoTemplate(fixtureGitEnv(), ["relocate"], buildCheckout);
+  await copyRepo(built, { repo: path, origin: join(path, "origin.git") });
 }
 
 async function pinLines(path: string): Promise<string> {
@@ -159,10 +167,15 @@ beforeEach(async () => {
   mkdirSync(join(plans, "Demo"), { recursive: true });
   writeFileSync(join(plans, "Demo/index.tsv"), `${COLUMNS.join("\t")}\n`);
 
+  const idle = join(root, "idle");
+  mkdirSync(idle);
+  linkScript(join(idle, "lsof"), "#!/bin/sh\nprintf 'p1\\nn/\\n'\n");
+
   env = {
     ...installerEnvironment({ HOME: join(root, "home") }),
     ...gitVariables(),
     PLANS_DIR: plans,
+    PATH: `${idle}:${process.env.PATH ?? ""}`,
   };
 
   await makeCheckout(checkout);
@@ -1580,6 +1593,7 @@ describe("a relocation refuses", () => {
   });
 
   test("while a process works in the checkout", async () => {
+    env.PATH = process.env.PATH;
     const sleeper = Bun.spawn(["sleep", "30"], { cwd: checkout });
     try {
       await Bun.sleep(300);

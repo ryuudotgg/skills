@@ -26,8 +26,16 @@ import {
   type Placeholder,
 } from "../deny-set.ts";
 import { checkoutVersion, dashboardRelease } from "../test/dashboard-release.ts";
-import { commitFixture, createRepo, fixtureGit, writeFixture } from "../test/fixtures.ts";
+import {
+  commitFixture,
+  createRepo,
+  fixtureGit,
+  fixtureGitEnv,
+  writeFixture,
+} from "../test/fixtures.ts";
 import { installerEnvironment, removeTemporary, runCommand } from "../test/process.ts";
+import { copyRepo } from "../test/repo-fixtures.ts";
+import { repoTemplate, type RepoLayout } from "../test/repo-template.ts";
 import { rulesHeader } from "./codex-rules.ts";
 import { claudeBlock, commandFor, formerCommandFor, hookTable } from "./hook-table.ts";
 import { writeConf } from "./install.ts";
@@ -118,9 +126,11 @@ function withoutOwned(text: string, entries: readonly string[]): string {
     .replace(/,\n(\s*\])/g, "\n$1");
 }
 
-async function fixture() {
-  const root = await createRepo();
-  directories.push(root);
+async function buildCheckout(root: string): Promise<RepoLayout> {
+  await fixtureGit(root, ["init", "-q", "-b", "main"]);
+  await writeFixture(root, ".gitignore", "node_modules/\nignored/\n");
+  await commitFixture(root);
+
   await writeFixture(root, "install.sh", "#!/bin/sh\n");
   await writeFixture(root, "skills/playbook/bin/renga", "#!/bin/sh\n");
   await writeFixture(root, "skills/playbook/SKILL.md", "---\nname: playbook\n---\n");
@@ -160,6 +170,16 @@ async function fixture() {
   rmSync(join(root, "agents/codex-sol.md"));
   rmSync(join(root, "hooks"), { recursive: true });
   await commitFixture(root);
+
+  return { repo: root, origin: join(root, "origin.git") };
+}
+
+async function fixture() {
+  const built = await repoTemplate(fixtureGitEnv(), ["install"], buildCheckout);
+  const root = mkdtempSync(join(tmpdir(), "renga-test-"));
+  directories.push(root);
+
+  await copyRepo(built, { repo: root, origin: join(root, "origin.git") });
 
   return { ...installHome(), root: join(root, "skills") };
 }

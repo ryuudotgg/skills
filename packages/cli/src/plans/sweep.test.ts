@@ -9,11 +9,14 @@ import {
   breakStore,
   commitFixture,
   fixtureGit,
+  fixtureGitEnv,
   writeFixture,
   storedRows,
 } from "../test/fixtures.ts";
 import type { Views } from "../test/plans-views.ts";
 import { removeTemporary, suiteEnvironment } from "../test/process.ts";
+import { copyRepo } from "../test/repo-fixtures.ts";
+import { repoTemplate, type RepoLayout } from "../test/repo-template.ts";
 import { storedEvents } from "../test/stored-events.ts";
 import { withLock } from "../lock.ts";
 import { scratchLock, today } from "./index-tsv.ts";
@@ -59,6 +62,30 @@ function event(id: string, name: string, ts: string, project = "fixture"): strin
   return [ts, project, id, name, name === "done" ? "Shipped" : "feat/x"].join("\t");
 }
 
+async function buildRepo(root: string): Promise<RepoLayout & { merged: string }> {
+  const repo = join(root, "fixture");
+  const origin = join(root, "origin.git");
+
+  await fixtureGit(root, ["init", "--quiet", "--bare", "-b", "main", origin]);
+  await fixtureGit(root, ["init", "--quiet", "-b", "main", repo]);
+  await fixtureGit(repo, ["remote", "add", "origin", origin]);
+
+  await writeFixture(repo, "base", "base\n");
+  await commitFixture(repo);
+
+  for (const branch of ["feat/a", "feat/b", "feat/c"]) {
+    await fixtureGit(repo, ["checkout", "--quiet", "-b", branch, "main"]);
+    await writeFixture(repo, branch.slice(5), `${branch}\n`);
+    await commitFixture(repo);
+  }
+
+  await fixtureGit(repo, ["checkout", "--quiet", "main"]);
+  await fixtureGit(origin, ["fetch", "--quiet", repo, "+refs/heads/*:refs/heads/*"]);
+
+  const merged = (await fixtureGit(repo, ["rev-parse", "feat/a"])).trim();
+  return { repo, origin, merged };
+}
+
 async function createTree(views: Views = "deleted"): Promise<Tree> {
   const directory = await mkdtemp(join(tmpdir(), "renga-sweep-"));
   temporary.push(directory);
@@ -83,22 +110,8 @@ async function createTree(views: Views = "deleted"): Promise<Tree> {
   await mkdir(join(directory, "gh"));
   await mkdir(tree.scratch);
 
-  const origin = join(directory, "origin.git");
-  await fixtureGit(directory, ["init", "--quiet", "--bare", "-b", "main", origin]);
-  await fixtureGit(directory, ["init", "--quiet", "-b", "main", tree.repo]);
-  await fixtureGit(tree.repo, ["remote", "add", "origin", origin]);
-
-  await writeFixture(tree.repo, "base", "base\n");
-  await commitFixture(tree.repo);
-
-  for (const branch of ["feat/a", "feat/b", "feat/c"]) {
-    await fixtureGit(tree.repo, ["checkout", "--quiet", "-b", branch, "main"]);
-    await writeFixture(tree.repo, branch.slice(5), `${branch}\n`);
-    await commitFixture(tree.repo);
-  }
-
-  await fixtureGit(tree.repo, ["checkout", "--quiet", "main"]);
-  await fixtureGit(origin, ["fetch", "--quiet", tree.repo, "+refs/heads/*:refs/heads/*"]);
+  const built = await repoTemplate(fixtureGitEnv(), ["sweep"], buildRepo);
+  await copyRepo(built, { repo: tree.repo, origin: join(directory, "origin.git") });
 
   await index(tree, [
     row("1", "a", "REVIEW", "feat/a"),
@@ -122,7 +135,7 @@ async function createTree(views: Views = "deleted"): Promise<Tree> {
       `# ${id} ${slug}\n\n## Landed\n\nBranch feat/${slug}, not merged yet.\nShipped ${slug}.\n`,
     );
 
-  await prs(tree, "feat/a", [{ number: 11, state: "MERGED", head: await tip(tree, "feat/a") }]);
+  await prs(tree, "feat/a", [{ number: 11, state: "MERGED", head: built.merged }]);
   await prs(tree, "feat/b", [{ number: 12, state: "OPEN" }]);
   await prs(tree, "feat/c", [{ number: 13, state: "CLOSED" }]);
   await writeFile(

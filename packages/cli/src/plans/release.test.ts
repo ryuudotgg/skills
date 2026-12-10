@@ -4,8 +4,11 @@ import { chmod, mkdir, mkdtemp, readdir, rename, symlink, writeFile } from "node
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Io } from "../io.ts";
-import { commitFixture, fixtureGit, writeFixture } from "../test/fixtures.ts";
+import { commitFixture, fixtureGit, fixtureGitEnv, writeFixture } from "../test/fixtures.ts";
 import { removeTemporary, suiteEnvironment } from "../test/process.ts";
+import { copyRepo } from "../test/repo-fixtures.ts";
+import { repoTemplate, type RepoLayout } from "../test/repo-template.ts";
+import { linkScript } from "../test/shared-script.ts";
 import { releaseVerb } from "./release.ts";
 
 const stubBin = resolve(import.meta.dir, "../../../../scripts/stubs");
@@ -100,9 +103,39 @@ async function conf(tree: Tree, content: string): Promise<void> {
   await writeFile(join(tree.directory, "renga.conf"), content);
 }
 
-async function createTree(): Promise<Tree> {
+async function buildRepo(root: string): Promise<RepoLayout & { head: string }> {
+  const repo = join(root, "fixture");
+  const origin = join(root, "origin.git");
+
+  await fixtureGit(root, ["init", "--quiet", "--bare", "-b", "main", origin]);
+  await fixtureGit(root, ["init", "--quiet", "-b", "main", repo]);
+  await fixtureGit(repo, ["remote", "add", "origin", origin]);
+
+  await writeFixture(repo, ".gitignore", ignores);
+  await writeFixture(repo, "base", "base\n");
+  await commitFixture(repo);
+
+  await fixtureGit(repo, ["checkout", "--quiet", "-b", "feat/a", "main"]);
+  await writeFixture(repo, "a", "a\n");
+  await commitFixture(repo);
+  const head = (await fixtureGit(repo, ["rev-parse", "feat/a"])).trim();
+
+  await fixtureGit(repo, ["checkout", "--quiet", "main"]);
+  await writeFixture(repo, "a", "a\n");
+  await fixtureGit(repo, ["add", "-A"]);
+  await fixtureGit(repo, ["commit", "-q", "--allow-empty", "-m", "squash a"]);
+  await fixtureGit(origin, ["fetch", "--quiet", repo, "+refs/heads/*:refs/heads/*"]);
+
+  return { repo, origin, head };
+}
+
+async function createTree(processes: "none" | "listed" = "none"): Promise<Tree> {
   const directory = realpathSync(await mkdtemp(join(tmpdir(), "renga-release-")));
   temporary.push(directory);
+
+  const idle = join(directory, "idle");
+  await mkdir(idle);
+  if (processes === "none") linkScript(join(idle, "lsof"), "#!/bin/sh\nprintf 'p1\\nn/\\n'\n");
 
   const tree: Tree = {
     directory,
@@ -111,7 +144,7 @@ async function createTree(): Promise<Tree> {
     holder: join(directory, "wt-a"),
     env: {
       ...suiteEnvironment(),
-      PATH: `${stubBin}:${process.env.PATH ?? ""}`,
+      PATH: `${idle}:${stubBin}:${process.env.PATH ?? ""}`,
       PLANS_DIR: join(directory, "plans"),
       RENGA_CONF: join(directory, "renga.conf"),
       GH_STUB_DIR: join(directory, "gh"),
@@ -123,24 +156,8 @@ async function createTree(): Promise<Tree> {
 
   await mkdir(join(directory, "gh"));
 
-  const origin = join(directory, "origin.git");
-  await fixtureGit(directory, ["init", "--quiet", "--bare", "-b", "main", origin]);
-  await fixtureGit(directory, ["init", "--quiet", "-b", "main", tree.repo]);
-  await fixtureGit(tree.repo, ["remote", "add", "origin", origin]);
-
-  await writeFixture(tree.repo, ".gitignore", ignores);
-  await writeFixture(tree.repo, "base", "base\n");
-  await commitFixture(tree.repo);
-
-  await fixtureGit(tree.repo, ["checkout", "--quiet", "-b", "feat/a", "main"]);
-  await writeFixture(tree.repo, "a", "a\n");
-  await commitFixture(tree.repo);
-  const head = (await fixtureGit(tree.repo, ["rev-parse", "feat/a"])).trim();
-
-  await fixtureGit(tree.repo, ["checkout", "--quiet", "main"]);
-  await writeFixture(tree.repo, "a", "a\n");
-  await commitFixture(tree.repo);
-  await fixtureGit(origin, ["fetch", "--quiet", tree.repo, "+refs/heads/*:refs/heads/*"]);
+  const built = await repoTemplate(fixtureGitEnv(), ["release"], buildRepo);
+  await copyRepo(built, { repo: tree.repo, origin: join(directory, "origin.git") });
 
   await index(tree, [row("1", "DONE", "feat/a")]);
   await trail(tree, [
@@ -149,7 +166,7 @@ async function createTree(): Promise<Tree> {
     event("1", "done", "2026-10-02T01:00:00Z"),
   ]);
 
-  await pr(tree, "feat/a", head);
+  await pr(tree, "feat/a", built.head);
   await fixtureGit(tree.repo, ["worktree", "add", "--quiet", tree.holder, "feat/a"]);
 
   await writeFixture(tree.holder, "node_modules/pkg/index.js", "module.exports = 1;\n");
@@ -229,7 +246,7 @@ afterEach(async () => {
 
 describe("plans release", () => {
   test("releases a squash merged checkout holding only disposable ignored paths", async () => {
-    const tree = await createTree();
+    const tree = await createTree("listed");
 
     const result = await release(tree);
     expect([result.code, result.stderr]).toEqual([0, ""]);
@@ -629,7 +646,7 @@ describe("plans release", () => {
   });
 
   test("holds a checkout a process works in", async () => {
-    const tree = await createTree();
+    const tree = await createTree("listed");
     await mkdir(join(tree.holder, "node_modules/deep"), { recursive: true });
     const child = Bun.spawn(["sleep", "30"], { cwd: join(tree.holder, "node_modules/deep") });
     try {
