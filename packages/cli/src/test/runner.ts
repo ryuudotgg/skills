@@ -1,4 +1,4 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import type { Suite } from "../registry.ts";
@@ -15,8 +15,10 @@ import {
   failingFiles,
   flakyTests,
   namesEveryFailure,
-  readReport,
+  parseReport,
+  parseTimes,
   rerunnable,
+  type FileTimes,
   type Report,
   type Rerunnable,
   type Tests,
@@ -28,9 +30,16 @@ export type RunnerOptions = {
   stderr?: (text: string) => void;
   signal?: AbortSignal;
   live?: LiveOptions;
+  budget?: number;
+  now?: () => number;
 };
 
-type Attempt = { result: CommandResult; seconds: number; report: Report | undefined };
+type Attempt = {
+  result: CommandResult;
+  seconds: number;
+  report: Report | undefined;
+  times: FileTimes;
+};
 
 type Held = {
   suite: Suite;
@@ -42,6 +51,7 @@ type Held = {
 };
 
 const mostFiles = 5;
+const slowestFiles = 10;
 
 export function defaultJobs(): number {
   return Math.max(1, Math.floor(availableParallelism() / 2));
@@ -111,7 +121,8 @@ function attempt(
       });
 
       const seconds = (performance.now() - started) / 1000;
-      return { result, seconds, report: await readReport(report, cwd) };
+      const xml = await readFile(report, "utf8").catch(() => "");
+      return { result, seconds, report: parseReport(xml, cwd), times: parseTimes(xml, cwd) };
     }),
   );
 }
@@ -121,6 +132,7 @@ async function runSuite(
   suite: Suite,
   signal: AbortSignal,
   reporter: Reporter,
+  times: Map<string, number>,
 ): Promise<boolean | Held> {
   const cwd = join(repo, suite.cwd ?? "");
   const command = rerunnable(suite.argv);
@@ -134,6 +146,8 @@ async function runSuite(
   );
 
   if (signal.aborted) return false;
+
+  for (const [file, time] of first.times) times.set(relative(repo, file), time);
 
   const { result, seconds, report } = first;
   const text = output(suite, result);
@@ -185,6 +199,15 @@ async function rerun(
   return failed;
 }
 
+function overBudget(seconds: number, budget: number, times: FileTimes): string {
+  const slow = [...times]
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, slowestFiles)
+    .map(([file, time]) => `slow ${time.toFixed(1)}s ${file}\n`);
+
+  return `FAIL budget ${seconds.toFixed(1)}s, limit ${budget}s\n${slow.join("")}`;
+}
+
 async function executeSuites(
   repo: string,
   suites: readonly Suite[],
@@ -204,20 +227,26 @@ async function executeSuites(
 
   let failures = 0;
   const held: Held[] = [];
+  const times = new Map<string, number>();
   const worker = async () => {
     while (!signal.aborted) {
       const suite = queue.shift();
       if (!suite) return;
 
-      const first = await runSuite(repo, suite, signal, reporter);
+      const first = await runSuite(repo, suite, signal, reporter, times);
       if (typeof first === "object") held.push(first);
       else if (first) failures += 1;
     }
   };
 
+  const now = options.now ?? (() => performance.now());
+  const started = now();
+
+  let seconds = 0;
   let complete = false;
   try {
     await Promise.all(Array.from({ length: Math.min(jobs, suites.length) }, worker));
+    seconds = (now() - started) / 1000;
     for (const suite of held) if (await rerun(repo, suite, signal, reporter)) failures += 1;
     complete = !signal.aborted;
   } finally {
@@ -226,7 +255,11 @@ async function executeSuites(
 
   if (signal.aborted) return 130;
 
-  return failures === 0 ? 0 : 1;
+  const { budget } = options;
+  const over = budget !== undefined && seconds > budget;
+  if (over) stdout(overBudget(seconds, budget, times));
+
+  return failures === 0 && !over ? 0 : 1;
 }
 
 export async function runSuites(

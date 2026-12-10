@@ -81,7 +81,13 @@ jobs:
         working-directory: apps/dashboard
         run: bunx playwright install chromium
 
-      - name: Test
+      # 330 is the slowest of 100 green Ubuntu runs up to 10 Dec 2026, 275 s, plus a fifth for runner noise.
+      - name: Test (Ubuntu)
+        if: runner.os == 'Linux'
+        run: skills/playbook/bin/renga test --all --budget 330
+
+      - name: Test (macOS)
+        if: runner.os == 'macOS'
         run: skills/playbook/bin/renga test --all
 
   # Its own job, not a matrix leg: main requires this check name, and a skipped matrix job reports its name unexpanded.
