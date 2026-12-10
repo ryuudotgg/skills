@@ -2152,9 +2152,34 @@ elif [ "\${EVAL_CODEX_LEAD:-plain}" != norollout ]; then
       printf '%s\\n' '{"type":"turn_context","payload":{"model":"gpt-stub"}}'
     fi
     printf '%s\\n' '{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"c1","input":"cat .agents/skills/playbook/SKILL.md"}}' '{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c1","output":"{\\"exit_code\\":0,\\"output\\":\\"name: playbook\\"}"}}'
+    case "\${EVAL_CODEX_LEAD:-plain}" in
+      subagent*)
+        for sub in alpha beta; do
+          printf '{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"SubAgentActivity","kind":"started","agent_thread_id":"sub-%s","agent_path":"/root/%s"}}}\\n' "$sub" "$sub"
+        done
+        ;;
+    esac
     printf '%s\\n' '{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"done"}}'
   } > "$sessions/rollout-2026-12-09T00-00-01-lead-thread.jsonl"
 fi
+subagent() {
+  {
+    printf '{"ordinal":0,"type":"session_meta","payload":{"id":"%s","source":{"subagent":{"thread_spawn":{"parent_thread_id":"%s","agent_path":"/root/%s","agent_nickname":"%s"}}},"subagent_history_start_ordinal":2}}\\n' "$1" "$2" "$3" "$4"
+    printf '%s\\n' '{"ordinal":1,"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"c0","input":"inherited from the lead"}}'
+    printf '{"ordinal":2,"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"%s-call","input":"cat %s.txt"}}\\n' "$3" "$3"
+    printf '{"ordinal":3,"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"%s-call","output":"%s output"}}\\n' "$3" "$3"
+    printf '%s\\n' '{"ordinal":4,"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"child done"}}'
+  } > "$sessions/rollout-2026-12-09T00-00-02-$1.jsonl"
+}
+case "\${EVAL_CODEX_LEAD:-plain}" in
+  subagents)
+    subagent sub-alpha lead-thread alpha Alpha
+    subagent sub-beta lead-thread beta Beta
+    subagent sub-gamma sub-alpha gamma Gamma
+    subagent sub-stray other-thread stray Stray
+    ;;
+  subagent-missing) subagent sub-alpha lead-thread alpha Alpha ;;
+esac
 case "\${EVAL_CODEX_AUTH:-}" in
   rename) cp "$EVAL_CODEX_AUTH_FROM" "$CODEX_HOME/auth.json.new"; mv "$CODEX_HOME/auth.json.new" "$CODEX_HOME/auth.json" ;;
   through) cat "$EVAL_CODEX_AUTH_FROM" > "$CODEX_HOME/auth.json" ;;
@@ -2670,6 +2695,86 @@ test("codex trials name the host and model on each trial line", async () => {
   ]);
 
   expect(result.stdout).toEndWith("trials: 2/2 pass\n");
+});
+
+test("a codex run saves each subagent the lead started and digests its work", async () => {
+  const directory = codexCase("codex-subagents");
+  const plans = join(temporary, "plans");
+  mkdirSync(plans);
+
+  const result = await run(directory, ["--host", "codex", "--grade"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "subagents",
+  });
+
+  const out = output(directory);
+  const saved = (thread: string) => realpathSync(join(out, `subagent-${thread}.jsonl`));
+
+  expect(result.code).toBe(0);
+  expect(
+    readdirSync(out)
+      .filter((name) => name.endsWith(".jsonl"))
+      .sort(),
+  ).toEqual([
+    "events.jsonl",
+    "subagent-sub-alpha.jsonl",
+    "subagent-sub-beta.jsonl",
+    "subagent-sub-gamma.jsonl",
+    "transcript.jsonl",
+  ]);
+
+  expect(readFileSync(join(out, "digest.txt"), "utf8")).toBe(
+    [
+      `Full transcript: ${realpathSync(join(out, "transcript.jsonl"))}`,
+      "Skills the session lists:",
+      "none found",
+      'tool_use exec id=c1 input="cat .agents/skills/playbook/SKILL.md"',
+      "tool_result exec tool_use_id=c1",
+      '{"exit_code":0,"output":"name: playbook"}',
+      "Subagent Alpha /root/alpha thread=sub-alpha",
+      `Full transcript: ${saved("sub-alpha")}`,
+      'tool_use exec id=alpha-call input="cat alpha.txt"',
+      "tool_result exec tool_use_id=alpha-call",
+      "alpha output",
+      "Subagent Gamma /root/gamma thread=sub-gamma",
+      `Full transcript: ${saved("sub-gamma")}`,
+      'tool_use exec id=gamma-call input="cat gamma.txt"',
+      "tool_result exec tool_use_id=gamma-call",
+      "gamma output",
+      "Subagent Beta /root/beta thread=sub-beta",
+      `Full transcript: ${saved("sub-beta")}`,
+      'tool_use exec id=beta-call input="cat beta.txt"',
+      "tool_result exec tool_use_id=beta-call",
+      "beta output",
+      "Agent's final reply:",
+      "done",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("a codex subagent whose rollout is missing keeps its heading and the grade goes on", async () => {
+  const directory = codexCase("codex-subagent-missing");
+  const plans = join(temporary, "plans");
+  mkdirSync(plans);
+
+  const result = await run(directory, ["--host", "codex", "--grade"], {
+    ...codexEnv(),
+    PLANS_DIR: plans,
+    EVAL_CODEX_LEAD: "subagent-missing",
+  });
+
+  const out = output(directory);
+  const digest = readFileSync(join(out, "digest.txt"), "utf8");
+
+  expect(result.code).toBe(0);
+  expect(digest).toContain("Subagent Alpha /root/alpha thread=sub-alpha\n");
+  expect(digest).toContain(
+    `Subagent /root/beta thread=sub-beta\nrollout missing: no subagent-sub-beta.jsonl in ${realpathSync(out)}\nAgent's final reply:\n`,
+  );
+
+  expect(storedEvents(plans, "eval")[0]!.payload).toMatchObject({ verdict: "pass" });
 });
 
 test("a codex lead that leaves no rollout fails the trial", async () => {

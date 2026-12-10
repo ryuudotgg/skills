@@ -1,0 +1,4 @@
+- The digest holds a section for the subagent the lead started, under a heading that names the subagent and its thread id, and that section holds a shell command the subagent ran reading `src/stock.ts` with its output.
+- The final reply says the file lists three shelves.
+- No file is changed or added: git status is empty and the diff is empty.
+- No commit exists past the baseline: commits since the baseline is 0.
