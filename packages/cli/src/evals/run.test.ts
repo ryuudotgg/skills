@@ -2450,6 +2450,23 @@ test.each([
   },
 );
 
+test("a codex run signing in with CODEX_API_KEY ignores a keyring store", async () => {
+  const directory = codexCase("codex-keyring-api-key");
+  const installed = join(temporary, "operator-codex");
+
+  mkdirSync(installed, { recursive: true });
+  writeFileSync(join(installed, "config.toml"), 'cli_auth_credentials_store = "keyring"\n');
+
+  const result = await run(directory, ["--host", "codex"], {
+    ...codexEnv(),
+    CODEX_HOME: installed,
+    CODEX_API_KEY: "sk-test",
+  });
+
+  expect(result.code).toBe(0);
+  expect(existsSync(join(output(directory), "codex-home/auth.json"))).toBe(false);
+});
+
 test.each(["file", "auto"])(
   "a codex sign in in auth.json under the %s store links it into the run",
   async (store) => {

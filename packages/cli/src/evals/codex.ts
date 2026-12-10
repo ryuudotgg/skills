@@ -66,7 +66,7 @@ export function installedRules(env: NodeJS.ProcessEnv): Buffer | null | string {
 
 export function keyringSignIn(env: NodeJS.ProcessEnv): string | null {
   const dir = operatorCodexHome(env);
-  if (!dir) return null;
+  if (!dir || env.CODEX_API_KEY?.trim()) return null;
 
   const path = resolve(dir, "config.toml");
 
