@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, setDefaultTimeout, spyOn, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -21,8 +21,11 @@ import { pathToFileURL } from "node:url";
 import type { Context } from "../registry.ts";
 import { removeTemporary, runCommand, startCommand, suiteEnvironment } from "../test/process.ts";
 import { storedEvents } from "../test/stored-events.ts";
-import { gradeOf, transcriptModels } from "./run.ts";
-import { shellQuote } from "../shell.ts";
+import * as io from "../io.ts";
+import { check } from "../check/check.ts";
+import { gradeOf, runEval, transcriptModels } from "./run.ts";
+import { exportText } from "./text.ts";
+import { shellQuote, shellWord } from "../shell.ts";
 
 const source = resolve(import.meta.dir, "../../../..");
 const bin = join(source, "skills/playbook/bin/renga");
@@ -130,7 +133,7 @@ if [ -n "\${EVAL_EDIT:-}" ]; then
   IFS=$old_ifs
 fi
 if [ -n "\${EVAL_RENGA_CHECK:-}" ]; then
-  .claude/skills/playbook/bin/renga check > "$out/check.txt" 2>&1 || true
+  { .claude/skills/playbook/bin/renga check; printf 'exit=%s\n' "$?"; } > "$out/check.txt" 2>&1 || true
 fi
 if [ "\${EVAL_CODEX:-skip}" = call ]; then
   codex --version > /dev/null 2>&1 || true
@@ -610,6 +613,10 @@ test("gh without calls exits 1 with eval failed: the stub gh was never called", 
   expect(result.stderr).toStartWith("eval failed: the stub gh was never called (");
 });
 
+function seedPrompt(): string {
+  return `$ ${shellWord(realpathSync(bin))} --root ${shellWord(join(root, "skills"))}`;
+}
+
 function seedCase(label: string, seed: string): string {
   const directory = makeCase(label);
   mkdirSync(join(directory, "plans/Alpha/done"), { recursive: true });
@@ -638,7 +645,7 @@ test("seed lines run in order against the copied plans directory before the prom
   );
 
   expect(readFileSync(join(out, "seed.log"), "utf8")).toBe(
-    "$ renga issues file Alpha first\nAlpha#1\n$ renga issues file Alpha second one\nAlpha#2\n",
+    `${seedPrompt()} issues file Alpha first\nAlpha#1\n${seedPrompt()} issues file Alpha 'second one'\nAlpha#2\n`,
   );
 
   expect(readdirSync(join(directory, "plans"))).toEqual(["Alpha"]);
@@ -680,7 +687,7 @@ test("a seed command that exits nonzero fails the run before the prompt", async 
   expect(result.stderr).toContain("issues file: no project Nowhere");
   expect(result.stderr).toEndWith(`eval failed: seed line 4 exited with status 1 (${out})\n`);
   expect(readFileSync(join(out, "seed.log"), "utf8")).toBe(
-    "$ renga issues file Alpha first\nAlpha#1\n$ renga issues file Nowhere x\n",
+    `${seedPrompt()} issues file Alpha first\nAlpha#1\n${seedPrompt()} issues file Nowhere x\n`,
   );
 
   expect(existsSync(log)).toBe(false);
@@ -1317,7 +1324,7 @@ test("a paired run grades a snapshot of the tree's text, then the ref's, and rep
   ]);
 
   expect(result.stdout).toEndWith(
-    `${lines[3]}\ntree: 2/2 pass, ${bytes(treeText)} bytes\nHEAD: 0/2 pass, ${bytes(refText)} bytes\n`,
+    `${lines[3]}\ntree: 2/2 pass, ${bytes(treeText)} bytes\nHEAD (${commit.slice(0, 7)}): 0/2 pass, ${bytes(refText)} bytes\n`,
   );
 
   expect(result.stdout).not.toContain("trials:");
@@ -1488,6 +1495,237 @@ test("each paired run refusal prints one line before any run directory", async (
     expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
     expect(existsSync(started)).toBe(false);
   }
+});
+
+async function docsRepo(): Promise<string> {
+  const repo = join(temporary, "docs-repo");
+  writeText(repo, {
+    "skills/alpha/SKILL.md": "---\nname: alpha\ndescription: alpha\n---\n",
+    "skills/playbook/SKILL.md": "---\nname: playbook\ndescription: playbook\n---\n",
+    "skills/playbook/references/codex-arms.md": "arms\n",
+    "agents/helper.md": "---\nname: helper\ndescription: helper\n---\n",
+    "apps/docs/content/docs/guide.mdx": "Ask `opus-missing` for a review.\n",
+  });
+
+  mkdirSync(join(repo, "skills/playbook/bin"));
+  writeFileSync(
+    join(repo, "skills/playbook/bin/renga"),
+    `#!/bin/sh\ncase "\${1-}" in --root) exec ${shellQuote(bin)} "$@" ;; esac\nexec ${shellQuote(bin)} --root "$(cd -P "\${0%/*}/../.." && pwd)" "$@"\n`,
+    { mode: 0o755 },
+  );
+
+  await git(repo, "init", "-q", "-b", "main");
+  await git(repo, "add", "-A");
+  await git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "docs");
+  return repo;
+}
+
+test("renga check through each side's CLI reads a docs file as a full run's CLI does", async () => {
+  const repo = await docsRepo();
+  const directory = makeCase("paired-check");
+  const rule = join(temporary, "rule.md");
+  writeFileSync(rule, "rule\n");
+
+  const full = await runPaired(repo, directory, [], { EVAL_RENGA_CHECK: "1" });
+  const expected = readFileSync(join(output(directory), "check.txt"), "utf8");
+
+  expect(full.code).toBe(0);
+  expect(expected).toContain(
+    "apps/docs/content/docs/guide.mdx:1: agent `opus-missing` does not exist in agents/\n",
+  );
+
+  expect(expected).toEndWith("exit=1\n");
+
+  const paired = await runPaired(
+    repo,
+    directory,
+    ["--grade", "--trials", "2", "--against", "HEAD", "--rule", rule],
+    { EVAL_RENGA_CHECK: "1" },
+  );
+
+  const outs = trialLines(paired.stdout).map(trialOut);
+
+  expect(paired.code).toBe(0);
+  expect(outs).toHaveLength(4);
+  for (const out of outs) expect(readFileSync(join(out, "check.txt"), "utf8")).toBe(expected);
+});
+
+test("a paired run seeds each side through that side's CLI and logs its root", async () => {
+  const repo = await pairedRepo();
+  const directory = seedCase("paired-seed", '["issues", "file", "Alpha", "first one"]\n');
+  const rule = join(temporary, "rule.md");
+  writeFileSync(rule, "rule\n");
+
+  const result = await runPaired(
+    repo,
+    directory,
+    ["--grade", "--trials", "2", "--against", "HEAD", "--rule", rule],
+    { EVAL_SEED_PROJECT: "Alpha" },
+  );
+
+  const outs = trialLines(result.stdout).map(trialOut);
+
+  expect(result.code).toBe(0);
+  expect(outs).toHaveLength(4);
+
+  for (const out of outs) {
+    expect(readFileSync(join(out, "seed.log"), "utf8")).toBe(
+      `$ ${shellWord(realpathSync(bin))} --root ${shellWord(`${out}/text/skills`)} issues file Alpha 'first one'\nAlpha#1\n`,
+    );
+
+    expect(readFileSync(join(out, "seed-seen.txt"), "utf8")).toBe("Alpha#1\topen\tfirst one\t-\n");
+  }
+});
+
+for (const swapped of [false, true])
+  test(`a rule path that ${swapped ? "becomes" : "is"} a named pipe is refused at once`, async () => {
+    const repo = await pairedRepo();
+    const directory = makeCase(swapped ? "paired-swapped" : "paired-pipe");
+    const rule = join(temporary, "rule.md");
+    const ctx: Context = { root: join(repo, "skills"), repo, bin, verbs: [], suites: [] };
+
+    if (swapped) writeFileSync(rule, "rule\n");
+    else expect(Bun.spawnSync(["mkfifo", rule]).exitCode).toBe(0);
+
+    const isFile = io.isFile;
+    let writer: ReturnType<typeof Bun.spawn> | undefined;
+    spyOn(io, "isFile").mockImplementation((path) => {
+      const found = isFile(path);
+
+      if (path === rule && !writer) {
+        if (swapped) {
+          rmSync(rule);
+          expect(Bun.spawnSync(["mkfifo", rule]).exitCode).toBe(0);
+        }
+
+        writer = Bun.spawn(["sh", "-c", `sleep 6; : > ${shellQuote(rule)}`]);
+      }
+
+      return found;
+    });
+
+    const errors: string[] = [];
+    spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      errors.push(String(chunk));
+      return true;
+    });
+
+    const operator = { PATH: process.env.PATH, SHELL: process.env.SHELL };
+    Object.assign(process.env, { PATH: env.PATH, SHELL: "/bin/bash" });
+
+    let code: number;
+    try {
+      code = await runEval(
+        [directory, "--grade", "--trials", "2", "--against", "HEAD", "--rule", rule],
+        ctx,
+      );
+    } finally {
+      for (const [name, value] of Object.entries(operator))
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+
+      mock.restore();
+    }
+
+    await Bun.sleep(200);
+    const unread = writer?.exitCode === null;
+    writer?.kill();
+
+    expect(unread).toBe(true);
+
+    expect(code).toBe(2);
+    expect(errors).toEqual([`unreadable rule file: ${rule}\n`]);
+    expect(existsSync(join("/tmp/evals", basename(directory)))).toBe(false);
+  });
+
+test("an export holds the tree's other files, the side's text over them, as the check reads them", () => {
+  const repo = join(temporary, "export-repo");
+  const out = join(temporary, "export-out");
+  writeText(repo, {
+    "skills/script-only/reviewer.conf": "",
+    "skills/alpha/guide.md/tool.ts": "",
+    "skills/alpha/SKILL.md": "---\nname: alpha\ndescription: tree\n---\n",
+    "skills/beta/node_modules/pkg/tool.ts": "",
+    "skills/beta/node_modules/pkg/guide.md": "tree guide\n",
+    "node_modules/present.json": "{}\n",
+    "scratch/private.txt": "",
+    "README.md":
+      "See `node_modules/missing.json`, `scratch/missing.json` and `agents/helper.md`.\n",
+  });
+
+  mkdirSync(join(repo, "skills/empty"));
+  chmodSync(join(repo, "scratch"), 0o000);
+
+  const text = [
+    {
+      path: "skills/alpha/SKILL.md",
+      blob: "",
+      body: Buffer.from("---\nname: alpha\ndescription: ref\n---\n"),
+    },
+    { path: "skills/alpha/guide.md", blob: "", body: Buffer.from("ref guide\n") },
+    { path: "skills/beta/node_modules/pkg/guide.md", blob: "", body: Buffer.from("ref guide\n") },
+  ];
+
+  try {
+    exportText(
+      { root: join(repo, "skills"), repo, bin, verbs: [], suites: [] },
+      { kind: "ref", label: "HEAD", commit: "0".repeat(40), text, skills: [], ran: [], bytes: 0 },
+      out,
+    );
+  } finally {
+    chmodSync(join(repo, "scratch"), 0o755);
+  }
+
+  const lines = (path: string) =>
+    check(path, { verbs: [] }).filter(
+      (line) => !line.startsWith("skills/alpha/") && !line.startsWith("NOTICE"),
+    );
+
+  expect(readFileSync(join(out, "text/skills/alpha/guide.md"), "utf8")).toBe("ref guide\n");
+  expect(readFileSync(join(out, "text/skills/alpha/SKILL.md"), "utf8")).toContain(
+    "description: ref",
+  );
+
+  expect(lines(join(out, "text"))).toEqual(lines(repo));
+  expect(lines(repo).join("\n")).toContain("script-only");
+  expect(lines(repo).join("\n")).toContain("node_modules/missing.json");
+  expect(lines(repo).join("\n")).toContain("skills/empty");
+  expect(lines(repo).join("\n")).toContain("scratch/missing.json");
+
+  expect(existsSync(join(out, "text/agents"))).toBe(false);
+  expect(existsSync(join(out, "text/skills/beta/node_modules/pkg/tool.ts"))).toBe(true);
+  expect(readFileSync(join(out, "text/skills/beta/node_modules/pkg/guide.md"), "utf8")).toBe(
+    "ref guide\n",
+  );
+
+  expect(lstatSync(join(out, "text/README.md")).isSymbolicLink()).toBe(true);
+});
+
+test("a ref named tree reports its commit beside its label", async () => {
+  const repo = await pairedRepo();
+  await git(repo, "branch", "tree");
+  const commit = (await git(repo, "rev-parse", "tree")).trim();
+
+  const directory = makeCase("paired-tree-ref");
+  const rule = join(temporary, "rule.md");
+  writeFileSync(rule, "rule\n");
+
+  const result = await runPaired(repo, directory, [
+    "--grade",
+    "--trials",
+    "2",
+    "--against",
+    "tree",
+    "--rule",
+    rule,
+  ]);
+
+  expect(result.code).toBe(0);
+  expect(result.stdout).toMatch(
+    new RegExp(
+      `\ntree: 2/2 pass, \\d+ bytes\ntree \\(${commit.slice(0, 7)}\\): 2/2 pass, \\d+ bytes\n$`,
+    ),
+  );
 });
 
 test("arms pins a normalized roster after delivery and extensions", async () => {

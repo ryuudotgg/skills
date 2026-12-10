@@ -34,7 +34,7 @@ import { recordEvent } from "../plans/record.ts";
 import { storePath } from "../plans/store.ts";
 import { trailIn } from "../plans/trail.ts";
 import type { Context } from "../registry.ts";
-import { shellQuote } from "../shell.ts";
+import { shellQuote, shellWord } from "../shell.ts";
 import { commitBaseline } from "./baseline.ts";
 import { handBack, prepareCodex, saveRollout, type SignIn } from "./codex.ts";
 import { codexDigestText, digestText, hideCheckText, opencodeDigestText } from "./digest.ts";
@@ -833,10 +833,12 @@ async function runPaired(
     passed.push(result.passed);
   }
 
-  for (const [index, side] of pairing.sides.entries())
+  for (const [index, side] of pairing.sides.entries()) {
+    const label = side.kind === "ref" ? `${side.label} (${side.commit.slice(0, 7)})` : side.label;
     process.stdout.write(
-      `${side.label}: ${passed[index]}/${selected.trials} pass, ${side.bytes} bytes\n`,
+      `${label}: ${passed[index]}/${selected.trials} pass, ${side.bytes} bytes\n`,
     );
+  }
 
   return 0;
 }
@@ -866,7 +868,7 @@ async function runTrial(
           skills: ctx.root,
           agents: join(ctx.repo, "agents"),
           names: selected.skills,
-          cli: [ctx.bin],
+          cli: [ctx.bin, "--root", ctx.root],
         };
 
     const code = await executeEval(selected, ctx, out, linked);
@@ -933,10 +935,6 @@ function reportHandback(signIn: SignIn, out: string): boolean {
   return false;
 }
 
-function hookCli(linked: Linked): string[] {
-  return linked.cli.includes("--root") ? linked.cli : [...linked.cli, "--root", linked.skills];
-}
-
 async function startLead(selected: EvalCase, run: LeadRun): Promise<number | null> {
   const { repo, out, env, agentEnv, linked, system, checkoutCli } = run;
   const prompt = readFileSync(join(selected.dir, "prompt.md"), "utf8").replace(/\n+$/u, "");
@@ -947,7 +945,7 @@ async function startLead(selected: EvalCase, run: LeadRun): Promise<number | nul
       bin: selected.lead,
       repo,
       out,
-      cli: hookCli(linked),
+      cli: linked.cli,
       instructions: system.join("\n\n"),
       env: agentEnv,
     });
@@ -975,7 +973,7 @@ async function startLead(selected: EvalCase, run: LeadRun): Promise<number | nul
       bin: selected.lead,
       repo,
       out,
-      cli: hookCli(linked),
+      cli: linked.cli,
       plugin: run.plugin,
       skills: linked.skills,
       agents: linked.agents,
@@ -1160,7 +1158,8 @@ async function executeEval(
     delete agentEnv[name];
 
   for (const { line, argv } of selected.seed) {
-    const seeded = await command([...linked.cli, ...argv], {
+    const seededArgv = [...linked.cli, ...argv];
+    const seeded = await command(seededArgv, {
       cwd: repo,
       env: agentEnv,
       capture: true,
@@ -1168,7 +1167,7 @@ async function executeEval(
 
     appendFileSync(
       join(out, "seed.log"),
-      Buffer.concat([Buffer.from(`$ renga ${argv.join(" ")}\n`), seeded.stdout]),
+      Buffer.concat([Buffer.from(`$ ${seededArgv.map(shellWord).join(" ")}\n`), seeded.stdout]),
     );
 
     if (seeded.code !== 0) {
