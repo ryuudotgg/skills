@@ -102,13 +102,20 @@ Then `renga hub sync` pushes this machine's history, and `renga hub invite` brin
 
 ## Updating
 
-Update every machine before the hub, or set the hold below before you update the hub. A release that speaks protocol 2 still talks to a hub that offers only protocol 1, and an updated hub still talks to older releases until an updated machine syncs with it. That sync moves the vault to generation 2, and from then on every machine left on an older release stops syncing.
+Update the hub and every machine together. Both speak protocol 2 alone, so an updated machine stops against a hub on a release that speaks only protocol 1, with `hub speaks 1..1, this release speaks 2`, and a machine on such a release stops against an updated hub:
+
+```
+$ renga hub sync
+hub sync: hub speaks 2..2, this release speaks 1
+```
+
+and `renga hub status` on it ends with `offline: hub speaks 2..2, this release speaks 1`. Its verbs keep working on its own store, as they do offline, and once you update it, its next sync catches up. A machine that was joining over protocol 1 when the hub was updated runs its `renga hub join` line again once it is updated.
 
 Before the hub's first start on a release from 3.0.0 on, stop it and copy `hub.db`. That start upgrades `hub.db` in place, which needs free disk of up to three times its size while it runs and leaves the file about twice as large. A hub image from before 3.0.0 stops at start on the upgraded file.
 
 ### The Move to Generation 2
 
-A generation is the set of names the protocol derives its keys from, signs under and sends its headers with, as [Name Generations](/hub/security#name-generations) explains. A vault at generation 1 moves to generation 2 by itself, with no command of yours, at the first sync by a machine on 3.0.0 or later against a hub on 3.0.0 or later without the hold, whether that is `renga hub sync` or the background sync after a verb that writes. That sync appends one entry to the membership chain, which starts a new epoch. Run at a terminal, it prints:
+A generation is the set of names the protocol derives its keys from, signs under and sends its headers with, as [Name Generations](/hub/security#name-generations) explains. A vault at generation 1 moves to generation 2 by itself, with no command of yours, at the first sync by an updated machine against an updated hub, whether that is `renga hub sync` or the background sync after a verb that writes. That sync appends one entry to the membership chain, which starts a new epoch. Run at a terminal, it prints:
 
 ```
 $ renga hub sync
@@ -120,20 +127,7 @@ A background sync prints nothing, so the line shows up instead in whichever come
 
 The move converts no history. Every event, file and entry the hub accepted before it stays generation 1 and is read under those names for as long as it exists. An event still waiting in a machine's queue at the move is sealed again under generation 2 when it is sent, and new events, files and entries are generation 2 from then on.
 
-From the move on, the hub offers protocol 2 alone. A machine still on an older release stops at its next sync:
-
-```
-$ renga hub sync
-hub sync: hub speaks 2..2, this release speaks 1
-```
-
-and `renga hub status` on it ends with `offline: hub speaks 2..2, this release speaks 1`. Its verbs keep working on its own store, as they do offline. Once you update it, its next sync prints `vault now at generation 2` and catches up.
-
-### Holding the Move Back
-
-`HUB_PROTOCOL_MAX=1` in the hub's environment holds the move back. The hub then offers protocol 1 alone, every release syncs with it, and no vault on it moves. With the compose files, put the variable in front of the command you start the hub with, adding `--build` as for any new release, such as `HUB_PROTOCOL_MAX=1 docker compose -f apps/hub/compose.yaml up --build -d`. Once every machine is updated, start the hub again without it, and the next sync moves the vault.
-
-The hold works only before the move. A hub started with it on a vault already at generation 2 logs `hold ignored, the vault is at generation 2` and keeps offering protocol 2 alone, so a release from before 3.0.0 cannot sync with that vault again.
+Nothing holds the move back any more. A hub started with `HUB_PROTOCOL_MAX` set, which held it on earlier releases, logs `hold ignored, this hub speaks protocol 2 alone` and serves as usual.
 
 ## Removing It
 

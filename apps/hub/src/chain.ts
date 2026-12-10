@@ -8,7 +8,6 @@ import {
   verifyChain,
   type Bytes,
   type Entry,
-  type Generation,
   type Id,
   type Membership,
 } from "@renga/core";
@@ -162,7 +161,6 @@ async function extendChain(
   chain: Chain,
   from: number,
   wires: readonly Bytes[],
-  protocol: Generation,
 ): Promise<Extension> {
   if (from > chain.length) throw new Refusal("chain-moved", { length: chain.length });
 
@@ -183,9 +181,6 @@ async function extendChain(
 
   const fresh = next.kind === "founded" ? next.membership.entries.slice(stored.length) : [];
   sealedLabels(fresh);
-
-  const ahead = fresh.find((entry) => entry.generation > protocol);
-  if (ahead !== undefined) throw new Refusal("entry-generation", { entry: ahead.index });
 
   return { chain: next, fresh };
 }
@@ -240,7 +235,7 @@ async function foundVault(context: Context): Promise<Effect> {
   const wires = entryWires(list(body, "entries", ENTRIES_MAX));
   if (wires.length === 0) throw new Refusal("malformed", { field: "entries" });
 
-  const extension = await extendChain(context.chain, 0, wires, context.protocol);
+  const extension = await extendChain(context.chain, 0, wires);
   return (tx) => {
     appendEntries(tx, extension);
     return { status: 201, body: headAnswer(extension.chain), chain: extension.chain };
@@ -263,7 +258,6 @@ async function extendMembership(context: Context): Promise<Effect> {
     context.chain,
     from,
     entryWires(list(body, "entries", ENTRIES_MAX)),
-    context.protocol,
   );
 
   return (tx) => {
@@ -286,7 +280,7 @@ async function recoverDevice(context: Context): Promise<Effect> {
   const wire = base64(body.entry, "entry");
   if (chain.wires.some((stored) => same(stored, wire))) return ok(headAnswer(chain), 201);
 
-  const extension = await extendChain(chain, chain.length, [wire], context.protocol);
+  const extension = await extendChain(chain, chain.length, [wire]);
   const [entry] = extension.fresh;
   if (
     extension.fresh.length !== 1 ||

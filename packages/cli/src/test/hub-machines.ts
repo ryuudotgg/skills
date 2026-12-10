@@ -67,6 +67,14 @@ export async function machine(
   return { root, store, deps, lines };
 }
 
+export function hold(...machines: Machine[]): void {
+  for (const m of machines) m.deps = { ...m.deps, heldGeneration: 1 };
+}
+
+export function lift(...machines: Machine[]): void {
+  for (const m of machines) m.deps = { ...m.deps, heldGeneration: undefined };
+}
+
 export async function hub(): Promise<HubFixture> {
   const started = await startHubFixture();
   cleanup.push(() => started.stop());
@@ -92,12 +100,14 @@ export async function deletedOn(
 export async function enrolledPair(
   fixture: HubFixture,
   fetcher?: Fetch,
+  held = false,
 ): Promise<{ a: Machine; b: Machine }> {
   const a = await machine({ "Skills/001-one.md": "# 001 one\n", "Skills/ctx-x.md": "# ctx\n" });
+  const b = await machine(undefined, undefined, fetcher);
+  if (held) hold(a, b);
+
   await appendLog("Skills", "001", "start", "feat/one", { PLANS_DIR: a.root });
   await init(a.deps, fixture.url, fixture.initCode ?? "", "A");
-
-  const b = await machine(undefined, undefined, fetcher);
   await enroll(a, b, fixture, "B");
 
   return { a, b };
@@ -106,8 +116,9 @@ export async function enrolledPair(
 export async function syncedPair(
   fixture: HubFixture,
   fetcher?: Fetch,
+  held = false,
 ): Promise<{ a: Machine; b: Machine }> {
-  const pair = await enrolledPair(fixture, fetcher);
+  const pair = await enrolledPair(fixture, fetcher, held);
   await sync(pair.a, fixture.url);
   await sync(pair.b, fixture.url);
   return pair;

@@ -62,7 +62,7 @@ test("no file the hub writes names the project or the label it stores", async ()
       wrapping: toBase64(request.wrapping),
     },
     mac: toBase64(await joinMac(invite.secret, request)),
-    signature: toBase64(await sign(1, "join", mac.sign, canonicalJoin(request))),
+    signature: toBase64(await sign(2, "join", mac.sign, canonicalJoin(request))),
     expires: invite.expires,
   });
 
@@ -122,7 +122,7 @@ test("no file the hub writes names the project or the label it stores", async ()
 
   expect(hits(running)).toEqual([]);
   expect(readFileSync(join(v.hub.dir, "hub.log"), "utf8")).toContain(
-    `PUT /v1/blobs/${blob} 201 ${mac.id} 1`,
+    `PUT /v1/blobs/${blob} 201 ${mac.id} 2`,
   );
 
   await v.hub.stop();

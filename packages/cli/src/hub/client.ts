@@ -12,13 +12,13 @@ import {
   NAMES,
   PROTOCOL,
   canonicalRequest,
-  isGeneration,
   parseId,
   sign,
-  type Generation,
   type Id,
   type SigningKeys,
 } from "@renga/core";
+
+const PREFIX = NAMES[PROTOCOL].header;
 
 export type HubSigner = { readonly device: Id | "recovery"; readonly keys: SigningKeys };
 
@@ -27,7 +27,6 @@ export type Method = "GET" | "POST" | "PUT" | "DELETE";
 export type HubClient = {
   readonly url: string;
   readonly incarnation: Id;
-  readonly protocol: Generation;
   readonly call: (
     method: Method,
     path: string,
@@ -233,12 +232,11 @@ function versionOf(body: Record<string, unknown>): Spoken {
   }
 }
 
-function highestShared(spoken: Spoken): Generation {
-  const highest = Math.min(PROTOCOL, spoken.max);
-  if (!isGeneration(highest) || highest < spoken.min)
+function speaks(spoken: Spoken): Spoken {
+  if (PROTOCOL < spoken.min || PROTOCOL > spoken.max)
     throw new Offline(`hub speaks ${spoken.min}..${spoken.max}, this release speaks ${PROTOCOL}`);
 
-  return highest;
+  return spoken;
 }
 
 export async function connect(
@@ -251,7 +249,7 @@ export async function connect(
 ): Promise<HubClient> {
   const url = hubUrl(raw);
   const origin = url.origin;
-  async function version(until = deadline): Promise<Spoken & { protocol: Generation }> {
+  async function version(until = deadline): Promise<Spoken> {
     const reply = await send(
       fetcher,
       await admitted(url, network, resolve, until, clock),
@@ -261,8 +259,7 @@ export async function connect(
       clock,
     );
 
-    const spoken = versionOf(await parsed(reply));
-    return { ...spoken, protocol: highestShared(spoken) };
+    return speaks(versionOf(await parsed(reply)));
   }
 
   async function once(
@@ -270,15 +267,13 @@ export async function connect(
     path: string,
     text: string,
     signer: HubSigner | undefined,
-    protocol: Generation,
     incarnation: Id,
     until: number,
   ): Promise<Response> {
     const target = await admitted(url, network, resolve, until, clock);
-    const prefix = NAMES[protocol].header;
     const headers: Record<string, string> = {
       "content-type": "application/json",
-      [`${prefix}protocol`]: String(protocol),
+      [`${PREFIX}protocol`]: String(PROTOCOL),
     };
 
     if (signer !== undefined) {
@@ -292,10 +287,10 @@ export async function connect(
         incarnation,
       });
 
-      headers[`${prefix}device`] = signer.device;
-      headers[`${prefix}time`] = String(time);
-      headers[`${prefix}signature`] = Buffer.from(
-        await sign(protocol, "request", signer.keys, message),
+      headers[`${PREFIX}device`] = signer.device;
+      headers[`${PREFIX}time`] = String(time);
+      headers[`${PREFIX}signature`] = Buffer.from(
+        await sign(PROTOCOL, "request", signer.keys, message),
       ).toString("base64");
     }
 
@@ -309,29 +304,25 @@ export async function connect(
     );
   }
 
-  let { incarnation, protocol } = await version();
+  let { incarnation } = await version();
 
   return {
     url: origin,
     get incarnation() {
       return incarnation;
     },
-    get protocol() {
-      return protocol;
-    },
     async call(method, path, body, signer, until = deadline) {
       const text = body === undefined ? "" : JSON.stringify(body);
-      const sent = protocol;
       const carried = incarnation;
-      const response = await once(method, path, text, signer, sent, carried, until);
+      const response = await once(method, path, text, signer, carried, until);
 
-      const answered = response.headers.get(`${NAMES[sent].header}incarnation`);
+      const answered = response.headers.get(`${PREFIX}incarnation`);
       const outranged = response.status === 426;
       const moved = signer !== undefined && answered !== null && answered !== carried;
       if (response.ok || !(outranged || moved)) return parsed(response);
 
-      ({ incarnation, protocol } = await version(until));
-      return parsed(await once(method, path, text, signer, protocol, incarnation, until));
+      ({ incarnation } = await version(until));
+      return parsed(await once(method, path, text, signer, incarnation, until));
     },
   };
 }

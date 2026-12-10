@@ -8,7 +8,16 @@ import { appendLog } from "../plans/commit.ts";
 import { storedEnvelopes } from "../plans/outbox.ts";
 import { syncMeta } from "../plans/sync.ts";
 import { startHubFixture, type HubFixture } from "../test/hub-fixture.ts";
-import { cleanup, enroll, machine, runCleanup, sync, type Machine } from "../test/hub-machines.ts";
+import {
+  cleanup,
+  enroll,
+  hold,
+  lift,
+  machine,
+  runCleanup,
+  sync,
+  type Machine,
+} from "../test/hub-machines.ts";
 import type { Fetch } from "./client.ts";
 import { enrolled, init, recover } from "./enroll.ts";
 import { leaserOf } from "./leases.ts";
@@ -20,8 +29,8 @@ setDefaultTimeout(60_000);
 
 afterEach(runCleanup);
 
-async function heldHub(): Promise<HubFixture> {
-  const fixture = await startHubFixture({ protocolMax: "1" });
+async function freshHub(): Promise<HubFixture> {
+  const fixture = await startHubFixture();
   cleanup.push(() => fixture.stop());
   return fixture;
 }
@@ -29,12 +38,15 @@ async function heldHub(): Promise<HubFixture> {
 async function pair(
   fixture: HubFixture,
   fetcher?: Fetch,
+  held = false,
 ): Promise<{ a: Machine; b: Machine; code: string }> {
   const a = await machine({ "Skills/001-one.md": "# 001 one\n" }, undefined, fetcher);
+  const b = await machine(undefined, undefined, fetcher);
+  if (held) hold(a, b);
+
   await init(a.deps, fixture.url, fixture.initCode ?? "", "A");
   const line = a.lines.find((text) => text.startsWith("recovery code ")) ?? "";
 
-  const b = await machine(undefined, undefined, fetcher);
   await enroll(a, b, fixture, "B");
   await sync(a, fixture.url);
   await sync(b, fixture.url);
@@ -116,7 +128,7 @@ function eventPushes(fixture: HubFixture, device: string): string[] {
 }
 
 test("an event sealed before the switch is refused below the epoch, sealed again under generation 2 and accepted", async () => {
-  const fixture = await heldHub();
+  const fixture = await freshHub();
   let dropping = false;
   const dropper: Fetch = async (url, init) => {
     if (dropping && init.method === "POST" && new URL(url).pathname === "/v1/events")
@@ -125,7 +137,7 @@ test("an event sealed before the switch is refused below the epoch, sealed again
     return fetch(url, init);
   };
 
-  const { a, b } = await pair(fixture, dropper);
+  const { a, b } = await pair(fixture, dropper, true);
   const device = syncMeta(b.store).device ?? "";
   await appendLog("Skills", "001", "start", "feat/one", { PLANS_DIR: b.root });
 
@@ -138,7 +150,7 @@ test("an event sealed before the switch is refused below the epoch, sealed again
 
   expect(new Uint8Array(stale.envelope)[0]).toBe(1);
 
-  await fixture.restart({ protocolMax: "2" });
+  lift(a, b);
   expect(await sync(a, fixture.url)).toContain("vault now at generation 2");
 
   writeFileSync(join(fixture.dir, "hub.log"), "");
@@ -150,7 +162,7 @@ test("an event sealed before the switch is refused below the epoch, sealed again
 });
 
 test("two stores that sync at the same moment leave exactly one switch entry", async () => {
-  const fixture = await heldHub();
+  const fixture = await freshHub();
   let arrived = 0;
   let racing = false;
   let release: () => void = () => {};
@@ -168,8 +180,8 @@ test("two stores that sync at the same moment leave exactly one switch entry", a
     return fetch(url, init);
   };
 
-  const { a, b } = await pair(fixture, barrier);
-  await fixture.restart({ protocolMax: "2" });
+  const { a, b } = await pair(fixture, barrier, true);
+  lift(a, b);
 
   racing = true;
   const [fromA, fromB] = await Promise.all([sync(a, fixture.url), sync(b, fixture.url)]);
@@ -186,34 +198,10 @@ test("two stores that sync at the same moment leave exactly one switch entry", a
   ]);
 });
 
-test("a hub under the hold never switches and every new artifact carries marker 1", async () => {
-  const fixture = await heldHub();
-  const { a, b } = await pair(fixture);
-
-  await appendLog("Skills", "001", "start", "feat/one", { PLANS_DIR: a.root });
-  await appendLog("Skills", "001", "handback", "feat/one", { PLANS_DIR: b.root });
-  await sync(a, fixture.url);
-  await sync(b, fixture.url);
-  await sync(a, fixture.url);
-
-  const markers = hubMarkers(fixture);
-  const all = [...markers.events, ...markers.blobs, ...markers.entries];
-
-  expect(switches(await chainOf(a))).toBe(0);
-  expect([await generationNow(a), await generationNow(b)]).toEqual([1, 1]);
-
-  expect(markers.events.length).toBeGreaterThan(0);
-  expect(markers.blobs.length).toBeGreaterThan(0);
-  expect(new Set(all)).toEqual(new Set([1]));
-  expect(readFileSync(join(fixture.dir, "hub.log"), "utf8")).not.toContain(
-    "POST /v1/membership 409",
-  );
-});
-
 test("a quiet sync switches the vault and a later status announces it and names the generation", async () => {
-  const fixture = await heldHub();
-  const { a } = await pair(fixture);
-  await fixture.restart({ protocolMax: "2" });
+  const fixture = await freshHub();
+  const { a } = await pair(fixture, undefined, true);
+  lift(a);
 
   a.lines.length = 0;
   const quiet = { ...a.deps, quiet: true };
@@ -237,14 +225,14 @@ test("a quiet sync switches the vault and a later status announces it and names 
 });
 
 async function restoredBeforeSwitch(): Promise<{ fixture: HubFixture; a: Machine; b: Machine }> {
-  const fixture = await heldHub();
-  const { a, b } = await pair(fixture);
+  const fixture = await freshHub();
+  const { a, b } = await pair(fixture, undefined, true);
+  lift(a, b);
   const backup = mkdtempSync(join(tmpdir(), "hub-backup-"));
   cleanup.push(() => rmSync(backup, { recursive: true, force: true }));
 
   const files = (dir: string) => readdirSync(dir).filter((name) => name.startsWith("hub.db"));
   await fixture.restart({
-    protocolMax: "2",
     stopped: (dir) => {
       for (const name of files(dir)) cpSync(join(dir, name), join(backup, name));
     },
@@ -253,7 +241,6 @@ async function restoredBeforeSwitch(): Promise<{ fixture: HubFixture; a: Machine
   expect(await sync(a, fixture.url)).toContain("vault now at generation 2");
 
   await fixture.restart({
-    protocolMax: "2",
     restored: true,
     stopped: (dir) => {
       for (const name of files(dir)) rmSync(join(dir, name));
@@ -334,7 +321,7 @@ test("a vault founded at generation 2 is recovered from its printed code on a th
   expect(chain.length).toBe((await chainOf(a)).length + 1);
 });
 
-test("a vault founded at generation 2 never switches, and one founded under the hold starts at marker 1", async () => {
+test("a vault founded at generation 2 never switches", async () => {
   const fixture = await startHubFixture();
   cleanup.push(() => fixture.stop());
 
@@ -345,13 +332,6 @@ test("a vault founded at generation 2 never switches, and one founded under the 
   expect([(await chainOf(a)).length, (await chainOf(b)).length]).toEqual([2, 2]);
   expect([await epochNow(a), await epochNow(b)]).toEqual([1, 1]);
   expect([await generationNow(a), await generationNow(b)]).toEqual([2, 2]);
-
-  const held = await heldHub();
-  const founder = await machine();
-  await init(founder.deps, held.url, held.initCode ?? "", "A");
-
-  expect(hubMarkers(held).entries).toEqual([1]);
-  expect(await protocolRange(held)).toEqual({ min: 1, max: 1 });
 });
 
 test("a vault founded at generation 2 derives its lease keys under generation 2", async () => {
@@ -372,10 +352,10 @@ test("a vault founded at generation 2 derives its lease keys under generation 2"
   );
 });
 
-test("a vault founded under the hold is recovered from its original code after the switch", async () => {
-  const fixture = await heldHub();
-  const { a, code } = await pair(fixture);
-  await fixture.restart({ protocolMax: "2" });
+test("a vault founded at generation 1 is recovered from its original code after the switch", async () => {
+  const fixture = await freshHub();
+  const { a, code } = await pair(fixture, undefined, true);
+  lift(a);
   expect(await sync(a, fixture.url)).toContain("vault now at generation 2");
 
   const c = await machine();

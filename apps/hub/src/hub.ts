@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 import {
   LAYOUT,
+  PROTOCOL,
   canonicalRequest,
   toBase32,
   verify,
   type Bytes,
-  type Generation,
   type Id,
 } from "@renga/core";
 import { blobRoutes } from "./blobs.ts";
@@ -22,16 +22,7 @@ import {
 import { eventRoutes } from "./events.ts";
 import { leaseRoutes } from "./leases.ts";
 import { pairingRoutes } from "./pairing.ts";
-import {
-  checkProtocol,
-  offered,
-  prefixOf,
-  rangeOf,
-  spokenOf,
-  vaultGeneration,
-  wireOf,
-  type Range,
-} from "./protocol.ts";
+import { checkProtocol, OFFERED, PREFIX, spokenOf } from "./protocol.ts";
 import { asRefusal, protocolSentence, Refusal, refusalJson } from "./refusal.ts";
 import type { Answer, Caller, Effect, HubState, Method, Route } from "./route.ts";
 import { commit, openStore, savepoint, SKEW, spend, type Incarnations } from "./store.ts";
@@ -41,7 +32,6 @@ export type HubOptions = {
   readonly data: string;
   readonly listen: string;
   readonly log: (line: string) => void;
-  readonly protocolMax?: string | undefined;
 };
 
 export type RunningHub = {
@@ -56,10 +46,9 @@ type Hub = HubState & {
   readonly db: Database;
   readonly memo: ChainMemo;
   readonly log: (line: string) => void;
-  readonly range: Range;
 };
 
-type Trace = { method: string; path: string; device: string; wire: Generation; protocol: string };
+type Trace = { method: string; path: string; device: string; protocol: string };
 
 type Matched = {
   readonly route: Route;
@@ -166,33 +155,31 @@ type Signed = {
   readonly signature: Bytes;
 };
 
-function signatureHeaders(headers: Headers, protocol: Generation): Signed {
-  const prefix = prefixOf(protocol);
+function signatureHeaders(headers: Headers): Signed {
   const values = ["protocol", "device", "time", "signature"].map((name) =>
-    headers.get(prefix + name),
+    headers.get(PREFIX + name),
   );
 
   const [, device, time, signature] = values;
   if (values.some((value) => value === null) || device == null || time == null || signature == null)
     throw new Refusal("unsigned");
 
-  if (!/^\d{1,16}$/.test(time)) malformed(`${prefix}time`);
+  if (!/^\d{1,16}$/.test(time)) malformed(`${PREFIX}time`);
 
   return {
-    device: device === "recovery" ? device : idOf(device, `${prefix}device`),
+    device: device === "recovery" ? device : idOf(device, `${PREFIX}device`),
     time: Number(time),
-    signature: base64(signature, `${prefix}signature`, LAYOUT.signature),
+    signature: base64(signature, `${PREFIX}signature`, LAYOUT.signature),
   };
 }
 
 async function signedUnder(
-  protocol: Generation,
   signing: Bytes,
   parts: Parameters<typeof canonicalRequest>[0],
   signature: Bytes,
 ): Promise<boolean> {
   try {
-    await verify(protocol, "request", signing, await canonicalRequest(parts), signature);
+    await verify(PROTOCOL, "request", signing, await canonicalRequest(parts), signature);
     return true;
   } catch {
     return false;
@@ -200,7 +187,6 @@ async function signedUnder(
 }
 
 async function authenticate(
-  protocol: Generation,
   candidate: Candidate,
   chain: Chain,
   parts: Omit<Parameters<typeof canonicalRequest>[0], "incarnation">,
@@ -208,18 +194,16 @@ async function authenticate(
   incarnations: Incarnations,
 ): Promise<Principal> {
   const current = { ...parts, incarnation: incarnations.current };
-  if (await signedUnder(protocol, candidate.signing, current, signature))
-    return candidate.principal;
+  if (await signedUnder(candidate.signing, current, signature)) return candidate.principal;
 
   if (candidate.principal.kind === "recovery" && chain.kind === "founded")
     for (const retired of chain.retired)
-      if (await signedUnder(protocol, retired, current, signature))
-        return { kind: "retired-recovery" };
+      if (await signedUnder(retired, current, signature)) return { kind: "retired-recovery" };
 
   const { previous } = incarnations;
   if (
     previous !== undefined &&
-    (await signedUnder(protocol, candidate.signing, { ...parts, incarnation: previous }, signature))
+    (await signedUnder(candidate.signing, { ...parts, incarnation: previous }, signature))
   )
     throw new Refusal("incarnation");
 
@@ -305,13 +289,12 @@ function candidateOf(hub: Hub, chain: Chain, device: Id | "recovery"): Candidate
   return candidate;
 }
 
-function respond(hub: Hub, answer: Answer, wire: Generation): Response {
-  const refused = answer instanceof Refusal && answer.reason === "protocol";
-  const headers = { [`${prefixOf(refused ? 1 : wire)}incarnation`]: hub.incarnations.current };
+function respond(hub: Hub, answer: Answer): Response {
+  const headers = { [`${PREFIX}incarnation`]: hub.incarnations.current };
   if (!(answer instanceof Refusal))
     return Response.json(answer.body, { status: answer.status, headers });
 
-  if (refused)
+  if (answer.reason === "protocol")
     return new Response(protocolSentence(answer.detail), {
       status: answer.status,
       headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
@@ -322,43 +305,35 @@ function respond(hub: Hub, answer: Answer, wire: Generation): Response {
 
 async function admit(hub: Hub, request: Request, trace: Trace): Promise<Answer> {
   const url = new URL(request.url);
-  const wire = wireOf(request.headers);
-  if (wire !== "mixed") trace.wire = wire;
-
   const matched = match(request.method, url.pathname, trace);
-  if (wire === "mixed") malformed("prefix");
-
-  const spoken = spokenOf(request.headers, wire);
+  const spoken = spokenOf(request.headers);
   trace.protocol = spoken;
 
   if (matched instanceof Refusal) throw matched;
 
   const { route, params } = matched;
-  const chain = await hub.memo.current(hub.db);
-  const range = offered(hub.range, chain);
   if (route.access.kind === "open")
     return {
       status: 200,
-      body: { min: range.min, max: range.max, incarnation: hub.incarnations.current },
+      body: { min: OFFERED.min, max: OFFERED.max, incarnation: hub.incarnations.current },
     };
 
-  const protocol = checkProtocol(spoken, wire, range);
-  const base = { params, query: url.searchParams, hub, protocol };
-  const admitted = (current: Chain) => checkProtocol(spoken, wire, offered(hub.range, current));
+  checkProtocol(spoken);
+  const chain = await hub.memo.current(hub.db);
+  const base = { params, query: url.searchParams, hub };
 
   if (route.access.kind === "unsigned") {
     route.gate?.(chain);
 
     const body = await readBody(request, route.limit);
     return answered(hub, undefined, chain, (current) =>
-      settle(async () => {
-        admitted(current);
-        return route.prepare({ ...base, body, chain: current, caller: { kind: "anonymous" } });
-      }),
+      settle(async () =>
+        route.prepare({ ...base, body, chain: current, caller: { kind: "anonymous" } }),
+      ),
     );
   }
 
-  const signed = signatureHeaders(request.headers, protocol);
+  const signed = signatureHeaders(request.headers);
   if (Math.abs(hub.now() - signed.time) > SKEW) throw new Refusal("clock");
 
   const first = candidateOf(hub, chain, signed.device);
@@ -375,10 +350,8 @@ async function admit(hub: Hub, request: Request, trace: Trace): Promise<Answer> 
 
   const digest = new Uint8Array(new Bun.CryptoHasher("sha256").update(signed.signature).digest());
   return answered(hub, { digest, time: signed.time }, chain, async (current) => {
-    admitted(current);
     const candidate = current === chain ? first : candidateOf(hub, current, signed.device);
     const principal = await authenticate(
-      protocol,
       candidate,
       current,
       parts,
@@ -404,7 +377,6 @@ async function handle(hub: Hub, request: Request): Promise<Response> {
     method: isMethod(request.method) ? request.method : "-",
     path: "-",
     device: "-",
-    wire: 1,
     protocol: "-",
   };
 
@@ -421,7 +393,7 @@ async function handle(hub: Hub, request: Request): Promise<Response> {
     answer = refusal ?? new Refusal("internal");
   }
 
-  const response = respond(hub, answer, trace.wire);
+  const response = respond(hub, answer);
   const status = request.signal.aborted ? "aborted" : response.status;
   hub.log(`${trace.method} ${trace.path} ${status} ${trace.device} ${trace.protocol}`);
 
@@ -440,7 +412,6 @@ function listenOn(listen: string): { hostname: string; port: number } {
 
 export async function startHub(options: HubOptions): Promise<RunningHub> {
   const { hostname, port } = listenOn(options.listen);
-  const range = rangeOf(options.protocolMax);
   const { db, incarnations } = openStore(options.data, options.log);
 
   let server: ReturnType<typeof Bun.serve> | undefined;
@@ -450,7 +421,7 @@ export async function startHub(options: HubOptions): Promise<RunningHub> {
     const initCode =
       chain.kind === "empty" ? toBase32(crypto.getRandomValues(new Uint8Array(16))) : undefined;
 
-    const hub: Hub = { db, memo, incarnations, initCode, now: Date.now, log: options.log, range };
+    const hub: Hub = { db, memo, incarnations, initCode, now: Date.now, log: options.log };
     server = Bun.serve({
       hostname,
       port,
@@ -463,10 +434,6 @@ export async function startHub(options: HubOptions): Promise<RunningHub> {
 
     options.log(`listening ${url}`);
     if (initCode !== undefined) options.log(`init code ${initCode}`);
-
-    const generation = vaultGeneration(chain) ?? range.max;
-    if (generation > range.max)
-      options.log(`hold ignored, the vault is at generation ${generation}`);
 
     const running = server;
     let stopping: Promise<void> | undefined;

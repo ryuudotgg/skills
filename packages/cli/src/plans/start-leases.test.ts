@@ -4,8 +4,16 @@ import { join } from "node:path";
 import { leasePlan, leaseTime } from "@renga/core";
 import { plans } from "../areas/plans.ts";
 import { capture, envOf, holderOf, must, repo, scratch } from "../test/hub-checkout.ts";
-import { cleanup, hub, runCleanup, sync, syncedPair, type Machine } from "../test/hub-machines.ts";
-import { startHubFixture, type HubFixture } from "../test/hub-fixture.ts";
+import {
+  cleanup,
+  hub,
+  lift,
+  runCleanup,
+  sync,
+  syncedPair,
+  type Machine,
+} from "../test/hub-machines.ts";
+import type { HubFixture } from "../test/hub-fixture.ts";
 import { updateIndex } from "./commit.ts";
 import { pinVerb } from "./lease-verbs.ts";
 import { leasesIn } from "./leases.ts";
@@ -26,9 +34,9 @@ const startUsage = usageOf("plans start");
 
 const skillsRoot = join(repo, "skills");
 
-async function setup(held?: HubFixture) {
-  const fixture = held ?? (await hub());
-  const { a, b } = await syncedPair(fixture);
+async function setup(held = false) {
+  const fixture = await hub();
+  const { a, b } = await syncedPair(fixture, undefined, held);
   const env = envOf(a, fixture);
 
   const root = realpathSync(scratch("plans-start-leases-"));
@@ -105,13 +113,10 @@ test("another device's lease refuses the start before a branch is cut", async ()
 });
 
 test("a lease taken before the switch refuses another device's start after it", async () => {
-  const held = await startHubFixture({ protocolMax: "1" });
-  cleanup.push(() => held.stop());
-
-  const { fixture, a, b, startAs, git } = await setup(held);
+  const { fixture, a, b, startAs, git } = await setup(true);
   const since = await pinOn(a, fixture, "001");
 
-  await fixture.restart({ protocolMax: "2" });
+  lift(a, b);
   expect(await sync(a, fixture.url)).toContain("vault now at generation 2");
   expect(await sync(b, fixture.url)).toContain("vault now at generation 2");
 

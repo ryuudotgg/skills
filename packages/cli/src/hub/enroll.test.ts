@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,6 +6,7 @@ import { dirname, join as joinPath } from "node:path";
 import {
   Invite,
   NAMES,
+  PROTOCOL,
   canonicalJoin,
   decodeInvite,
   decodeRecovery,
@@ -22,9 +24,9 @@ import {
 } from "@renga/core";
 import { tryLock, withLock } from "../lock.ts";
 import { held } from "../plans/outbox.ts";
-import { metaValue, openStore, setMeta } from "../plans/store.ts";
+import { openStore } from "../plans/store.ts";
 import { startHubFixture, type HubFixture } from "../test/hub-fixture.ts";
-import { connect, type Fetch } from "./client.ts";
+import { connect } from "./client.ts";
 import {
   devices,
   enrolled,
@@ -144,17 +146,16 @@ async function postJoin(url: string, line: string, forged: Forged = {}): Promise
   const mac = forged.valid ? await joinMac(parsed.secret, request) : new Uint8Array(32);
 
   const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
-  const { protocol } = await connect(url, "local");
   const response = await fetch(`${url}/v1/pair`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      [`${NAMES[protocol].header}protocol`]: String(protocol),
+      [`${NAMES[PROTOCOL].header}protocol`]: String(PROTOCOL),
     },
     body: JSON.stringify({
       request: { ...request, signing: base64(request.signing), wrapping: base64(request.wrapping) },
       mac: base64(mac),
-      signature: base64(await sign(protocol, "join", signing, canonicalJoin(request))),
+      signature: base64(await sign(PROTOCOL, "join", signing, canonicalJoin(request))),
       expires: parsed.expires,
     }),
   });
@@ -1331,32 +1332,30 @@ test("a quiet sync runs on an enrolled store a join left a pending row on", asyn
   expect((await shortSync(envOf(b, fixture.url))).kind).toBe("synced");
 });
 
-test("a join whose post was lost under the hold posts under the protocol the hub speaks once lifted", async () => {
-  const fixture = await startHubFixture({ protocolMax: "1" });
+test("a join left pending under protocol 1 when the hub updates starts again over protocol 2", async () => {
+  const fixture = await startHubFixture();
   cleanup.push(() => fixture.stop());
   const { a } = await founded(fixture);
   const line = await invited(a, fixture.url, "B");
 
-  let dropped = false;
-  const dropping: Fetch = async (url, init) => {
-    if (!dropped && init.method === "POST" && new URL(url).pathname === "/v1/pair") {
-      dropped = true;
-      throw new Error("connection reset");
-    }
-
-    return fetch(url, init);
-  };
-
+  let stopped = false;
   const b = machine({
-    connect: (url) => connect(url, "local", dropping),
-    sleep: () => sync(a.deps, fixture.url),
+    sleep: async () => {
+      if (stopped) return sync(a.deps, fixture.url);
+      stopped = true;
+      throw new Error("the release that posted the join stopped");
+    },
   });
 
-  await expect(join(b.deps, fixture.url, line)).rejects.toBeInstanceOf(Offline);
-  const started = JSON.parse(metaValue(b.deps.store.db, "pending") ?? "{}");
-  setMeta(b.deps.store.db, "pending", JSON.stringify({ ...started, protocol: 1 }));
+  await expect(join(b.deps, fixture.url, line)).rejects.toThrow("the release that posted");
+  await fixture.restart({
+    stopped: (dir) => {
+      const db = new Database(joinPath(dir, "hub.db"));
+      db.run("UPDATE pending SET protocol = 1");
+      db.close();
+    },
+  });
 
-  await fixture.restart({ protocolMax: "2" });
   writeFileSync(joinPath(fixture.dir, "hub.log"), "");
   await join(b.deps, fixture.url, line);
 
@@ -1366,62 +1365,4 @@ test("a join whose post was lost under the hold posts under the protocol the hub
 
   expect(b.lines.at(-1)).toBe("enrolled");
   expect(pairs).toEqual(["POST /v1/pair 202 - 2"]);
-});
-
-test("a join signed under protocol 1 is signed again when the vault switches before it posts", async () => {
-  const fixture = await startHubFixture({ protocolMax: "1" });
-  cleanup.push(() => fixture.stop());
-  const { a } = await founded(fixture);
-  const line = await invited(a, fixture.url, "B");
-
-  const b = machine({
-    connect: async (url) => {
-      const client = await connect(url, "local");
-      await fixture.restart({ protocolMax: "2" });
-      await sync(a.deps, fixture.url);
-      return client;
-    },
-    sleep: () => sync(a.deps, fixture.url),
-  });
-
-  await join(b.deps, fixture.url, line);
-  const pairs = readFileSync(joinPath(fixture.dir, "hub.log"), "utf8")
-    .split("\n")
-    .filter((entry) => entry.startsWith("POST /v1/pair "));
-
-  expect(b.lines.at(-1)).toBe("enrolled");
-  expect(pairs).toEqual([
-    "POST /v1/pair 426 - 1",
-    "POST /v1/pair 401 - 2",
-    "POST /v1/pair 202 - 2",
-  ]);
-});
-
-test("a join posted under protocol 1 enrolls after the vault switches while it waits", async () => {
-  const fixture = await startHubFixture({ protocolMax: "1" });
-  cleanup.push(() => fixture.stop());
-  const { a } = await founded(fixture);
-  const line = await invited(a, fixture.url, "B");
-
-  let lifted = false;
-  const b = machine({
-    sleep: async () => {
-      if (!lifted) {
-        lifted = true;
-        await fixture.restart({ protocolMax: "2" });
-      }
-
-      await sync(a.deps, fixture.url);
-    },
-  });
-
-  await join(b.deps, fixture.url, line);
-  const membership = await verifiedLocal(readLocal(b.deps.store));
-  const pairs = readFileSync(joinPath(fixture.dir, "hub.log"), "utf8")
-    .split("\n")
-    .filter((entry) => entry.startsWith("POST /v1/pair "));
-
-  expect(b.lines.at(-1)).toBe("enrolled");
-  expect(pairs).toEqual(["POST /v1/pair 202 - 1"]);
-  expect(membership === undefined ? undefined : generationOf(membership)).toBe(2);
 });
