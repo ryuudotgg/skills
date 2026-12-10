@@ -2225,6 +2225,7 @@ function codexEnv(): NodeJS.ProcessEnv {
   return {
     PATH: `${bin}:${env.PATH}`,
     CODEX_HOME: join(temporary, "operator-codex"),
+    CODEX_API_KEY: undefined,
     RENGA_EVAL_CODEX_SYSTEM: join(temporary, "no-etc-codex"),
   };
 }
