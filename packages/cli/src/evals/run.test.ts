@@ -173,7 +173,7 @@ exit "\${EVAL_AGENT_EXIT:-0}"
 
 setDefaultTimeout(60_000);
 
-// A pinned run links every command on PATH into its sandbox, so the fixture PATH holds only these.
+// A pinned run links every command on PATH into its sandbox, so the fixture PATH holds only these and what the system's login profile calls.
 const commands = [
   "bash",
   "basename",
@@ -205,10 +205,32 @@ const commands = [
 const toolbox = mkdtempSync(join(tmpdir(), "renga-eval-tools-"));
 symlinkSync(process.execPath, join(toolbox, "bun"));
 
-for (const name of commands) {
+function stock(name: string): boolean {
   const found = Bun.which(name);
-  if (found) symlinkSync(found, join(toolbox, name));
+  if (!found || lstatSync(join(toolbox, name), { throwIfNoEntry: false })) return false;
+
+  symlinkSync(found, join(toolbox, name));
+  return true;
 }
+
+function missingAtLogin(shell: string): string[] {
+  const login = Bun.spawnSync([shell, "-l", "-c", ":"], {
+    env: { PATH: toolbox, HOME: toolbox, LC_ALL: "C" },
+    stderr: "pipe",
+  });
+
+  const reports = login.stderr
+    .toString()
+    .matchAll(/([\w.+-]+): command not found|command not found: ([\w.+-]+)/g);
+
+  return [...reports].map((report) => report[1] ?? report[2] ?? "");
+}
+
+for (const name of commands) stock(name);
+
+for (const shell of shells)
+  for (let round = 0; round < 4; round += 1)
+    if (!missingAtLogin(shell.path).map(stock).includes(true)) break;
 
 afterAll(() => rmSync(toolbox, { recursive: true, force: true }));
 
