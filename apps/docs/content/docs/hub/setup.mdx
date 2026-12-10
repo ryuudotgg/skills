@@ -116,7 +116,7 @@ vault now at generation 2
 pushed 0 events, 0 blobs, pulled 0 events, 0 blobs, conflicts 0
 ```
 
-A background sync prints nothing, so the line shows up instead at that machine's next `renga hub sync` or `renga hub status`, once, as every other updated machine shows it for any entry it had not seen. The lasting sign is the `generation 2` line of `renga hub status`, whose `epoch` is then one higher than before. A sync that [reconciles a restored hub](/hub/recovery#a-restored-or-replaced-hub) leaves the move for the sync after it.
+A background sync prints nothing, so the line shows up instead in whichever comes first on that machine, its next `renga hub sync`, `renga hub status` or session brief, and only there, as every other updated machine shows it for any entry it had not seen. The lasting sign is the `generation 2` line of `renga hub status`, whose `epoch` is then one higher than before. A sync that [reconciles a restored hub](/hub/recovery#a-restored-or-replaced-hub) leaves the move for the sync after it.
 
 The move converts no history. Every event, file and entry the hub accepted before it stays generation 1 and is read under those names for as long as it exists. An event still waiting in a machine's queue at the move is sealed again under generation 2 when it is sent, and new events, files and entries are generation 2 from then on.
 
