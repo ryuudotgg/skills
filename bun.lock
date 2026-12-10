@@ -15,7 +15,7 @@
     },
     "apps/dashboard": {
       "name": "@renga/dashboard",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "dependencies": {
         "@renga/core": "workspace:*",
         "react": "19.3.0",
@@ -60,7 +60,7 @@
     },
     "apps/hub": {
       "name": "@renga/hub",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "dependencies": {
         "@renga/core": "workspace:*",
       },
@@ -70,7 +70,7 @@
     },
     "packages/cli": {
       "name": "@renga/cli",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "dependencies": {
         "@clack/core": "1.5.1",
         "@clack/prompts": "1.8.1",
