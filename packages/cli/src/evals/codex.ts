@@ -1,4 +1,5 @@
 import {
+  accessSync,
   closeSync,
   constants,
   copyFileSync,
@@ -14,6 +15,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { hookTable } from "../install/hook-table.ts";
 import { addEntries } from "../install/hooks-file.ts";
@@ -91,23 +93,75 @@ export function keyringSignIn(env: NodeJS.ProcessEnv): string | null {
   return `an eval run cannot reach a Codex sign in kept in the keyring (cli_auth_credentials_store = "${store}" in ${path}): set it to "file" and run codex login`;
 }
 
-export const systemConfigDir = "/etc/codex";
+export type SystemConfigRoots = { etc: string; managedPreferences: string };
 
-export function recordSystemConfig(dir: string, out: string): boolean {
-  let listing: string;
+export const systemConfigRoots: SystemConfigRoots = {
+  etc: "/etc/codex",
+  managedPreferences: "/Library/Managed Preferences",
+};
+
+const preferenceDomains = ["com.openai.codex"];
+
+function unreadable(path: string, error: unknown): string {
+  return `${path}: unreadable (${osReason(error)})\n`;
+}
+
+function etcFiles(dir: string): string[] | null {
   try {
-    if (!lstatSync(dir, { throwIfNoEntry: false })) return false;
+    if (!lstatSync(dir, { throwIfNoEntry: false })) return null;
 
-    listing = readdirSync(dir, { recursive: true, withFileTypes: true })
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter((entry) => !entry.isDirectory())
       .map((entry) => `${join(entry.parentPath, entry.name)}\n`)
-      .sort()
-      .join("");
+      .sort();
   } catch (error) {
-    listing = `${dir}: ${osReason(error)}\n`;
+    return [unreadable(dir, error)];
+  }
+}
+
+function absent(error: unknown): boolean {
+  const { code } = error as NodeJS.ErrnoException;
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
+function preferenceDirs(root: string): string[] {
+  try {
+    return [root, join(root, userInfo().username)];
+  } catch {
+    return [root];
+  }
+}
+
+function preferenceFile(dir: string, domain: string): string[] {
+  const path = join(dir, `${domain}.plist`);
+
+  let file: boolean;
+  try {
+    file = statSync(path).isFile();
+  } catch (error) {
+    if (absent(error)) return [];
+    return [unreadable((error as NodeJS.ErrnoException).code === "EACCES" ? dir : path, error)];
   }
 
-  writeFileSync(join(out, "system-config.txt"), listing);
+  if (!file) return [];
+
+  try {
+    accessSync(path, constants.R_OK);
+    return [`${path}\n`];
+  } catch (error) {
+    return [unreadable(path, error)];
+  }
+}
+
+export function recordSystemConfig(roots: SystemConfigRoots, out: string): boolean {
+  const etc = etcFiles(roots.etc);
+  const preferences = preferenceDirs(roots.managedPreferences).flatMap((dir) =>
+    preferenceDomains.flatMap((domain) => preferenceFile(dir, domain)),
+  );
+
+  if (!etc && !preferences.length) return false;
+
+  writeFileSync(join(out, "system-config.txt"), [...(etc ?? []), ...preferences].join(""));
   return true;
 }
 

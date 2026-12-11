@@ -44,7 +44,7 @@ import {
   prepareCodex,
   recordSystemConfig,
   saveRollout,
-  systemConfigDir,
+  systemConfigRoots,
   type SignIn,
 } from "./codex.ts";
 import { codexDigestText, digestText, hideCheckText, opencodeDigestText } from "./digest.ts";
@@ -902,7 +902,14 @@ async function runTrial(
   const out = runDirectory(selected.name, now);
   const systemConfig =
     selected.host === "codex" &&
-    recordSystemConfig(process.env.RENGA_EVAL_CODEX_SYSTEM || systemConfigDir, out);
+    recordSystemConfig(
+      {
+        etc: process.env.RENGA_EVAL_CODEX_SYSTEM || systemConfigRoots.etc,
+        managedPreferences:
+          process.env.RENGA_EVAL_CODEX_MANAGED_PREFERENCES || systemConfigRoots.managedPreferences,
+      },
+      out,
+    );
 
   if (selected.without.length) {
     writeFileSync(join(out, "without.txt"), selected.without.map((name) => `${name}\n`).join(""));

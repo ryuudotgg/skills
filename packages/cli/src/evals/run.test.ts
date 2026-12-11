@@ -24,7 +24,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Context } from "../registry.ts";
@@ -2388,6 +2388,7 @@ function codexEnv(): NodeJS.ProcessEnv {
     CODEX_HOME: join(temporary, "operator-codex"),
     CODEX_API_KEY: undefined,
     RENGA_EVAL_CODEX_SYSTEM: join(temporary, "no-etc-codex"),
+    RENGA_EVAL_CODEX_MANAGED_PREFERENCES: join(temporary, "no-managed-preferences"),
   };
 }
 
@@ -2680,6 +2681,8 @@ test("a codex run on a machine with system config lists it and marks its event",
   const directory = codexCase("codex-system-config");
   const plans = join(temporary, "plans");
   const system = join(temporary, "etc-codex");
+  const preferences = join(temporary, "managed-preferences");
+  const preference = join(preferences, userInfo().username, "com.openai.codex.plist");
 
   mkdirSync(plans);
   mkdirSync(system);
@@ -2687,21 +2690,60 @@ test("a codex run on a machine with system config lists it and marks its event",
   writeFileSync(join(system, "requirements.toml"), "\n");
   writeFileSync(join(system, "managed/config.toml"), "\n");
 
+  mkdirSync(dirname(preference), { recursive: true });
+  writeFileSync(preference, "\n");
+
   const result = await run(directory, ["--host", "codex"], {
     ...codexEnv(),
     PLANS_DIR: plans,
     RENGA_EVAL_CODEX_SYSTEM: system,
+    RENGA_EVAL_CODEX_MANAGED_PREFERENCES: preferences,
   });
 
   expect(result.code).toBe(0);
   expect(readFileSync(join(output(directory), "system-config.txt"), "utf8")).toBe(
-    `${join(system, "managed/config.toml")}\n${join(system, "requirements.toml")}\n`,
+    `${join(system, "managed/config.toml")}\n${join(system, "requirements.toml")}\n${preference}\n`,
   );
 
   const events = storedEvents(plans, "eval");
   expect(events).toHaveLength(1);
   expect(events[0]!.payload).toMatchObject({ host: "codex", systemConfig: true });
 });
+
+test.skipIf(process.getuid?.() === 0)(
+  "a codex run lists the managed Codex preferences it finds, an unreadable one marked",
+  async () => {
+    const directory = codexCase("codex-managed-preferences");
+    const plans = join(temporary, "plans");
+    const preferences = join(temporary, "managed-preferences");
+    const device = join(preferences, "com.openai.codex.plist");
+    const user = join(preferences, userInfo().username, "com.openai.codex.plist");
+
+    mkdirSync(plans);
+    mkdirSync(dirname(user), { recursive: true });
+    writeFileSync(device, "\n");
+    writeFileSync(join(preferences, "com.apple.mail.managed.plist"), "\n");
+
+    writeFileSync(user, "\n");
+    chmodSync(user, 0o000);
+    chmodSync(dirname(user), 0o111);
+
+    const result = await run(directory, ["--host", "codex"], {
+      ...codexEnv(),
+      PLANS_DIR: plans,
+      RENGA_EVAL_CODEX_MANAGED_PREFERENCES: preferences,
+    }).finally(() => chmodSync(dirname(user), 0o755));
+
+    expect(result.code).toBe(0);
+    expect(readFileSync(join(output(directory), "system-config.txt"), "utf8")).toBe(
+      `${device}\n${user}: unreadable (Permission denied)\n`,
+    );
+
+    const events = storedEvents(plans, "eval");
+    expect(events).toHaveLength(1);
+    expect(events[0]!.payload).toMatchObject({ host: "codex", systemConfig: true });
+  },
+);
 
 function signIn(account: string, refresh: string): string {
   const tokens = {
