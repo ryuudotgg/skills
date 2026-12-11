@@ -10,6 +10,7 @@ import {
   type EvalCase,
   type EvalChoices,
   type EvalFilter,
+  type EvalRecord,
   type EvalResult,
   type EvalRun,
   type PlanEvent,
@@ -168,6 +169,23 @@ function Result({ run }: { run: EvalRun }) {
   );
 }
 
+function RunHost({ record }: { record: EvalRecord }) {
+  return (
+    <span className="flex items-baseline gap-2 whitespace-nowrap">
+      {evalHost(record)}
+      {record.systemConfig ? (
+        <span
+          role="note"
+          aria-label="ran with machine configuration"
+          className="text-xs text-ink-secondary"
+        >
+          machine config
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 function Runs({ runs, labels }: { runs: readonly EvalRun[]; labels: ReadonlyMap<string, string> }) {
   return (
     <div className="overflow-x-auto">
@@ -187,7 +205,9 @@ function Runs({ runs, labels }: { runs: readonly EvalRun[]; labels: ReadonlyMap<
               <td className="py-1 pr-4 font-mono whitespace-nowrap tabular-nums">
                 <time dateTime={run.ts}>{run.ts}</time>
               </td>
-              <td className="py-1 pr-4">{evalHost(run.record)}</td>
+              <td className="py-1 pr-4">
+                <RunHost record={run.record} />
+              </td>
               <td className="py-1 pr-4">{orDash(run.record.models.join(" "))}</td>
               <td className="py-1 pr-4">{orDash(run.record.roster)}</td>
               <td className="py-1 pr-4 font-mono tabular-nums">{run.record.exit}</td>

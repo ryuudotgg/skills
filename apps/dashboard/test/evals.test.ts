@@ -165,3 +165,26 @@ test("the filter offers each stored host and a host keeps only that host's runs"
     expect(rows(only?.html ?? "").map((row) => row[1])).toEqual([host]);
   }
 });
+
+test("a Codex run that read machine configuration says so beside its host, and only that run", () => {
+  const marked = stored("11-07T09:00", "-", "-", "eval", {
+    case: "host-smoke",
+    models: ["gpt"],
+    roster: "",
+    exit: 0,
+    verdict: "pass",
+    grade: "PASS 1/1",
+    duration: 60_000,
+    host: "codex",
+    systemConfig: true,
+  });
+
+  const html = history({ kind: "host", host: "codex" }, [...hosted, marked]);
+  const [only] = sections(html);
+  expect(rows(only?.html ?? "").map((row) => row[1])).toEqual(["codex machine config", "codex"]);
+
+  const labelled = [...html.matchAll(/<span role="note" aria-label="([^"]+)"[^>]*>([^<]*)</g)];
+  expect(labelled.map(([, name, shown]) => [name, shown])).toEqual([
+    ["ran with machine configuration", "machine config"],
+  ]);
+});
