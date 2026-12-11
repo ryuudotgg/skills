@@ -32,15 +32,21 @@ export type Rule = {
   prefixed: boolean;
   flag: RegExp | undefined;
   entropy: number;
-  keywords: string[];
+  readonly keywords: readonly string[];
   allows: Allow[];
   generic: boolean;
 };
 
+type KeywordIndex = {
+  readonly starts: readonly (readonly string[] | undefined)[];
+  readonly short: readonly string[];
+};
+
 export type RuleSet = {
-  rules: Rule[];
+  readonly rules: readonly Rule[];
   global: Allow;
-  untranslated: { id: string; reason: string }[];
+  readonly untranslated: { id: string; reason: string }[];
+  readonly keywords: KeywordIndex;
 };
 
 export type Finding = { start: number; end: number; rule: Rule };
@@ -274,29 +280,27 @@ function loadRule(raw: RawRule & { regex: string }): Rule {
 }
 
 export function loadRules(config: RawConfig): RuleSet {
-  const set: RuleSet = {
-    rules: [],
-    global: { all: false, target: "secret", regexes: [], stopwords: [], paths: false },
-    untranslated: [],
-  };
+  const rules: Rule[] = [];
+  const untranslated: RuleSet["untranslated"] = [];
 
+  let global: Allow = { all: false, target: "secret", regexes: [], stopwords: [], paths: false };
   try {
-    set.global = loadAllow(config.allowlist ?? {});
+    global = loadAllow(config.allowlist ?? {});
   } catch (error) {
-    set.untranslated.push({ id: "allowlist", reason: (error as Error).message });
+    untranslated.push({ id: "allowlist", reason: (error as Error).message });
   }
 
   for (const raw of config.rules ?? []) {
     if (raw.regex === undefined) continue;
 
     try {
-      set.rules.push(loadRule({ ...raw, regex: raw.regex }));
+      rules.push(loadRule({ ...raw, regex: raw.regex }));
     } catch (error) {
-      set.untranslated.push({ id: raw.id, reason: (error as Error).message });
+      untranslated.push({ id: raw.id, reason: (error as Error).message });
     }
   }
 
-  return set;
+  return { rules, global, untranslated, keywords: keywordIndex(rules) };
 }
 
 let loaded: RuleSet | undefined;
@@ -305,9 +309,44 @@ export function gitleaks(): RuleSet {
   return loaded;
 }
 
+const ASCII = 128;
+function keywordIndex(rules: readonly Rule[]): KeywordIndex {
+  const starts: (string[] | undefined)[] = Array.from({ length: ASCII * ASCII });
+  const short: string[] = [];
+  for (const word of new Set(rules.flatMap((rule) => rule.keywords))) {
+    const first = word.charCodeAt(0);
+    const second = word.charCodeAt(1);
+    if (!(first < ASCII && second < ASCII)) {
+      short.push(word);
+      continue;
+    }
+
+    const pair = first * ASCII + second;
+    starts[pair] = [...(starts[pair] ?? []), word];
+  }
+
+  return { starts, short };
+}
+
+function presentKeywords(set: RuleSet, lower: string): Set<string> {
+  const { starts, short } = set.keywords;
+  const present = new Set(short.filter((word) => lower.includes(word)));
+  for (let at = 0; at + 1 < lower.length; at++) {
+    const first = lower.charCodeAt(at);
+    const second = lower.charCodeAt(at + 1);
+    if (first >= ASCII || second >= ASCII) continue;
+
+    for (const word of starts[first * ASCII + second] ?? [])
+      if (!present.has(word) && lower.startsWith(word, at)) present.add(word);
+  }
+
+  return present;
+}
+
 export function eligible(set: RuleSet, lower: string): Rule[] {
+  const present = presentKeywords(set, lower);
   return set.rules.filter(
-    (rule) => rule.keywords.length === 0 || rule.keywords.some((word) => lower.includes(word)),
+    (rule) => rule.keywords.length === 0 || rule.keywords.some((word) => present.has(word)),
   );
 }
 
