@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  CHUNK_SIZE,
   envelopeEpoch,
   fromHex,
   generationOf,
@@ -111,6 +112,7 @@ import {
   listOf,
   GRACE,
   pulledOf,
+  SAMPLE_BODY,
   sealKey,
   Spent,
   verifierFor,
@@ -126,7 +128,7 @@ export const LONG_BUDGET = 30_000;
 
 const QUIET_WALK_BYTES = 8 * 1024 * 1024;
 
-const CHUNK_BYTES = 64 * 1024 * 1024;
+const CHUNK_BYTES = 256 * 1024 * 1024;
 
 const PARTIAL = 75;
 
@@ -519,8 +521,8 @@ async function recordSessions(run: Run, env: NodeJS.ProcessEnv, cap: number): Pr
     now,
     bytes: cap,
     room: known ? () => ((budget.pushable() ?? 0) * 3) / 4 : undefined,
-    perChunk: (bandwidth * budget.roundTrip) / 4,
-    chunks: known ? undefined : 1,
+    perChunk: known ? (bandwidth * budget.roundTrip) / 4 : SAMPLE_BODY,
+    blind: known ? undefined : CHUNK_SIZE,
   };
 
   const chunked = chunkTranscripts(run.deps.store, run.root, env, limits, run.relocations);

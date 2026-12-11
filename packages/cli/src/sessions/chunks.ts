@@ -11,6 +11,7 @@ import {
   type SessionPolicy,
   type TranscriptRecord,
 } from "@renga/core";
+import { compressed } from "../plans/compressed.ts";
 import { newestFacts } from "../plans/machine.ts";
 import { relocationRecord, type RelocationRecord } from "../plans/relocations.ts";
 import { appendEvent, locatorOf, sha256, write, type Store } from "../plans/store.ts";
@@ -40,7 +41,7 @@ export type ChunkLimits = {
   readonly bytes: number;
   readonly room?: () => number;
   readonly perChunk?: number;
-  readonly chunks?: number;
+  readonly blind?: number;
 };
 
 export type Unfit = { readonly id: string; readonly size: number };
@@ -617,9 +618,9 @@ class Chunker {
   }
 
   full(): void {
-    const chunks = this.limits.chunks ?? Number.POSITIVE_INFINITY;
+    const blind = this.limits.blind ?? Number.POSITIVE_INFINITY;
     const late = this.#late();
-    if (late || this.#read >= this.limits.bytes || this.made >= chunks) throw new Spent();
+    if (late || this.#read >= this.limits.bytes || this.#produced >= blind) throw new Spent();
   }
 
   run(source: Source): void {
@@ -753,7 +754,7 @@ class Chunker {
     const { chunk } = cursor;
     const bytes = Buffer.concat(pending.lines);
     const digest = bounded(digestText(cursor.digest, end.secrets));
-    const size = bytes.length + digest.length;
+    const size = compressed(bytes).length + compressed(digest).length;
     const produced = this.#produced + size + (this.limits.perChunk ?? 0);
     if (this.limits.room !== undefined && produced > this.limits.room()) {
       this.refused = { id: `${source.key}@${cursor.offset}`, size };

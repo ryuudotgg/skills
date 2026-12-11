@@ -9,6 +9,7 @@ import {
   type PlanEvent,
 } from "@renga/core";
 import { commitEvents, type Touch } from "./commit.ts";
+import { inflated } from "./compressed.ts";
 import { EVENT_COLUMNS, eventRecord, type EventRow } from "./copies.ts";
 import { FILE_PLAN, isOwnFile } from "./ignore.ts";
 import { indexIn } from "./index-tsv.ts";
@@ -469,19 +470,43 @@ function storeBlobs(
   const refused: string[] = [];
   for (const blob of blobs) {
     const expected = expectedBlob(store, blob);
-    const digest = sha256(blob.bytes);
-    if (!expected || expected.sha256 !== digest || expected.size !== blob.bytes.byteLength) {
+    const content = expected && promised(blob.bytes, expected);
+    if (!expected || content === undefined) {
       refused.push(blob.event);
       continue;
     }
 
-    if (storeBlob(store, digest, blob.bytes, expected.locator)) stored += 1;
+    if (storeBlob(store, expected.sha256, content, expected.locator)) stored += 1;
   }
 
   return { stored, refused };
 }
 
-type Expected = { sha256: string; locator: string; size: number };
+type Expected = {
+  readonly sha256: string;
+  readonly locator: string;
+  readonly least: number;
+  readonly most: number;
+};
+
+function promised(plain: Uint8Array, expected: Expected): Uint8Array | undefined {
+  const holds = (bytes: Uint8Array) =>
+    bytes.byteLength >= expected.least &&
+    bytes.byteLength <= expected.most &&
+    sha256(bytes) === expected.sha256;
+
+  if (holds(plain)) return plain;
+
+  const content = inflated(plain, expected.most);
+  return content !== undefined && holds(content) ? content : undefined;
+}
+
+type Found = { sha256: string; locator: string; size: unknown };
+
+function exactly(found: Found): Expected | undefined {
+  const { sha256, locator, size } = found;
+  return typeof size === "number" ? { sha256, locator, least: size, most: size } : undefined;
+}
 
 function expectedBlob(store: Store, blob: RemoteBlob): Expected | undefined {
   const revision = store.db
@@ -489,9 +514,9 @@ function expectedBlob(store: Store, blob: RemoteBlob): Expected | undefined {
       `SELECT r.sha256, r.locator, r.size FROM revisions r
        JOIN events e ON e.id = r.event AND e.quarantined IS NULL WHERE r.event = ?`,
     )
-    .get(blob.event) as Expected | null;
+    .get(blob.event) as Found | null;
 
-  if (revision) return revision;
+  if (revision) return exactly(revision);
 
   const chunk = store.db
     .query(
@@ -500,9 +525,9 @@ function expectedBlob(store: Store, blob: RemoteBlob): Expected | undefined {
        JOIN events e ON e.id = c.event AND e.quarantined IS NULL
        WHERE c.event = ? AND c.sha256 = ? LIMIT 1`,
     )
-    .get(blob.event, blob.sha256) as (Expected & { position: number }) | null;
+    .get(blob.event, blob.sha256) as (Found & { size: number; position: number }) | null;
 
-  if (chunk) return { ...chunk, size: chunkSize(chunk.size, chunk.position) };
+  if (chunk) return exactly({ ...chunk, size: chunkSize(chunk.size, chunk.position) });
 
   const transcript = store.db
     .query(
@@ -511,15 +536,14 @@ function expectedBlob(store: Store, blob: RemoteBlob): Expected | undefined {
          json_extract(payload, '$.digestBlob') AS digestBlob
        FROM events WHERE id = ? AND type = 'transcript' AND quarantined IS NULL`,
     )
-    .get(blob.event) as (Expected & { digest: unknown; digestBlob: unknown }) | null;
+    .get(blob.event) as (Found & { digest: unknown; digestBlob: unknown }) | null;
 
   if (transcript === null) return undefined;
 
   const { digest, digestBlob } = transcript;
-  if (blob.sha256 !== digest || typeof digestBlob !== "string") return transcript;
+  if (blob.sha256 !== digest || typeof digestBlob !== "string") return exactly(transcript);
 
-  const size = blob.bytes.byteLength <= BLOB_MAX ? blob.bytes.byteLength : -1;
-  return { sha256: digest, locator: digestBlob, size };
+  return { sha256: digest, locator: digestBlob, least: 0, most: BLOB_MAX };
 }
 
 function referencesOf(record: RemoteRecord): { sha256: string; locator: string }[] {

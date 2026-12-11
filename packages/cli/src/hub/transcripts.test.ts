@@ -2,9 +2,11 @@ import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { spyOn } from "bun:test";
 import * as fs from "node:fs";
 import { Database } from "bun:sqlite";
-import { appendFileSync, rmSync } from "node:fs";
+import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { SessionPolicy } from "@renga/core";
+import type { SessionPolicy, TranscriptRecord } from "@renga/core";
+import * as packing from "../plans/compressed.ts";
+import { blobBytes } from "../plans/store.ts";
 import { chunkTranscripts } from "../sessions/chunks.ts";
 import { sessionLines } from "../sessions/ledger.ts";
 import { localLinks } from "../sessions/policy.ts";
@@ -328,6 +330,62 @@ test("a joined machine fetches another machine's chunk blobs, and fetches a drop
   b.store.db.run("DELETE FROM blobs WHERE sha256 = ?", [chunk.sha256]);
   await sync(b, fixture.url);
   expect(blobText(b.store, chunk.sha256)).toContain("only on A");
+});
+
+function hubEnvelope(fixture: HubFixture, locator: string): Uint8Array {
+  const db = new Database(join(fixture.dir, "hub.db"), { readonly: true });
+  try {
+    return (
+      db.query("SELECT envelope FROM blobs WHERE id = ?").get(locator) as {
+        envelope: Uint8Array;
+      }
+    ).envelope;
+  } finally {
+    db.close();
+  }
+}
+
+test("a joined machine restores a chunk sealed raw by the previous release and a compressed one byte for byte", async () => {
+  const fixture = await hub();
+  const a = await enrolled(fixture);
+  const said = (word: string) =>
+    `{"type":"user","message":{"role":"user","content":"${`${word} said the same thing again `.repeat(4000)}"}}\n`;
+
+  const raw = spyOn(packing, "compressed").mockImplementation((content) => content);
+  cleanup.push(() => raw.mockRestore());
+
+  appendFileSync(a.claude, said("raw"));
+  age(a.claude);
+  await sync(a, fixture.url);
+  raw.mockRestore();
+
+  appendFileSync(a.claude, said("packed"));
+  age(a.claude);
+  writeFileSync(join(a.plans, "Alpha", "ctx-plain.md"), "the same plan line\n".repeat(4000));
+  await sync(a, fixture.url);
+
+  const [old, packed] = transcripts(a.store).slice(-2) as [TranscriptRecord, TranscriptRecord];
+  expect(hubEnvelope(fixture, old.blob).length).toBeGreaterThan(old.bytes);
+  expect(hubEnvelope(fixture, packed.blob).length).toBeLessThan(packed.bytes / 4);
+
+  const digest = blobBytes(a.store.db, packed.digest)!;
+  expect(hubEnvelope(fixture, packed.digestBlob).length).toBeLessThan(digest.length);
+
+  const plan = a.store.db
+    .query("SELECT locator, size FROM revisions WHERE path = 'Alpha/ctx-plain.md'")
+    .get() as { locator: string; size: number };
+
+  expect(hubEnvelope(fixture, plan.locator).length).toBeGreaterThan(plan.size);
+
+  const b = await joined(fixture, a);
+  rmSync(b.claude);
+  await sync(b, fixture.url);
+
+  for (const sha256 of [old.sha256, packed.sha256, packed.digest]) {
+    const sent = blobBytes(a.store.db, sha256);
+    expect(sent).toBeDefined();
+    expect(blobBytes(b.store.db, sha256)).toEqual(sent!);
+  }
 });
 
 test("a relocated checkout's sync reads relocations.tsv once and redacts the moved env value", async () => {
