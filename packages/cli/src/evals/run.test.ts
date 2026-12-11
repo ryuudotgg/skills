@@ -29,6 +29,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Context } from "../registry.ts";
 import { removeTemporary, runCommand, startCommand, suiteEnvironment } from "../test/process.ts";
+import { linkOpenCode, reportingPlugin } from "../test/opencode-fake.ts";
 import { linkScript, sharedScript } from "../test/shared-script.ts";
 import { storedEvents } from "../test/stored-events.ts";
 import * as io from "../io.ts";
@@ -305,6 +306,9 @@ beforeEach(() => {
 afterEach(async () => {
   await removeTemporary(temporary);
   for (const name of names) await removeTemporary(join("/tmp/evals", name));
+
+  for (const state of ["reply-guard", "heartbeat"])
+    rmSync(`/tmp/${state}-ses_lead.json`, { force: true });
 });
 
 function claudeShim(fake: string): string {
@@ -3229,164 +3233,12 @@ test("a paired codex run links each side's text, counts no agents and points hoo
   }
 });
 
-const fakeOpenCodeAuth = `const { existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
-const { dirname, join } = require("node:path");
-const args = process.argv.slice(2);
-const standalone = args.includes("--standalone");
-const [verb, ...rest] = args.filter((arg) => arg !== "--standalone");
-const store = standalone ? join(process.env.XDG_DATA_HOME, "credentials.json") : process.env.EVAL_OPENCODE_STORE;
-const read = () => (existsSync(store) ? JSON.parse(readFileSync(store, "utf8")) : []);
-const write = (list) => {
-  mkdirSync(dirname(store), { recursive: true });
-  writeFileSync(store, JSON.stringify(list, null, 2) + "\\n");
-};
-const list = read();
-const find = (id) => list.find((entry) => entry.id === id);
-if (verb === "export") {
-  process.stdout.write(JSON.stringify(list, null, 2) + "\\n");
-} else if (verb === "import") {
-  const text = readFileSync(0, "utf8");
-  if (standalone) writeFileSync(join(dirname(dirname(process.env.XDG_CONFIG_HOME)), "opencode-imported.json"), text);
-  else {
-    if (process.env.EVAL_OPENCODE_IMPORT_READY) {
-      writeFileSync(process.env.EVAL_OPENCODE_IMPORT_READY, "");
-      const pause = new Int32Array(new SharedArrayBuffer(4));
-      for (let waited = 0; !existsSync(process.env.EVAL_OPENCODE_IMPORT_READY + ".release"); waited++) {
-        if (waited === 500) process.exit(1);
-        Atomics.wait(pause, 0, 0, 20);
-      }
-    }
-    const counter = store + ".imports";
-    const count = (existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0) + 1;
-    writeFileSync(counter, String(count));
-    if ((process.env.EVAL_OPENCODE_IMPORT_FAILS ?? "").split(" ").includes(String(count))) {
-      process.stderr.write("import refused\\n");
-      process.exit(1);
-    }
-  }
-  for (const entry of JSON.parse(text)) {
-    if (find(entry.id)) continue;
-    const active = !list.some((other) => other.integrationID === entry.integrationID);
-    list.push({ ...entry, active });
-    if (!standalone && entry.id === process.env.EVAL_OPENCODE_RENAME_ON_IMPORT) list.at(-1).label = "Renamed";
-  }
-  write(list);
-} else if (verb === "logout" || verb === "switch") {
-  const [integrationID, id] = rest;
-  const entry = find(id);
-  if (!entry || entry.integrationID !== integrationID) process.exit(1);
-  if (verb === "switch" && !standalone && process.env.EVAL_OPENCODE_SWITCH_FAILS) process.exit(1);
-  if (verb === "switch") for (const other of list) if (other.integrationID === integrationID) other.active = other === entry;
-  if (verb === "logout") {
-    list.splice(list.indexOf(entry), 1);
-    const next = list.find((other) => other.integrationID === integrationID);
-    if (entry.active && next) next.active = true;
-  }
-  write(list);
-} else if (verb === "rename" || verb === "move") {
-  if (verb === "rename") find(rest[0]).label = "Renamed";
-  else find(rest[0]).integrationID = "other";
-  write(list);
-} else if (verb === "refresh" || verb === "change") {
-  for (const id of rest[0].split(" ")) {
-    const entry = find(id);
-    entry.value = verb === "refresh"
-      ? { ...entry.value, access: entry.value.access + "+", refresh: entry.value.refresh + "+" }
-      : { ...entry.value, access: "operator", refresh: "operator" };
-  }
-  write(list);
-}
-`;
-
-const fakeOpenCode = `#!/bin/sh
-set -eu
-log=\${EVAL_OPENCODE_LOG:-/dev/null}
-auth() { ${shellQuote(process.execPath)} ${shellQuote(sharedScript(fakeOpenCodeAuth))} "$@"; }
-if [ "$1" = auth ] && [ -n "\${EVAL_OPENCODE_STORE:-}" ]; then
-  printf '%s\\n' "$*" >> "$log"
-  shift
-  auth "$@"
-  exit
-fi
-if [ "$1" = auth ] && [ "$2" = export ]; then
-  printf 'export pwd=%s data=%s\\n' "$(pwd -P)" "\${XDG_DATA_HOME:-unset}" >> "$log"
-  if [ "\${EVAL_OPENCODE_SIGNIN:-stored}" = broken ]; then exit 3; fi
-  if [ "\${3:-}" = --standalone ] && [ "\${EVAL_OPENCODE_CARRY:-ok}" = broken ]; then exit 4; fi
-  if [ "\${EVAL_OPENCODE_SIGNIN:-stored}" = none ]; then printf '[]\\n'; else printf '%s\\n' '[{"id":"cred_stub","integrationID":"opencode","label":"Personal","value":{"type":"oauth"}}]'; fi
-  exit 0
-fi
-if [ "$1" = auth ] && [ "$2" = import ]; then
-  printf 'import %s\\n' "$*" >> "$log"
-  cat > "$(dirname "$(dirname "$XDG_CONFIG_HOME")")/opencode-imported.json"
-  exit 0
-fi
-sessions="$XDG_DATA_HOME/sessions"
-if [ "$1" = session ] && [ "$2" = export ]; then
-  printf 'session %s\\n' "$*" >> "$log"
-  cat "$sessions/$4.json"
-  exit 0
-fi
-[ "$1" = run ]
-out=$(dirname "$(dirname "$XDG_CONFIG_HOME")")
-printf '%s\\n' "$@" > "$out/opencode-argv.txt"
-{
-  printf 'pwd=%s\\n' "$(pwd -P)"
-  printf 'home=%s\\n' "$HOME"
-  printf 'config=%s\\n' "$XDG_CONFIG_HOME"
-  printf 'data=%s\\n' "$XDG_DATA_HOME"
-  printf 'state=%s\\n' "$XDG_STATE_HOME"
-  printf 'cache=%s\\n' "$XDG_CACHE_HOME"
-  printf 'config_dir=%s\\n' "\${OPENCODE_CONFIG_DIR:-unset}"
-  printf 'stdin=%s\\n' "$(cat)"
-  printf 'dirty=%s\\n' "$(git status --porcelain | wc -l | tr -d ' ')"
-  printf 'shell_home=%s\\n' "$("$SHELL" -c 'printf %s "$HOME"')"
-  printf 'login_home=%s\\n' "$("$SHELL" -l -c 'printf %s "$HOME"')"
-  printf 'shell_config=%s\\n' "$("$SHELL" -c 'printf %s "\${XDG_CONFIG_HOME:-unset}"')"
-  printf 'login_data=%s\\n' "$("$SHELL" -l -c 'printf %s "\${XDG_DATA_HOME:-unset}"')"
-} > "$out/opencode-env.txt"
-for root in "$(pwd)/.agents/skills" "$(pwd)/.opencode/skills" "$(pwd)/.claude/skills" "$HOME/.agents/skills" "$HOME/.claude/skills" "$XDG_CONFIG_HOME/opencode/skills"; do
-  for skill in "$root"/*/SKILL.md; do
-    if [ -f "$skill" ]; then printf '%s\\n' "$skill"; fi
-  done
-done > "$out/opencode-skills.txt"
-for root in "$XDG_CONFIG_HOME/opencode/agents" "$(pwd)/.opencode/agents"; do
-  for agent in "$root"/*.md; do
-    if [ -f "$agent" ]; then printf '%s\\n' "$agent"; fi
-  done
-done > "$out/opencode-agents.txt"
-mkdir -p "$sessions"
-if [ -n "\${EVAL_OPENCODE_REFRESH:-}" ]; then auth refresh "$EVAL_OPENCODE_REFRESH" --standalone; fi
-if [ -n "\${EVAL_OPENCODE_CHANGE:-}" ]; then auth change "$EVAL_OPENCODE_CHANGE"; fi
-if [ -n "\${EVAL_OPENCODE_RENAME:-}" ]; then auth rename "$EVAL_OPENCODE_RENAME"; fi
-if [ -n "\${EVAL_OPENCODE_MOVE:-}" ]; then auth move "$EVAL_OPENCODE_MOVE"; fi
-if [ -n "\${EVAL_OPENCODE_EMPTY:-}" ]; then printf '[]' > "$XDG_DATA_HOME/credentials.json"; fi
-if [ -n "\${EVAL_OPENCODE_READY:-}" ]; then
-  trap 'exit 130' INT
-  : > "$EVAL_OPENCODE_READY"
-  while :; do sleep 0.1; done
-fi
-mode=\${EVAL_OPENCODE_LEAD:-plain}
-if [ "$mode" != nosession ]; then
-  model='"model":{"id":"stub-model","providerID":"opencode"},'
-  if [ "$mode" = nomodel ]; then model=; fi
-  printf '{"info":{"id":"ses_lead"},"messages":[{"type":"assistant",%s"content":[{"type":"tool","id":"c1","name":"read","state":{"status":"completed","input":{"path":".agents/skills/playbook/SKILL.md"},"content":[{"type":"text","text":"name: playbook"}]}},{"type":"tool","id":"c2","name":"subagent","state":{"status":"completed","input":{"agent":"playbook-agent"},"content":[],"metadata":{"sessionID":"ses_child"}}},{"type":"text","text":"done"}]}]}\\n' "$model" > "$sessions/ses_lead.json"
-  if [ "$mode" != nochild ]; then
-    printf '{"info":{"id":"ses_child"},"messages":[{"type":"assistant",%s"content":[{"type":"text","text":"child done"}]}]}\\n' "$model" > "$sessions/ses_child.json"
-  fi
-  printf '%s\\n' '{"type":"step_start","sessionID":"ses_lead"}' '{"type":"step_finish","sessionID":"ses_lead"}'
-fi
-exit "\${EVAL_AGENT_EXIT:-0}"
-`;
-
 function opencodeEnv(): NodeJS.ProcessEnv {
   const bin = join(temporary, "opencode-bin");
   mkdirSync(bin, { recursive: true });
-  linkScript(join(bin, "opencode"), fakeOpenCode);
+  linkOpenCode(join(bin, "opencode"));
   return { PATH: `${bin}:${env.PATH}`, EVAL_OPENCODE_LOG: join(temporary, "opencode.log") };
 }
-
-const stubPlugin =
-  'export function createPlugin() {\n  return { id: "stub", async setup() {} };\n}\n';
 
 function opencodeCase(label: string): string {
   return codexCase(label, "claude\nopencode\n");
@@ -3448,7 +3300,7 @@ test("an opencode lead runs in the work repo, reads only the run's skills and su
   expect(result.code).toBe(0);
   expect(result.stderr).toBe("");
   expect(readFileSync(join(out, "opencode-env.txt"), "utf8")).toBe(
-    `pwd=${realpathSync(repo)}\nhome=${out}/home\nconfig=${state}/config\ndata=${state}/data\nstate=${state}/state\ncache=${state}/cache\nconfig_dir=unset\nstdin=test\ndirty=0\nshell_home=${env.HOME}\nlogin_home=${env.HOME}\nshell_config=${operatorConfig}\nlogin_data=unset\n`,
+    `pwd=${realpathSync(repo)}\nhome=${out}/home\nconfig=${state}/config\ndata=${state}/data\nstate=${state}/state\ncache=${state}/cache\nconfig_dir=unset\npassword=unset\ndirty=0\nshell_home=${env.HOME}\nlogin_home=${env.HOME}\nshell_config=${operatorConfig}\nlogin_data=unset\n`,
   );
 
   expect(skills).toContain(`${repo}/.agents/skills/eval-linked-sentinel/SKILL.md\n`);
@@ -3476,7 +3328,7 @@ test("an opencode lead runs in the work repo, reads only the run's skills and su
   const plugin = pathToFileURL(join(root, "skills/playbook/opencode/plugin.ts")).href;
   const stub = readFileSync(join(config, "plugins/renga.ts"), "utf8");
   expect(stub).toContain(
-    `plugin = (await import(${JSON.stringify(plugin)})).createPlugin({ cli: ${JSON.stringify(join(state, "renga"))} });`,
+    `plugin = (await import(${JSON.stringify(plugin)})).createPlugin({ cli: ${JSON.stringify(join(state, "renga"))}, settled: `,
   );
 
   expect(stub).toContain("every shell command stays blocked");
@@ -3493,8 +3345,17 @@ test("an opencode lead runs in the work repo, reads only the run's skills and su
     `exec ${[bin, "--root", join(root, "skills")].map(shellQuote).join(" ")} "$@"\n`,
   );
 
-  expect(readFileSync(join(out, "opencode-argv.txt"), "utf8")).toBe(
-    "run\n--standalone\n--auto\n--format\njson\n",
+  expect(readFileSync(join(out, "opencode-serve-argv.txt"), "utf8")).toBe(
+    "serve\n--hostname\n127.0.0.1\n--port\n0\n",
+  );
+
+  expect(readFileSync(join(out, "opencode-argv.txt"), "utf8")).toMatch(
+    /^run\n--server\nhttp:\/\/127\.0\.0\.1:\d+\n--auto\n--format\njson\n$/,
+  );
+
+  expect(readFileSync(join(out, "opencode-stdin.txt"), "utf8")).toBe("test");
+  expect(readFileSync(join(out, "reply-guard.jsonl"), "utf8")).toStartWith(
+    '{"sessionID":"ses_lead","idle":',
   );
 
   const log = readFileSync(join(temporary, "opencode.log"), "utf8");
@@ -4045,7 +3906,7 @@ test("a paired opencode run links each side's text, counts agents and points the
   await git(repo, "add", "agents/helper.md");
   await git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "helper");
   writeText(repo, {
-    "skills/playbook/opencode/plugin.ts": stubPlugin,
+    "skills/playbook/opencode/plugin.ts": reportingPlugin,
     "agents/helper.md": "---\ndescription: helper tree\n---\nTree helper.\n",
   });
 

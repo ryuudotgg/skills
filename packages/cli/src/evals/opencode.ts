@@ -170,7 +170,10 @@ function prepare(lead: OpenCodeLead, state: string, env: NodeJS.ProcessEnv): Pre
   if (!pluginLoads(lead, cli))
     return { refused: `the OpenCode plugin at ${lead.plugin} does not load` };
 
-  writeFileSync(join(config, "plugins/renga.ts"), pluginStub(lead.plugin, cli));
+  writeFileSync(
+    join(config, "plugins/renga.ts"),
+    pluginStub(lead.plugin, { cli, reports: join(lead.out, "reply-guard.jsonl") }),
+  );
 
   const carried = operatorSignIn(lead);
   if (typeof carried === "string") return { refused: carried };
@@ -408,7 +411,145 @@ function signalsDelivered(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-export async function runOpenCode(lead: OpenCodeLead): Promise<number | string> {
+type Serve = Bun.Subprocess<"ignore", "pipe">;
+type Address = { url: string; password: string };
+
+function spawnServer(lead: OpenCodeLead, env: NodeJS.ProcessEnv): Serve {
+  return Bun.spawn([lead.bin, "serve", "--hostname", "127.0.0.1", "--port", "0"], {
+    cwd: lead.repo,
+    env,
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: Bun.file(join(lead.out, "server.log")),
+  });
+}
+
+async function listening(serve: Serve, out: string): Promise<Address | string> {
+  const silent = setTimeout(() => serve.kill("SIGKILL"), 60_000);
+  const reader = serve.stdout.getReader();
+  const decoder = new TextDecoder();
+
+  let printed = "";
+  for (;;) {
+    const url = /listening on (http:\/\/\S+)\s*\n/i.exec(printed)?.[1];
+    const password = /password (\S+)\s*\n/.exec(printed)?.[1];
+    if (url && password) {
+      clearTimeout(silent);
+      void (async () => {
+        while (!(await reader.read().catch(() => ({ done: true }))).done);
+      })();
+
+      return { url, password };
+    }
+
+    const chunk = await reader.read().catch(() => ({ done: true as const, value: undefined }));
+    if (chunk.done) {
+      clearTimeout(silent);
+      return `opencode serve did not start listening, see ${join(out, "server.log")}`;
+    }
+
+    printed += decoder.decode(chunk.value, { stream: true });
+  }
+}
+
+async function stopServer(serve: Serve): Promise<void> {
+  serve.kill("SIGTERM");
+  const stuck = setTimeout(() => serve.kill("SIGKILL"), 5_000);
+  await serve.exited;
+  clearTimeout(stuck);
+}
+
+function settledIdles(path: string, session: string): Set<string> {
+  const idles = new Set<string>();
+
+  let text = "";
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {}
+
+  for (const line of text.split("\n")) {
+    let record: unknown;
+    try {
+      record = JSON.parse(line);
+    } catch {
+      continue;
+    }
+
+    if (object(record) && record.sessionID === session && typeof record.idle === "string")
+      idles.add(record.idle);
+  }
+
+  return idles;
+}
+
+type Idle = { id: string; succeeded: boolean };
+
+async function lastIdle(address: Address, session: string): Promise<Idle | string | undefined> {
+  let response: Response;
+  try {
+    response = await fetch(`${address.url}/api/session/${session}/context`, {
+      headers: { authorization: `Basic ${btoa(`opencode:${address.password}`)}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    return undefined;
+  }
+
+  if (!response.ok)
+    return `opencode serve answered the session read with status ${response.status}`;
+
+  const text = await response.text().catch(() => undefined);
+  if (text === undefined) return undefined;
+
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {}
+
+  if (!object(body) || !Array.isArray(body.data))
+    return "opencode serve answered the session read with no message list";
+
+  const last = body.data.at(-1);
+  if (!object(last) || last.type !== "idle" || typeof last.id !== "string") return;
+
+  return { id: last.id, succeeded: last.outcome === "succeeded" };
+}
+
+export type Clock = { now(): number; sleep(ms: number): Promise<void> };
+
+const systemClock: Clock = { now: () => performance.now(), sleep: (ms) => Bun.sleep(ms) };
+export const guardLimit = 120_000;
+export const guardStep = 1_000;
+async function guardSettled(
+  lead: OpenCodeLead,
+  serve: Serve,
+  address: Address,
+  session: string,
+  clock: Clock,
+): Promise<string | null> {
+  const reports = join(lead.out, "reply-guard.jsonl");
+  const deadline = clock.now() + guardLimit;
+  while (!lead.interrupts.length) {
+    const settled = settledIdles(reports, session);
+    const idle = await lastIdle(address, session);
+    if (typeof idle === "string") return idle;
+    if (idle && (!idle.succeeded || settled.has(idle.id))) return null;
+    if (serve.exitCode !== null || serve.signalCode !== null)
+      return "opencode serve exited before the reply guard settled";
+
+    if (clock.now() >= deadline)
+      return `the reply guard had not settled ${guardLimit / 1_000} seconds after the lead's session went idle`;
+
+    await clock.sleep(guardStep);
+  }
+
+  return null;
+}
+
+export async function runOpenCode(
+  lead: OpenCodeLead,
+  clock: Clock = systemClock,
+): Promise<number | string> {
   const state = join(lead.out, "opencode-home");
   mkdirSync(state, { mode: 0o700 });
   writeFileSync(join(lead.out, "stderr.log"), "");
@@ -425,10 +566,12 @@ export async function runOpenCode(lead: OpenCodeLead): Promise<number | string> 
     XDG_CACHE_HOME: join(state, "cache"),
   });
 
+  let serve: Serve | undefined;
   let child: Bun.Subprocess | undefined;
   const hold = (signal: NodeJS.Signals) => {
     lead.interrupts.push(signal);
     child?.kill(signal);
+    serve?.kill(signal);
   };
 
   for (const signal of heldSignals) process.on(signal, hold);
@@ -441,9 +584,15 @@ export async function runOpenCode(lead: OpenCodeLead): Promise<number | string> 
     await signalsDelivered();
     if (lead.interrupts.length) return 1;
 
-    child = Bun.spawn([lead.bin, "run", "--standalone", "--auto", "--format", "json"], {
+    serve = spawnServer(lead, env);
+
+    const address = await listening(serve, lead.out);
+    if (lead.interrupts.length) return 1;
+    if (typeof address === "string") return address;
+
+    child = Bun.spawn([lead.bin, "run", "--server", address.url, "--auto", "--format", "json"], {
       cwd: lead.repo,
-      env,
+      env: { ...env, OPENCODE_SERVER_PASSWORD: address.password },
       stdin: new Blob([lead.prompt]),
       stdout: Bun.file(join(lead.out, "events.jsonl")),
       stderr: Bun.file(join(lead.out, "stderr.log")),
@@ -451,6 +600,14 @@ export async function runOpenCode(lead: OpenCodeLead): Promise<number | string> 
 
     const code = await child.exited;
     keep = prepared.carried !== null;
+
+    const events = join(lead.out, "events.jsonl");
+    const session = isFile(events) ? leadSession(events) : null;
+    const unsettled =
+      session === null ? null : await guardSettled(lead, serve, address, session, clock);
+
+    await stopServer(serve);
+    serve = undefined;
 
     const unreturned = prepared.carried && handBack(lead, env, prepared.carried);
     keep = unreturned?.keep ?? false;
@@ -462,9 +619,10 @@ export async function runOpenCode(lead: OpenCodeLead): Promise<number | string> 
       unsaved = `could not save the OpenCode transcript: ${osReason(error)}`;
     }
 
-    const failures = [unreturned?.message, unsaved].filter((failure) => failure);
+    const failures = [unsettled, unreturned?.message, unsaved].filter((failure) => failure);
     return failures.length ? failures.join("; ") : code;
   } finally {
+    if (serve) await stopServer(serve);
     await signalsDelivered();
     for (const signal of heldSignals) process.off(signal, hold);
     if (!keep) rmSync(join(state, "data"), { recursive: true, force: true });
