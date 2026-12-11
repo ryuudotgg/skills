@@ -34,6 +34,7 @@ import {
   SAMPLE_BODY,
   sealKey,
   Spent,
+  StalledUpload,
   verifierFor,
   wide,
   type Pulled,
@@ -165,8 +166,6 @@ async function upload(run: Run, blob: QueuedBlob): Promise<void> {
   report.pushedBlobs += sent;
   if (!report.heldBlobs.has(blob.sha256)) uploaded(run.deps.store, [blob.sha256]);
 }
-
-export class StalledUpload extends Unanswered {}
 
 async function uploadQueued(run: Run, blob: QueuedBlob): Promise<void> {
   try {

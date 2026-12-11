@@ -57,7 +57,7 @@ import { connect, HubRefusal, type Fetch } from "./client.ts";
 import { enrolled, init, revoke, rotateRecovery, sentence, type Deps } from "./enroll.ts";
 import { keyStore } from "./keys.ts";
 import { Offline, SYSTEM_CLOCK, type Clock } from "./network.ts";
-import { Spent, verifierFor, wide } from "./run.ts";
+import { Spent, StalledUpload, verifierFor, wide } from "./run.ts";
 import {
   LONG_BUDGET,
   reseed,
@@ -1595,6 +1595,16 @@ test("a backlog stop in one lane never hides a real timeout in another", async (
   });
 
   await expect(lanes).rejects.toThrow("the hub did not answer in time");
+});
+
+test("a stalled upload in one lane never hides a refusal in another", async () => {
+  const lanes = wide([0, 1], async (lane) => {
+    if (lane === 0) throw new StalledUpload();
+    await Bun.sleep(20);
+    throw new HubRefusal("device-revoked", 401, "device revoked");
+  });
+
+  await expect(lanes).rejects.toBeInstanceOf(HubRefusal);
 });
 
 test("a backlog run whose lease read never answers exits 1 with the timeout sentence", async () => {
