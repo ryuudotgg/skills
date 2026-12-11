@@ -302,11 +302,16 @@ export function installOpenCodeCommands(
   return lines;
 }
 
-export function pluginStub(path: string, cli?: string): string {
+export function pluginStub(path: string, trial?: { cli: string; reports: string }): string {
   const reason = `Blocked: the Renga plugin could not load ${path}, so every shell command stays blocked. Fix the checkout or rerun ./install.sh.`;
-  const load = cli === undefined ? ".default" : `.createPlugin({ cli: ${JSON.stringify(cli)} })`;
-  const source = cli === undefined ? "its default export" : "its createPlugin";
+  const load =
+    trial === undefined
+      ? ".default"
+      : `.createPlugin({ cli: ${JSON.stringify(trial.cli)}, settled: (sessionID: string, idle: string) => appendFileSync(${JSON.stringify(trial.reports)}, JSON.stringify({ sessionID, idle }) + "\\n") })`;
+
+  const source = trial === undefined ? "its default export" : "its createPlugin";
   return [
+    ...(trial === undefined ? [] : ['import { appendFileSync } from "node:fs";', ""]),
     "let plugin;",
     `let failure = "${source} is not a plugin";`,
     "try {",

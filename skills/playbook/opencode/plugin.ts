@@ -41,7 +41,13 @@ type Context = {
   };
 };
 
-type Options = { cli: string; env: NodeJS.ProcessEnv; timeout: number };
+type Options = {
+  cli: string;
+  env: NodeJS.ProcessEnv;
+  timeout: number;
+  settled?: (sessionID: string, idle: string) => void;
+};
+
 type Verb = "pre-tool-use" | "post-tool-use" | "session-start" | "stop";
 type Payload = { tool_name: string; tool_input: Input; cwd: string };
 type Mapping = {
@@ -288,17 +294,10 @@ function replyText(message: Message): string {
 async function blocked(
   ctx: Context,
   sessionID: string,
+  reply: Message,
   active: boolean,
-  checked: Map<string, string>,
   options: Options,
-): Promise<{ reply: string; reason: string } | undefined> {
-  if ((await ctx.session.get({ sessionID })).parentID) return;
-
-  const reply = finalReply(await ctx.session.context({ sessionID }));
-  if (!reply || checked.get(sessionID) === reply.id) return;
-
-  checked.set(sessionID, reply.id);
-
+): Promise<string | undefined> {
   const payload = {
     hook_event_name: "Stop",
     session_id: sessionID,
@@ -311,8 +310,44 @@ async function blocked(
   if (result.code !== 0 || result.signal || result.timedOut || result.stdout === "") return;
 
   const verdict = object(JSON.parse(result.stdout));
-  if (verdict.decision !== "block" || typeof verdict.reason !== "string") return;
-  return { reply: reply.id, reason: verdict.reason };
+  return verdict.decision === "block" && typeof verdict.reason === "string"
+    ? verdict.reason
+    : undefined;
+}
+
+async function guard(
+  ctx: Context,
+  sessionID: string,
+  active: boolean,
+  checked: Map<string, string>,
+  options: Options,
+): Promise<boolean> {
+  let settled: string | undefined;
+  try {
+    if ((await ctx.session.get({ sessionID })).parentID) return false;
+
+    const messages = await ctx.session.context({ sessionID });
+    const reply = finalReply(messages);
+    if (reply && checked.get(sessionID) === reply.id) return false;
+
+    const last = messages.at(-1);
+    if (last?.type === "idle") settled = last.id;
+    if (!reply) return false;
+
+    checked.set(sessionID, reply.id);
+
+    const reason = await blocked(ctx, sessionID, reply, active, options);
+    if (!reason || finalReply(await ctx.session.context({ sessionID }))?.id !== reply.id)
+      return false;
+
+    await ctx.session.prompt({ sessionID, text: reason });
+    settled = undefined;
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (settled !== undefined) options.settled?.(sessionID, settled);
+  }
 }
 
 const finished = new Set([
@@ -347,12 +382,7 @@ async function watch(
         if (event.type !== "session.execution.succeeded") continue;
 
         try {
-          const block = await blocked(ctx, sessionID, active, checked, options);
-          if (!block) continue;
-          if (finalReply(await ctx.session.context({ sessionID }))?.id !== block.reply) continue;
-
-          await ctx.session.prompt({ sessionID, text: block.reason });
-          rewriting.add(sessionID);
+          if (await guard(ctx, sessionID, active, checked, options)) rewriting.add(sessionID);
         } catch {}
       }
     } catch {}

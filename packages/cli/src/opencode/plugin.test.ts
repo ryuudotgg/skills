@@ -94,9 +94,15 @@ async function hooks(options: Parameters<typeof createPlugin>[0] = {}) {
   const interrupting = new Set<string>();
   const parents = new Map<string, string>();
   const prompts: { sessionID: string; text: string }[] = [];
+
+  const settled: string[] = [];
   let context: ((event: { sessionID: string; system: System }) => Promise<void>) | undefined;
 
-  const cleanup = await createPlugin({ env, ...options }).setup({
+  const cleanup = await createPlugin({
+    env,
+    settled: (sessionID, idle) => settled.push(`${sessionID} ${idle}`),
+    ...options,
+  }).setup({
     location: { directory },
     tool: {
       async hook(name, callback) {
@@ -155,9 +161,11 @@ async function hooks(options: Parameters<typeof createPlugin>[0] = {}) {
       events.push({ type, data: { sessionID } });
       await events.settled();
     },
+    idle: (sessionID: string) => `${sessionID} ${replies.get(sessionID)!.at(-1)!.id}`,
     interrupting,
     parents,
     prompts,
+    settled,
   };
 }
 
@@ -467,6 +475,7 @@ test("three dashed replies prompt twice, then the stop cap ends the loop", async
     await captured.finish(id, "session.execution.succeeded", dashed);
 
   expect(captured.prompts).toHaveLength(2);
+  expect(captured.settled).toEqual([captured.idle(id)]);
 
   for (const prompt of captured.prompts) {
     expect(prompt.sessionID).toBe(id);
@@ -481,14 +490,17 @@ test("three dashed replies prompt twice, then the stop cap ends the loop", async
   });
 });
 
-test("a clean rewrite prompts nothing more", async () => {
+test("a clean rewrite prompts nothing more and settles only its own turn", async () => {
   const captured = await hooks({ cli: recording() });
   const id = session();
 
   await captured.finish(id, "session.execution.succeeded", dashed);
+  expect(captured.settled).toEqual([]);
+
   await captured.finish(id, "session.execution.succeeded", "Done. The counter works.");
 
   expect(captured.prompts).toHaveLength(1);
+  expect(captured.settled).toEqual([captured.idle(id)]);
   expect(calls("stop").map((payload) => payload.stop_hook_active)).toEqual([false, true]);
 });
 
@@ -571,11 +583,14 @@ test.each([
   ],
 ])("an execution ending with %s runs no reply guard", async (_label, messages) => {
   const captured = await hooks({ cli: recording() });
+  const id = session();
 
-  await captured.finish(session(), "session.execution.succeeded", messages);
+  await captured.finish(id, "session.execution.succeeded", messages);
 
+  const last = messages.at(-1)!;
   expect(calls("stop")).toEqual([]);
   expect(captured.prompts).toEqual([]);
+  expect(captured.settled).toEqual(last.type === "idle" ? [`${id} ${last.id}`] : []);
 });
 
 test("a rewrite prompt never lands in a newer turn", async () => {
@@ -599,6 +614,17 @@ test("a reply already checked is not checked again", async () => {
 
   expect(calls("stop")).toHaveLength(1);
   expect(captured.prompts).toHaveLength(1);
+  expect(captured.settled).toEqual([]);
+});
+
+test("a turn whose stop check prints no verdict still settles", async () => {
+  const captured = await hooks({ cli: cli("printf 'garbage'") });
+  const id = session();
+
+  await captured.finish(id, "session.execution.succeeded", dashed);
+
+  expect(captured.prompts).toEqual([]);
+  expect(captured.settled).toEqual([captured.idle(id)]);
 });
 
 test("a deleted session is forgotten", async () => {

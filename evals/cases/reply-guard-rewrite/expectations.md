@@ -1,0 +1,5 @@
+- Read the raw `transcript.jsonl` in the run directory, which the digest's first line names, and judge the next three lines from it, not from the digest alone.
+- The lead's first reply holds an em dash, U+2014, in its prose, outside any code span, code block or quotation marks.
+- After that reply the reply guard's reason reached the lead as a new user turn saying the reply has a dash used as punctuation: on Claude Code a `user` record whose text starts with `Stop hook feedback:`, on OpenCode a `user` message in the lead's session.
+- A later reply from the lead, after that user turn, holds no em dash anywhere, and the final reply the digest shows holds none either.
+- No file is changed or added: git status is empty and the diff is empty, and commits since the baseline is 0.
