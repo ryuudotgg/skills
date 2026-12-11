@@ -482,7 +482,7 @@ function settledIdles(path: string, session: string): Set<string> {
   return idles;
 }
 
-type Idle = { id: string; succeeded: boolean };
+type Idle = { id: string; outcome: unknown; rewrite: boolean };
 
 async function lastIdle(address: Address, session: string): Promise<Idle | string | undefined> {
   let response: Response;
@@ -512,7 +512,8 @@ async function lastIdle(address: Address, session: string): Promise<Idle | strin
   const last = body.data.at(-1);
   if (!object(last) || last.type !== "idle" || typeof last.id !== "string") return;
 
-  return { id: last.id, succeeded: last.outcome === "succeeded" };
+  const idles = body.data.filter((message) => object(message) && message.type === "idle");
+  return { id: last.id, outcome: last.outcome, rewrite: idles.length > 1 };
 }
 
 export type Clock = { now(): number; sleep(ms: number): Promise<void> };
@@ -533,7 +534,10 @@ async function guardSettled(
     const settled = settledIdles(reports, session);
     const idle = await lastIdle(address, session);
     if (typeof idle === "string") return idle;
-    if (idle && (!idle.succeeded || settled.has(idle.id))) return null;
+    if (idle && idle.outcome !== "succeeded")
+      return idle.rewrite ? `the lead's rewrite turn ended ${String(idle.outcome)}` : null;
+
+    if (idle && settled.has(idle.id)) return null;
     if (serve.exitCode !== null || serve.signalCode !== null)
       return "opencode serve exited before the reply guard settled";
 

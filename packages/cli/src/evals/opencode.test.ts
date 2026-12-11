@@ -149,6 +149,19 @@ test("a session blocked every time ends after two rewrites", async () => {
   ]);
 });
 
+test("a rewrite turn that fails fails the trial and still saves the transcript", async () => {
+  const code = await runOpenCode(
+    await lead({
+      EVAL_OPENCODE_GUARD: "slow",
+      EVAL_OPENCODE_REPLIES: JSON.stringify([dashed, null]),
+    }),
+    fakeClock(false),
+  );
+
+  expect(code).toBe("the lead's rewrite turn ended failed");
+  expect(prompts(saved())).toHaveLength(2);
+});
+
 test("a session whose guard never settles fails at the limit with the line", async () => {
   const clock = fakeClock(true);
   const code = await runOpenCode(await lead({}, silentPlugin), clock);

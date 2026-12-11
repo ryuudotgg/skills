@@ -137,10 +137,12 @@ async function serve() {
       { type: "tool", id: "c2", name: "subagent", state: { status: "completed", input: { agent: "playbook-agent" }, content: [], metadata: { sessionID: "ses_child" } } },
     ] : [];
     messages.push({ id: "msg_" + ++count, type: "user", text });
-    messages.push({ id: "msg_" + ++count, type: "assistant", ...model, time: { completed: 1 }, content: [...tools, { type: "text", text: reply }] });
-    messages.push({ id: "msg_" + ++count, type: "idle", outcome: "succeeded" });
+    const outcome = reply === null ? "failed" : "succeeded";
+    const error = reply === null ? { error: { message: "provider error" } } : {};
+    messages.push({ id: "msg_" + ++count, type: "assistant", ...model, ...error, time: { completed: 1 }, content: [...tools, { type: "text", text: reply ?? "" }] });
+    messages.push({ id: "msg_" + ++count, type: "idle", outcome });
     writeFileSync(join(sessions, sessionID + ".json"), JSON.stringify({ info: { id: sessionID }, messages }) + "\\n");
-    const event = { type: "session.execution.succeeded", data: { sessionID } };
+    const event = { type: "session.execution." + outcome, data: { sessionID } };
     if (held) pending.push(event);
     else deliver(event);
   };
