@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { zstdCompressSync } from "node:zlib";
 import { join, resolve } from "node:path";
 import { COLUMNS, eventHash, hex, LOG_HEADER, parseId, type IndexRow } from "@renga/core";
 import type { Io } from "../io.ts";
@@ -315,7 +316,19 @@ test("refuses a blob whose sha256 differs from its event", async () => {
   expect(show.stderr).toContain("still fetching");
   expect(recalled(a, "from")).toEqual([]);
 
-  const landed = await applyRemoteEvents(a, { events: [], blobs: [blob!] }, trusting);
+  const frame = (bytes: Uint8Array) => new Uint8Array(zstdCompressSync(bytes));
+  for (const bytes of [frame(tampered.bytes), frame(blob!.bytes).subarray(0, 8)]) {
+    const refused = await applyRemoteEvents(
+      a,
+      { events: [], blobs: [{ ...blob!, bytes }] },
+      trusting,
+    );
+
+    expect(refused.refused).toEqual([blob!.event]);
+  }
+
+  const compressed = { ...blob!, bytes: frame(blob!.bytes) };
+  const landed = await applyRemoteEvents(a, { events: [], blobs: [compressed] }, trusting);
   expect(landed.blobs).toBe(1);
   expect((await history(a, "002")).trim().split("\n").at(-1)).not.toContain("(fetching)");
   expect(recalled(a, "from")).toEqual(["002"]);

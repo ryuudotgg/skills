@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { RECOVERY_WARNING, recoveryLine } from "../hub/enroll.ts";
 import { removeTemporary } from "../test/process.ts";
 import { LINEAR, perUnitSlowdown } from "../test/scaling.ts";
-import { gitleaks, translate } from "./gitleaks.ts";
+import { eligible, gitleaks, translate } from "./gitleaks.ts";
 import { envSecrets, redact } from "./redact.ts";
 
 const fixture = join(import.meta.dir, "fixture");
@@ -101,6 +101,29 @@ describe("the vendored rule set", () => {
     const set = gitleaks();
     expect(set.untranslated).toEqual([]);
     expect(set.rules.length).toBeGreaterThan(200);
+  });
+
+  test("a rule is eligible exactly when one of its keywords appears in the text", () => {
+    const set = gitleaks();
+    const scanned = (lower: string) =>
+      set.rules
+        .filter(
+          (rule) => rule.keywords.length === 0 || rule.keywords.some((w) => lower.includes(w)),
+        )
+        .map((rule) => rule.id);
+
+    const words = [...new Set(set.rules.flatMap((rule) => rule.keywords))];
+    const texts = [
+      "",
+      "plain text with no keyword",
+      words.join(""),
+      words.map((word) => word.slice(0, -1)).join(" "),
+      ...words.map((word, at) => `${"x".repeat(at % 5)}${word}`),
+      ...words.map((word) => `é${word}é ${word.slice(1)}`),
+    ];
+
+    for (const text of texts)
+      expect(eligible(set, text).map((rule) => rule.id)).toEqual(scanned(text));
   });
 
   test("Go syntax translates to JavaScript", () => {

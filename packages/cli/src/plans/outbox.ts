@@ -1,6 +1,7 @@
 import { hex, ISSUE_CLOSED, ISSUE_FILED, ISSUE_LINK, type Membership } from "@renga/core";
 import { appendEvent, metaValue, RECORDED_HERE, setMeta, write, type Store } from "./store.ts";
 import { commitEvents } from "./commit.ts";
+import { compressed } from "./compressed.ts";
 import { EVENT_COLUMNS, eventRecord, type EventRow } from "./copies.ts";
 import {
   authoredHash,
@@ -181,7 +182,9 @@ export function sentBlob(store: Store, device: string): QueuedBlob | undefined {
       $largest: PROBE_LARGEST,
     }) as { sha256: string; locator: string; bytes: Uint8Array } | null;
 
-  return row === null ? undefined : { ...row, bytes: new Uint8Array(row.bytes) };
+  return row === null
+    ? undefined
+    : { sha256: row.sha256, locator: row.locator, plain: new Uint8Array(row.bytes) };
 }
 
 export function savePace(store: Store, pace: Pace): void {
@@ -372,8 +375,19 @@ export function unsealAfter(store: Store, device: string, after: number): void {
 export type QueuedBlob = {
   readonly sha256: string;
   readonly locator: string;
-  readonly bytes: Uint8Array;
+  readonly plain: Uint8Array;
 };
+
+const COMPRESSED_BLOBS = `${TRANSCRIPT_BLOBS}
+  EXCEPT SELECT sha256 FROM revisions EXCEPT SELECT sha256 FROM file_chunks`;
+
+type Stored = { sha256: string; locator: string; bytes: Uint8Array; transcript: boolean };
+
+function outgoing(stored: Stored): QueuedBlob {
+  const bytes = new Uint8Array(stored.bytes);
+  const plain = stored.transcript ? compressed(bytes) : bytes;
+  return { sha256: stored.sha256, locator: stored.locator, plain };
+}
 
 export function queuedUploads(
   store: Store,
@@ -383,7 +397,8 @@ export function queuedUploads(
 ): QueuedBlob[] {
   const rows = store.db
     .query(
-      `SELECT picked.sha256, b.locator, b.bytes FROM (
+      `SELECT picked.sha256, b.locator, b.bytes, picked.sha256 IN (${COMPRESSED_BLOBS}) AS transcript
+       FROM (
          SELECT u.sha256, u.queued,
            sum(coalesce(length(b.bytes), 0)) OVER (ORDER BY u.queued, u.sha256) AS running,
            coalesce(length(b.bytes), 0) AS size
@@ -396,15 +411,16 @@ export function queuedUploads(
     sha256: string;
     locator: string | null;
     bytes: Uint8Array | null;
+    transcript: number;
   }[];
 
   const missing = rows.filter((row) => row.bytes === null).map((row) => row.sha256);
   if (missing.length > 0) uploaded(store, missing);
 
-  return rows.flatMap((row) =>
-    row.locator === null || row.bytes === null
+  return rows.flatMap(({ sha256, locator, bytes, transcript }) =>
+    locator === null || bytes === null
       ? []
-      : [{ sha256: row.sha256, locator: row.locator, bytes: new Uint8Array(row.bytes) }],
+      : [outgoing({ sha256, locator, bytes, transcript: transcript === 1 })],
   );
 }
 
@@ -594,15 +610,19 @@ export function fetchFailed(store: Store, digests: readonly string[]): void {
   );
 }
 
-export type Reference = { readonly sha256: string; readonly locator: string };
+export type Reference = {
+  readonly sha256: string;
+  readonly locator: string;
+  readonly transcript: boolean;
+};
 
 const SENT_TRANSCRIPTS =
   "type = 'transcript' AND author IS NOT NULL AND quarantined IS NULL AND withheld IS NULL";
 
 export function referencedLocators(store: Store): Reference[] {
-  return store.db
+  const rows = store.db
     .query(
-      `SELECT DISTINCT sha256, locator FROM (
+      `SELECT DISTINCT sha256, locator, sha256 IN (${COMPRESSED_BLOBS}) AS transcript FROM (
          SELECT r.sha256, r.locator FROM revisions r
          JOIN events e ON e.id = r.event AND e.quarantined IS NULL
          UNION ALL
@@ -619,7 +639,9 @@ export function referencedLocators(store: Store): Reference[] {
          AND locator NOT IN (${DELETED_LOCATORS})
        ORDER BY locator`,
     )
-    .all() as Reference[];
+    .all() as { sha256: string; locator: string; transcript: number }[];
+
+  return rows.map((row) => ({ ...row, transcript: row.transcript === 1 }));
 }
 
 export function blobFor(store: Store, reference: Reference): QueuedBlob | undefined {
@@ -627,7 +649,7 @@ export function blobFor(store: Store, reference: Reference): QueuedBlob | undefi
     bytes: Uint8Array;
   } | null;
 
-  return row === null ? undefined : { ...reference, bytes: new Uint8Array(row.bytes) };
+  return row === null ? undefined : outgoing({ ...reference, bytes: row.bytes });
 }
 
 export function staleCutoffs(store: Store, membership: Membership): boolean {

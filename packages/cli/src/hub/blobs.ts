@@ -42,11 +42,11 @@ import {
   type Stuck,
 } from "./run.ts";
 
-type Sealable = Pick<QueuedBlob, "locator" | "bytes">;
+type Sealable = Pick<QueuedBlob, "locator" | "plain">;
 
 async function sealBlob(run: Run, blob: Sealable): Promise<Uint8Array> {
   const key = await sealKey(run.current, "blobs");
-  return seal(key, blob.bytes, blob.locator);
+  return seal(key, blob.plain, blob.locator);
 }
 
 type Holdings = { readonly missing: ReadonlySet<string>; readonly deleted: ReadonlySet<string> };
@@ -119,7 +119,7 @@ async function putOne(run: Run, blob: QueuedBlob): Promise<number> {
 }
 
 function wireBytes(blob: QueuedBlob): number {
-  return Math.ceil((blob.bytes.length + ENVELOPE.overhead) / 3) * 4 + blob.locator.length + 16;
+  return Math.ceil((blob.plain.length + ENVELOPE.overhead) / 3) * 4 + blob.locator.length + 16;
 }
 
 export function mebibytes(bytes: number): string {
@@ -160,7 +160,7 @@ async function upload(run: Run, blob: QueuedBlob): Promise<void> {
   if (budget.measured === undefined && (blind || !budget.fits(bytes, 0))) await calibrate(run);
 
   if (!budget.fits(bytes, 0))
-    report.stuck ??= { kind: "blob", id: blob.sha256, size: blob.bytes.length };
+    report.stuck ??= { kind: "blob", id: blob.sha256, size: blob.plain.length };
 
   const sent = await putOne(run, blob);
   report.pushedBlobs += sent;
@@ -176,7 +176,7 @@ async function uploadQueued(run: Run, blob: QueuedBlob): Promise<void> {
 }
 
 function probeOf(blobs: readonly QueuedBlob[]): QueuedBlob | undefined {
-  const bySize = [...blobs].sort((a, b) => a.bytes.length - b.bytes.length);
+  const bySize = [...blobs].sort((a, b) => a.plain.length - b.plain.length);
   return bySize.find((blob) => wireBytes(blob) >= SAMPLE_BODY) ?? bySize[0];
 }
 
@@ -366,7 +366,7 @@ export async function reuploadBlobs(run: Run): Promise<void> {
       if (blob === undefined) continue;
 
       batch.push(blob);
-      size += blob.bytes.length;
+      size += blob.plain.length;
       if (batch.length < BYTES_BATCH && size < UPLOAD_BYTES) continue;
 
       await wide(batch, (each) => upload(run, each));

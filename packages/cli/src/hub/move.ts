@@ -102,7 +102,7 @@ function runOf(deps: Deps, current: Enrolled): Run {
 
 async function putChunk(run: Run, locator: string, bytes: Uint8Array): Promise<void> {
   try {
-    await putSealed(run, { locator, bytes });
+    await putSealed(run, { locator, plain: bytes });
   } catch (error) {
     const reason = error instanceof HubRefusal ? error.reason : undefined;
     if (reason === "blob-conflict") return;
