@@ -45,6 +45,7 @@ export type SyncReport = {
   skipped: Skipped[];
   refusedPaths: Refused[];
   partial: boolean;
+  answered: boolean;
   left: Left;
   stuck?: Stuck;
   halt?: Offline;

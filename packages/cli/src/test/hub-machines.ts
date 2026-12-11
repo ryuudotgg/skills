@@ -143,7 +143,7 @@ export type Wire = {
   slow: boolean;
   aborted: number;
   hang?: string;
-  hold?: { readonly path: string; readonly ms: number };
+  hold?: { readonly path: string; readonly ms: number; readonly stored?: boolean };
 };
 
 const LATENCY = 300;
@@ -294,11 +294,15 @@ export function simulatedWire(wire: Wire, bytesPerMs: number): Link {
     const finish = free + LATENCY + (held ? hold.ms : 0);
     if (held) wire.hold = undefined;
 
-    if (finish > deadline)
+    if (finish > deadline) {
+      if (held && hold.stored === true)
+        await counted(() => fetch(url, { ...init, signal: undefined }));
+
       return answerAt<Response>(deadline, ({ reject }) => {
         wire.aborted++;
         reject(new DOMException("The operation timed out.", "TimeoutError"));
       });
+    }
 
     const response = await counted(async () => {
       const real = await fetch(url, { ...init, signal: undefined });

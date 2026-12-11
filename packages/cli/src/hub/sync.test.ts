@@ -1704,6 +1704,105 @@ test("a backlog probe on a slow link is cut at the deadline, ending the run part
   expect(savedPace(m.store)?.rate).toBe(1);
 });
 
+type Stall = { readonly from: number; readonly stored: boolean };
+
+type Stalling = Paced & { puts: string[]; stall: Stall | undefined };
+
+async function stallingMachine(fixture: HubFixture, blobs = 3): Promise<Stalling> {
+  const wire: Wire = { slow: false, aborted: 0 };
+  const link = simulatedWire(wire, 4_000);
+  const state: { puts: string[]; stall: Stall | undefined } = { puts: [], stall: undefined };
+  const m = await backlogMachine(fixture, {
+    clock: link.clock,
+    fetch: (url, init) => {
+      if (!wire.slow || init.method !== "PUT") return link.fetch(url, init);
+
+      const path = new URL(url).pathname;
+      state.puts.push(path);
+
+      const { stall } = state;
+      if (stall !== undefined && state.puts.length >= stall.from)
+        wire.hold = { path, ms: 600_000, stored: stall.stored };
+
+      return link.fetch(url, init);
+    },
+  });
+
+  await longSync(m, fixture.url, LONG_BUDGET);
+  for (let blob = 0; blob < blobs; blob++) queueBlob(m, 128 * 1024);
+
+  wire.slow = true;
+  return Object.assign(state, m, { wire });
+}
+
+test("an upload that times out after other uploads were answered ends the run partial and goes next run", async () => {
+  const fixture = await hub();
+  const m = await stallingMachine(fixture);
+  m.stall = { from: 3, stored: false };
+
+  const ran = await longSync(m, fixture.url, LONG_BUDGET);
+  const stalled = m.puts[2] ?? "";
+
+  expect(ran.code).toBe(75);
+  expect(leftOf(ran)[1]).toBe(1);
+  expect(m.puts.filter((path) => path === stalled)).toHaveLength(1);
+  expect(m.wire.aborted).toBe(1);
+
+  m.stall = undefined;
+  m.puts.length = 0;
+  const next = await longSync(m, fixture.url, LONG_BUDGET);
+
+  expect(next.code).toBe(0);
+  expect(m.puts).toContain(stalled);
+});
+
+test("an upload the hub stored before its answer stalled is not sent again", async () => {
+  const fixture = await hub();
+  const m = await stallingMachine(fixture);
+  m.stall = { from: 3, stored: true };
+
+  const ran = await longSync(m, fixture.url, LONG_BUDGET);
+  const stalled = m.puts[2] ?? "";
+
+  expect(ran.code).toBe(75);
+  expect(leftOf(ran)[1]).toBe(1);
+
+  m.stall = undefined;
+  m.puts.length = 0;
+  const next = await longSync(m, fixture.url, LONG_BUDGET);
+
+  expect(next.code).toBe(0);
+  expect(stalled).not.toBe("");
+  expect(m.puts).not.toContain(stalled);
+});
+
+test("a transcript upload that times out after an answered pull ends the run partial", async () => {
+  const fixture = await hub();
+  const m = await stallingMachine(fixture, 0);
+  m.stall = { from: 1, stored: false };
+
+  appendFileSync(m.claude, readFileSync(m.claude));
+  age(m.claude);
+
+  const ran = await longSync(m, fixture.url, LONG_BUDGET);
+
+  expect(m.puts).toHaveLength(1);
+  expect(ran.code).toBe(75);
+  expect(leftOf(ran)[1]).toBe(1);
+});
+
+test("a run whose every upload times out exits 1 with the timeout sentence", async () => {
+  const fixture = await hub();
+  const m = await stallingMachine(fixture);
+  m.stall = { from: 1, stored: false };
+
+  const ran = await longSync(m, fixture.url, LONG_BUDGET);
+
+  expect(ran.code).toBe(1);
+  expect(ran.lines.at(-1)).toBe("error: the hub did not answer in time");
+  expect(ran.lines.some((line) => line.startsWith("left "))).toBe(false);
+});
+
 const TO_PULL =
   /^left \d+ events, \d+ blobs, 0 transcript bytes uncut, to pull (\d+) events, (\d+) blobs$/;
 

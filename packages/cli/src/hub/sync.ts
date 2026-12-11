@@ -95,6 +95,7 @@ import {
   fetchBlobs,
   fetchTranscripts,
   flushUploads,
+  StalledUpload,
   mebibytes,
   tooSlow,
   restoreTombstones,
@@ -259,6 +260,7 @@ async function submit(run: Run, history: boolean, batch: readonly AuthoredEvent[
   const path = history ? "/v1/events?history=1" : "/v1/events";
   try {
     await call(run, "POST", path, { events: batch.map(wire) });
+    run.report.answered = true;
   } catch (error) {
     if (!(error instanceof HubRefusal) || !CLONED.has(error.reason)) throw error;
 
@@ -350,6 +352,7 @@ async function pushOutbox(run: Run): Promise<void> {
 async function pullPage(run: Run, verifier: Verifier): Promise<boolean> {
   const { pulled } = syncMeta(run.deps.store);
   const body = await call(run, "GET", `/v1/events?after=${pulled}&limit=${BATCH}`);
+  run.report.answered = true;
   if (typeof body.head === "number") run.head = body.head;
 
   const events = listOf(body, "events").map(pulledOf);
@@ -587,7 +590,9 @@ export async function syncOnce(deps: Deps, url: string, options: SyncOptions): P
   try {
     await exchange(run, options);
   } catch (error) {
-    if (options.quiet || !(error instanceof Spent)) throw error;
+    const stalled = error instanceof StalledUpload && run.report.answered;
+    if (options.quiet || !(error instanceof Spent || stalled)) throw error;
+    run.budget.spent = true;
   } finally {
     const { measured } = run.budget;
     if (!options.quiet && measured !== undefined)
@@ -684,6 +689,7 @@ export function emptyReport(): SyncReport {
     skipped: [],
     refusedPaths: [],
     partial: false,
+    answered: false,
     left: { events: 0, blobs: 0, uncut: 0, pull: { events: 0, blobs: 0 } },
   };
 }
