@@ -55,6 +55,12 @@ export class HubRefusal extends Error {
   }
 }
 
+export class Unanswered extends Offline {
+  constructor() {
+    super("the hub did not answer in time");
+  }
+}
+
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export type Resolve = (host: string) => Promise<readonly string[]>;
@@ -149,7 +155,7 @@ function timedOut(error: unknown): boolean {
 }
 
 function unreachable(error: unknown): Offline {
-  if (timedOut(error)) return new Offline("the hub did not answer in time");
+  if (timedOut(error)) return new Unanswered();
 
   return new Offline(
     `the hub is unreachable: ${error instanceof Error ? error.message : String(error)}`,

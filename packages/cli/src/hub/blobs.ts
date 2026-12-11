@@ -17,7 +17,7 @@ import { isDeleted, type Store } from "../plans/store.ts";
 import { applyRemoteEvents, type RemoteBlob } from "../plans/sync.ts";
 import { missingChunks } from "../sessions/restore.ts";
 import { missingDigests } from "../sessions/show.ts";
-import { HubRefusal } from "./client.ts";
+import { HubRefusal, Unanswered } from "./client.ts";
 import { enrolled } from "./enroll.ts";
 import { Offline } from "./network.ts";
 import { base64, bytes } from "./base64.ts";
@@ -34,6 +34,7 @@ import {
   SAMPLE_BODY,
   sealKey,
   Spent,
+  StalledUpload,
   verifierFor,
   wide,
   type Pulled,
@@ -89,10 +90,15 @@ export async function putSealed(run: Run, blob: Sealable, probe = false): Promis
     const envelope = await sealBlob(run, blob);
     try {
       await call(run, "PUT", `/v1/blobs/${blob.locator}`, { envelope: base64(envelope) }, probe);
+      run.report.answered = true;
       return;
     } catch (error) {
-      if (!(error instanceof HubRefusal) || error.reason !== "epoch-below-current") throw error;
+      if (!(error instanceof HubRefusal)) throw error;
+
+      run.report.answered = true;
+      if (error.reason !== "epoch-below-current") throw error;
       if (retried) throw epochRefused();
+
       await pastEpoch(run, envelopeEpoch(envelope));
     }
   }
@@ -161,6 +167,14 @@ async function upload(run: Run, blob: QueuedBlob): Promise<void> {
   if (!report.heldBlobs.has(blob.sha256)) uploaded(run.deps.store, [blob.sha256]);
 }
 
+async function uploadQueued(run: Run, blob: QueuedBlob): Promise<void> {
+  try {
+    await upload(run, blob);
+  } catch (error) {
+    throw error instanceof Unanswered ? new StalledUpload() : error;
+  }
+}
+
 function probeOf(blobs: readonly QueuedBlob[]): QueuedBlob | undefined {
   const bySize = [...blobs].sort((a, b) => a.bytes.length - b.bytes.length);
   return bySize.find((blob) => wireBytes(blob) >= SAMPLE_BODY) ?? bySize[0];
@@ -184,10 +198,10 @@ export async function flushUploads(run: Run): Promise<void> {
     );
 
     const probe = run.budget.measured === undefined ? probeOf(sending) : undefined;
-    if (probe !== undefined) await upload(run, probe);
+    if (probe !== undefined) await uploadQueued(run, probe);
     await wide(
       sending.filter((blob) => blob !== probe),
-      (blob) => upload(run, blob),
+      (blob) => uploadQueued(run, blob),
     );
   }
 }

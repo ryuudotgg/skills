@@ -17,7 +17,7 @@ import type { Conflicted, Landed, Refused } from "../plans/landing.ts";
 import type { RelocationRecord } from "../plans/relocations.ts";
 import type { AuthoredEvent, RemoteRecord, Verifier } from "../plans/sync.ts";
 import { bytes } from "./base64.ts";
-import { HubRefusal } from "./client.ts";
+import { HubRefusal, Unanswered } from "./client.ts";
 import { Offline, SYSTEM_CLOCK, type Clock } from "./network.ts";
 import { EnrollRefusal, type Deps, type Enrolled } from "./enroll.ts";
 import type { LeaseConflictLine } from "./leases.ts";
@@ -45,6 +45,7 @@ export type SyncReport = {
   skipped: Skipped[];
   refusedPaths: Refused[];
   partial: boolean;
+  answered: boolean;
   left: Left;
   stuck?: Stuck;
   halt?: Offline;
@@ -76,6 +77,8 @@ export class Spent extends Offline {
     super("the sync ran out of its time budget, run it again to continue");
   }
 }
+
+export class StalledUpload extends Unanswered {}
 
 export function epochRefused(): Offline {
   return new Offline("the hub refused this device's epoch, run renga hub sync again");
@@ -300,10 +303,13 @@ export function listOf(body: Record<string, unknown>, key: string): unknown[] {
   return value;
 }
 
-export function graver(kept: { error: unknown } | undefined, error: unknown): { error: unknown } {
-  if (kept === undefined || (kept.error instanceof Spent && !(error instanceof Spent)))
-    return { error };
+function weight(error: unknown): number {
+  if (error instanceof Spent) return 0;
+  return error instanceof StalledUpload ? 1 : 2;
+}
 
+export function graver(kept: { error: unknown } | undefined, error: unknown): { error: unknown } {
+  if (kept === undefined || weight(error) > weight(kept.error)) return { error };
   return kept;
 }
 
