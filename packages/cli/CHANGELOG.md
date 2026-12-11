@@ -1,3 +1,30 @@
+## 2.3.0
+
+*December 11, 2026*
+
+### 🚨 Heads up
+
+- **Update every device to read new transcript chunks** ([#675](https://github.com/ryuudotgg/skills/pull/675))\
+  A device on an earlier release refuses transcript chunks sent compressed, new ones and any a rebuilt hub receives again, and shows them as missing in `renga sessions` until it updates. Updated devices read old and new chunks alike.
+
+### 🎨 Improved
+
+- **Long syncs drain transcripts faster** ([#675](https://github.com/ryuudotgg/skills/pull/675))\
+  `renga hub sync` compresses transcript chunks and their digests before sealing them, and sizes each run by the bytes that go on the wire, so a slow link moves about two and a half times the transcript text per run.
+- **Transcript redaction runs faster** ([#675](https://github.com/ryuudotgg/skills/pull/675))\
+  Redaction finds which secret rules apply to a line in one pass over it, so cutting transcripts during a sync takes about 40 percent less CPU.
+- **Eval history marks Codex runs that read machine config** ([#670](https://github.com/ryuudotgg/skills/pull/670))\
+  In the evals view of `renga dash`, a Codex run that read a machine wide Codex config shows `machine config` beside its host.
+
+### 🐛 Fixed
+
+- **OpenCode eval leads read skill markdown clear of the checkout's AGENTS.md** ([#673](https://github.com/ryuudotgg/skills/pull/673))\
+  A `renga eval --host opencode` trial now reads its skills' markdown from copies in the run directory, so reading a skill's markdown no longer makes OpenCode load the Renga checkout's `AGENTS.md`, in a full run or a paired one. Other skill files, such as scripts, still resolve into the checkout.
+- **A stalled upload ends `renga hub sync` partial** ([#674](https://github.com/ryuudotgg/skills/pull/674))\
+  When one upload times out after the hub answered other uploads or pulls in the same run, `renga hub sync` now ends Partial with exit 75 and counts that upload in its `left` line, and the next run sends it or finds the hub already holds it. A run in which no upload or pull got an answer still exits 1 with `the hub did not answer in time`.
+- **OpenCode eval runs wait for the reply guard** ([#672](https://github.com/ryuudotgg/skills/pull/672))\
+  A `renga eval --host opencode` trial now keeps its private OpenCode server up until the reply guard has checked the lead's last reply, so a reply the guard blocks gets its rewrite before the transcript is saved, and a guard that has not settled 120 seconds after the session went idle fails the trial with one line.
+
 ## 2.2.0
 
 *December 10, 2026*
