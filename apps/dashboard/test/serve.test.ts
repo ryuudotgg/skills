@@ -364,7 +364,11 @@ test("an open session page shows a prompt added after the page opened once its t
   }
 }, 45_000);
 
-async function recordEval(host: string | undefined, at: number): Promise<void> {
+async function recordEval(
+  host: string | undefined,
+  at: number,
+  extra: { case?: string; systemConfig?: true } = {},
+): Promise<void> {
   const payload = {
     case: "host-pick",
     models: ["opus"],
@@ -374,6 +378,7 @@ async function recordEval(host: string | undefined, at: number): Promise<void> {
     grade: "PASS 1/1",
     duration: at,
     ...(host === undefined ? {} : { host }),
+    ...extra,
   };
 
   const record = join(repo, "packages/cli/src/plans/record.ts");
@@ -402,6 +407,25 @@ test("picking a host in the evals filter lists only that host's runs", async () 
       await hosts.nth(1).waitFor({ state: "detached" });
       expect(await hosts.allTextContents()).toEqual([host]);
     }
+  } finally {
+    await page.close();
+  }
+}, 45_000);
+
+test("a Codex run that read machine configuration shows the marker in its row of the evals page", async () => {
+  await recordEval("codex", 1_000, { case: "system-config", systemConfig: true });
+  await recordEval("codex", 2_000, { case: "system-config" });
+
+  const page = await browser.newPage();
+  const rows = page.locator('section[data-case="system-config"] tbody tr');
+  const marker = page.getByRole("note", { name: "ran with machine configuration" });
+  try {
+    await page.goto(dash.url.replace("/#", "/evals#"));
+    await rows.nth(1).waitFor({ timeout: 15_000 });
+
+    expect(await marker.count()).toBe(1);
+    expect(await rows.nth(0).getByRole("note").count()).toBe(0);
+    expect(await rows.nth(1).getByRole("note").textContent()).toBe("machine config");
   } finally {
     await page.close();
   }
