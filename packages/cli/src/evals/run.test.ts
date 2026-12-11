@@ -1585,7 +1585,7 @@ test("each paired run refusal prints one line before any run directory", async (
   }
 });
 
-async function docsRepo(): Promise<string> {
+async function docsRepo(extra: Record<string, string> = {}): Promise<string> {
   const repo = join(temporary, "docs-repo");
   writeText(repo, {
     "skills/alpha/SKILL.md": "---\nname: alpha\ndescription: alpha\n---\n",
@@ -1593,12 +1593,13 @@ async function docsRepo(): Promise<string> {
     "skills/playbook/references/codex-arms.md": "arms\n",
     "agents/helper.md": "---\nname: helper\ndescription: helper\n---\n",
     "apps/docs/content/docs/guide.mdx": "Ask `opus-missing` for a review.\n",
+    ...extra,
   });
 
   mkdirSync(join(repo, "skills/playbook/bin"));
   writeFileSync(
     join(repo, "skills/playbook/bin/renga"),
-    `#!/bin/sh\ncase "\${1-}" in --root) exec ${shellQuote(bin)} "$@" ;; esac\nexec ${shellQuote(bin)} --root "$(cd -P "\${0%/*}/../.." && pwd)" "$@"\n`,
+    `#!/bin/sh\ncase "\${1-}" in --root) exec ${shellQuote(bin)} "$@" ;; esac\nscript=$0\nwhile [ -L "$script" ]; do script=$(readlink "$script"); done\nexec ${shellQuote(bin)} --root "$(cd -P "\${script%/*}/../.." && pwd)" "$@"\n`,
     { mode: 0o755 },
   );
 
@@ -1636,6 +1637,68 @@ test("renga check through each side's CLI reads a docs file as a full run's CLI 
   expect(paired.code).toBe(0);
   expect(outs).toHaveLength(4);
   for (const out of outs) expect(readFileSync(join(out, "check.txt"), "utf8")).toBe(expected);
+});
+
+function rulesAboveSkillMarkdown(out: string): string[] {
+  const reached: string[] = [];
+  const walk = (directory: string) => {
+    for (const name of readdirSync(directory)) {
+      const path = join(directory, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (name.endsWith(".md")) reached.push(realpathSync(path));
+    }
+  };
+
+  walk(join(out, "work/app/.agents/skills"));
+  expect(
+    reached.filter((file) => file.endsWith("/playbook/references/codex-arms.md")),
+  ).toHaveLength(1);
+
+  const found = new Set<string>();
+  for (const file of reached)
+    for (let directory = dirname(file); ; directory = dirname(directory)) {
+      if (existsSync(join(directory, "AGENTS.md"))) found.add(join(directory, "AGENTS.md"));
+      if (directory === dirname(directory)) break;
+    }
+
+  return [...found];
+}
+
+test("an opencode lead reads skill markdown with no AGENTS.md above it while renga check still reads the tree's", async () => {
+  const repo = await docsRepo({
+    "AGENTS.md": "Rules \u2014 for contributors.\n",
+    "skills/playbook/opencode/plugin.ts": reportingPlugin,
+  });
+
+  const directory = opencodeCase("opencode-checkout-rules");
+  const rule = join(temporary, "rule.md");
+  writeFileSync(rule, "rule\n");
+
+  const additions = { ...opencodeEnv(), EVAL_RENGA_CHECK: "1" };
+  const full = await runPaired(repo, directory, ["--host", "opencode"], additions);
+  const expected = readFileSync(join(output(directory), "check.txt"), "utf8");
+
+  expect(full.code).toBe(0);
+  expect(expected).toContain("AGENTS.md:1:");
+  expect(expected).toEndWith("exit=1\n");
+  expect(rulesAboveSkillMarkdown(output(directory))).toEqual([]);
+
+  const paired = await runPaired(
+    repo,
+    directory,
+    ["--host", "opencode", "--grade", "--trials", "2", "--against", "HEAD", "--rule", rule],
+    additions,
+  );
+
+  const outs = trialLines(paired.stdout).map(trialOut);
+
+  expect(paired.code).toBe(0);
+  expect(outs).toHaveLength(4);
+
+  for (const out of outs) {
+    expect(readFileSync(join(out, "check.txt"), "utf8")).toBe(expected);
+    expect(rulesAboveSkillMarkdown(out)).toEqual([]);
+  }
 });
 
 test("a paired run seeds each side through that side's CLI and logs its root", async () => {

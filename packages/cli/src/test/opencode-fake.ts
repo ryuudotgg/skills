@@ -260,6 +260,9 @@ if [ -n "\${EVAL_OPENCODE_CHANGE:-}" ]; then auth change "$EVAL_OPENCODE_CHANGE"
 if [ -n "\${EVAL_OPENCODE_RENAME:-}" ]; then auth rename "$EVAL_OPENCODE_RENAME"; fi
 if [ -n "\${EVAL_OPENCODE_MOVE:-}" ]; then auth move "$EVAL_OPENCODE_MOVE"; fi
 if [ -n "\${EVAL_OPENCODE_EMPTY:-}" ]; then printf '[]' > "$XDG_DATA_HOME/credentials.json"; fi
+if [ -n "\${EVAL_RENGA_CHECK:-}" ]; then
+  { .agents/skills/playbook/bin/renga check; printf 'exit=%s\\n' "$?"; } > "$out/check.txt" 2>&1 || true
+fi
 if [ -n "\${EVAL_OPENCODE_READY:-}" ]; then
   trap 'exit 130' INT
   : > "$EVAL_OPENCODE_READY"

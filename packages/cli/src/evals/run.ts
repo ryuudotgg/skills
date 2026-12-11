@@ -2,6 +2,7 @@ import {
   accessSync,
   appendFileSync,
   constants,
+  copyFileSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -462,11 +463,33 @@ async function checked(argv: readonly string[], options: CommandOptions): Promis
   return result.stdout;
 }
 
-function linkSkills(linked: Linked, repo: string, host: Host): void {
+function placeSkill(source: string, target: string): void {
+  mkdirSync(target, { recursive: true });
+
+  for (const name of readdirSync(source)) {
+    if (name === ".git") continue;
+
+    const from = join(source, name);
+    const stat = statSync(from, { throwIfNoEntry: false });
+    if (!stat) continue;
+
+    if (stat.isDirectory() && !lstatSync(from).isSymbolicLink())
+      placeSkill(from, join(target, name));
+    else if (stat.isFile() && name.endsWith(".md")) copyFileSync(from, join(target, name));
+    else symlinkSync(realpathSync(from), join(target, name));
+  }
+}
+
+function linkSkills(linked: Linked, repo: string, out: string, host: Host): void {
   const skills = join(repo, leads[host].roots[0]);
   mkdirSync(skills, { recursive: true });
 
-  for (const name of linked.names) symlinkSync(join(linked.skills, name), join(skills, name));
+  // OpenCode loads every AGENTS.md above a file the lead reads, so its skill markdown is copied out of the checkout and the export.
+  const source = host === "opencode" ? join(out, "skills") : linked.skills;
+  for (const name of linked.names) {
+    if (host === "opencode") placeSkill(join(linked.skills, name), join(source, name));
+    symlinkSync(join(source, name), join(skills, name));
+  }
 
   if (host !== "claude") return;
 
@@ -1138,7 +1161,7 @@ async function executeEval(
     return 1;
   }
 
-  linkSkills(linked, repo, selected.host);
+  linkSkills(linked, repo, out, selected.host);
 
   if (selected.host !== "claude")
     appendFileSync(
