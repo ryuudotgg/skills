@@ -1,3 +1,96 @@
+## 2.2.0
+
+*December 10, 2026*
+
+### 🚨 Heads up
+
+- **Hub keys move to the renga keychain service** ([#636](https://github.com/ryuudotgg/skills/pull/636))\
+  On macOS the first time the CLI reads this device's hub keys from the login keychain, it moves them from the `skills-hub` service to `renga`, with no step from you, unless `renga` already holds a different pair, which it then uses while the `skills-hub` items stay. A release older than this one finds no keys after the move, so going back to one needs both items moved back to `skills-hub` by hand in Keychain Access.
+- **The hub and the CLI speak protocol 2 alone** ([#659](https://github.com/ryuudotgg/skills/pull/659))\
+  A machine on 2.1.0 or older stops syncing with `hub speaks 2..2, this release speaks 1` until it updates, and an updated machine stops with `hub speaks 1..1, this release speaks 2` against a hub that has not. A join left waiting over protocol 1 starts again: run its `renga hub join` line once the machine is updated.
+- **Syncing moves the vault to generation 2** ([#652](https://github.com/ryuudotgg/skills/pull/652))\
+  An existing vault moves to generation 2 at its first sync after the update, or at the sync after that when the first one reconciles a restored hub, and each machine shows `vault now at generation 2` once it sees the move. `renga hub status` prints the vault's generation.
+- **Update the hub and every machine together** ([#654](https://github.com/ryuudotgg/skills/pull/654))\
+  The hub docs now say to update the hub and every machine together, since each stops syncing with the other until both speak protocol 2, and explain how the vault then moves to generation 2.
+- **The hub upgrades `hub.db` and older hub images stop on it** ([#644](https://github.com/ryuudotgg/skills/pull/644))\
+  On its first start the hub upgrades `hub.db` in place so it can store events, blobs and membership entries written under the `renga` names, which needs free disk space of up to three times the size of `hub.db` and leaves the file about twice as large. Stop the running hub and copy `hub.db` before you start the new image: a hub image from before this release stops at start on the upgraded file, as does any hub on a file a newer hub has upgraded.
+
+### ✨ New
+
+- **New tests have to earn their place** ([#663](https://github.com/ryuudotgg/skills/pull/663))\
+  `principle-make-each-test-earn-its-place` has the agent add a test only as the sole guard against a realistic bug, extend an existing case before adding one, and rewrite or delete the tests a behavior change breaks. The Feature, Bug fix and Refactoring playbooks and review triage point at it, and the review rubric holds reviewers to the same bar, so a reviewer's request for a test has to pass it too.
+- **Eval runs a case several times with `--trials`** ([#635](https://github.com/ryuudotgg/skills/pull/635))\
+  `renga eval <case> --grade --trials <n>` runs the case n times in a row, prints each trial's grade and run directory, and ends with how many passed, exiting 0 only when all of them did.
+- **Eval runs a case with OpenCode as the lead** ([#651](https://github.com/ryuudotgg/skills/pull/651))\
+  `renga eval <case> --host opencode` runs a case whose `hosts` file lists `opencode` with OpenCode as the lead, reading the run's linked skills and translated subagents in place of the ones installed on the machine, with the Renga plugin's hooks on, and each trial line and stored result names the host and the model that ran.
+- **Eval pairs the working tree's text with a ref's** ([#642](https://github.com/ryuudotgg/skills/pull/642))\
+  `renga eval <case> --grade --trials <n> --against <ref> --rule <file>` runs the trials on the working tree's skill and agent text, then on the text at `<ref>`, and reports each side's passes and byte total after printing the rule.
+- **Eval runs a case with Codex as the lead** ([#645](https://github.com/ryuudotgg/skills/pull/645))\
+  `renga eval <case> --host codex` runs a case whose `hosts` file lists `codex` with the Codex CLI as the lead, reading the run's linked skills in place of the ones installed on the machine, and each trial line and stored result names the host and the model that ran, while the dashboard counts a failing run as a regression only after a pass on the same host.
+- **Three more principle skills** ([#634](https://github.com/ryuudotgg/skills/pull/634))\
+  `principle-attack-the-premise`, `principle-explain-the-number` and `principle-test-behavior-not-implementation` now install with the other principles, and the playbook's Principles table names when each one applies.
+- **The hub speaks protocol 2** ([#640](https://github.com/ryuudotgg/skills/pull/640))\
+  The hub answers requests under the `x-renga-` headers and the generation 2 signature names, and `/v1/version` reports protocol 2.
+
+### 🎨 Improved
+
+- **The CLI talks to the hub under the renga names** ([#643](https://github.com/ryuudotgg/skills/pull/643))\
+  Every `renga hub` verb and background sync sends `x-renga-` headers and signs its requests under the generation 2 names.
+- **Interrogate verdicts mark each finding proven or unproven** ([#653](https://github.com/ryuudotgg/skills/pull/653))\
+  `/interrogate` reviewers now name a command that would show a failure where one exists, and the lead runs the ones that are safe to run before judging. Every finding in the verdict is marked `proven`, quoting the command and its output, or `unproven` with the reason, and an unproven finding keeps its place in the verdict.
+- **Codex eval runs record a machine wide Codex config** ([#657](https://github.com/ryuudotgg/skills/pull/657))\
+  On a machine with `/etc/codex` a `renga eval --host codex` run lists its files in `system-config.txt` and marks its stored result, so such a result can be told apart.
+- **New vaults start at generation 2** ([#656](https://github.com/ryuudotgg/skills/pull/656))\
+  `renga hub init` founds a new vault at generation 2, so it never needs the switch.
+- **Eval history shows which host ran each run** ([#649](https://github.com/ryuudotgg/skills/pull/649))\
+  The evals view of `renga dash` has a Host column on every run, and its filter can show one host's runs at a time.
+
+### 🐛 Fixed
+
+- **Eval runs call the checkout's renga** ([#646](https://github.com/ryuudotgg/skills/pull/646))\
+  In a `renga eval` run with a pinned PATH that links the playbook skill and hides none of its commands, `renga` resolves to the work repo's linked playbook CLI instead of the one installed on the machine, and the lead may call it by name or by the path `command -v renga` prints, so a panel case's seats no longer go empty when the lead cannot find the playbook skill's directory.
+- **Paired eval trials read the tree like a full run** ([#658](https://github.com/ryuudotgg/skills/pull/658))\
+  In a `renga eval --against` run, `renga check` through a side's CLI now reads that side's skill and agent text and the working tree's copy of every other file, seeds run on the side's text with `seed.log` naming the CLI and root, a rule file swapped for a named pipe is refused at once, and the ref's report line carries its commit, so a ref named `tree` reads apart from the working tree's line.
+- **Hub calls racing a hub replacement resend instead of failing** ([#648](https://github.com/ryuudotgg/skills/pull/648))\
+  When a replaced hub refuses a call signed for its previous incarnation, the CLI reads the current incarnation and resends once, even when another call has already read it.
+- **Codex evals refuse a keyring sign in up front** ([#662](https://github.com/ryuudotgg/skills/pull/662))\
+  `renga eval --host codex` on a machine whose Codex config keeps the sign in in the keyring now refuses before any run directory exists, with one line naming the setting and `codex login`, instead of starting a lead that cannot sign in.
+- **Interrogate finds the roster command** ([#653](https://github.com/ryuudotgg/skills/pull/653))\
+  `/interrogate` now names `renga arms` and the arms reference by their path next to the skill, so the lead no longer searches for them and leaves the Codex seats empty when it cannot.
+- **OpenCode eval runs keep your refreshed sign in** ([#669](https://github.com/ryuudotgg/skills/pull/669))\
+  When OpenCode refreshes a credential during a `renga eval --host opencode` trial, the run replaces your entry with that id in your OpenCode store and leaves every other entry alone, keeps your entry with one line when its tokens changed during the trial while honouring a rename, and fails naming the run's kept data dir when the replace does not land. Each trial now starts from your store as it is, so it carries whatever an earlier trial handed back.
+- **Codex eval runs keep your refreshed sign in** ([#650](https://github.com/ryuudotgg/skills/pull/650))\
+  When the Codex CLI in a `renga eval --host codex` run refreshes your sign in and replaces the run's `auth.json`, the run copies the new tokens back to your `auth.json` once the lead exits, leaves your file alone with one line when it changed during the run or the run's file is not a refresh of it, and fails naming where the tokens are when it cannot write your file.
+- **Codex eval runs keep your installed rules** ([#657](https://github.com/ryuudotgg/skills/pull/657))\
+  A `renga eval --host codex` run carries your `rules/renga.rules` into the run, so a command it forbids or marks `prompt` is refused as in a real session with approvals off.
+- **Codex eval leads no longer see bundled Codex skills** ([#657](https://github.com/ryuudotgg/skills/pull/657))\
+  A `renga eval --host codex` lead lists only the skills the run links, and the digest opens with that list so a grader can check it.
+
+### 🧰 Internal
+
+- **Stored hub artifacts name their own generation** ([#641](https://github.com/ryuudotgg/skills/pull/641))\
+  An envelope's version byte and a membership entry's layout version name the generation `packages/core/src/crypto` reads them under, so opening, unwrapping and verifying take no generation from the caller. History written at generation 1 stays readable after the vault moves to generation 2.
+- **Pull requests show a test delta** ([#665](https://github.com/ryuudotgg/skills/pull/665))\
+  Each pull request gets a check named for what it does to the tests, such as `+7 -0 test cases, +319 -0 test lines, +285 -11 source lines`, counted by `packages/cli/src/test/delta.ts` in the Test Delta workflow. It only reports and never fails a pull request.
+- **The brief size test ignores the checkout path** ([#647](https://github.com/ryuudotgg/skills/pull/647))\
+  The brief size test in `packages/cli/src/plans/brief.test.ts` measures each L route brief as if the checkout sat at `/home/user/renga`, so a long checkout path no longer fails it.
+- **The slowest test files share their fixtures** ([#668](https://github.com/ryuudotgg/skills/pull/668))\
+  The release, relocate, reap, device, sweep, install and update tests copy one prebuilt repository instead of building it for every test, and the eval run, reap, device, release, relocate and publish tests link one copy of each stub script through `packages/cli/src/test/shared-script.ts`. The release and relocate tests list no processes unless a case needs the real list, and the eval run tests use a PATH of only the commands their fake agents call.
+- **Pull requests run the tests on Ubuntu only** ([#661](https://github.com/ryuudotgg/skills/pull/661))\
+  A pull request runs `renga test --all` on the Ubuntu runner alone and reports `Test (macOS)` as skipped, so it stops waiting on the macOS run, which took about twice as long as the Ubuntu one. A push to `main` and a merge group still run both runners, so a break that only macOS shows turns up there and not on the pull request.
+- **Crypto primitives take a name generation** ([#638](https://github.com/ryuudotgg/skills/pull/638))\
+  `packages/core/src/crypto/protocol.ts` holds the hub protocol's names as two generations, the `skills-hub` set as generation 1 and the `renga` set as generation 2, and every primitive that derives a key, signs or verifies takes the generation it works under. The CLI writes under the vault's current generation.
+- **Pending notes describe the 2.2.0 release** ([#666](https://github.com/ryuudotgg/skills/pull/666))\
+  The hub and generation notes under `.tegami/` describe protocol 2 as it ships and bump the set by minor, so the next release is 2.2.0.
+- **Codex eval digests show subagent work** ([#660](https://github.com/ryuudotgg/skills/pull/660))\
+  A Codex eval run saves each subagent rollout the lead started beside its transcript, and the digest shows each one's tool calls and output under a heading naming the subagent and its thread id.
+- **Plan leases are pinned across the generation switch** ([#655](https://github.com/ryuudotgg/skills/pull/655))\
+  A lease key now takes the founding epoch's generation from the membership instead of a fixed generation 1, and tests in `leases.test.ts` and `start-leases.test.ts` plus the leases stage of `scripts/verify-generations.sh` show a lease taken before the switch is the same lease after it.
+- **Test runs hold a time budget** ([#661](https://github.com/ryuudotgg/skills/pull/661))\
+  `renga test --budget <seconds>` fails a run that took longer than that, the reruns of flaky tests aside, and prints up to ten of its slowest test files, read from bun's junit report in `packages/cli/src/test/report.ts`. The `Test (Ubuntu)` check runs with `--budget 330`, so a pull request that slows the tests past it fails with the files to look at.
+- **Hub setup page names 2.2.0 and drops the hold** ([#667](https://github.com/ryuudotgg/skills/pull/667))\
+  `apps/docs/content/docs/hub/setup.mdx` names 2.2.0 as the release that upgrades `hub.db` and no longer mentions a protocol 1 hold, since no release ever shipped one.
+
 ## 2.1.0
 
 *December 8, 2026*
