@@ -473,8 +473,9 @@ function placeSkill(source: string, target: string): void {
     const stat = statSync(from, { throwIfNoEntry: false });
     if (!stat) continue;
 
-    if (stat.isDirectory()) placeSkill(from, join(target, name));
-    else if (name.endsWith(".md")) copyFileSync(from, join(target, name));
+    if (stat.isDirectory() && !lstatSync(from).isSymbolicLink())
+      placeSkill(from, join(target, name));
+    else if (stat.isFile() && name.endsWith(".md")) copyFileSync(from, join(target, name));
     else symlinkSync(realpathSync(from), join(target, name));
   }
 }
