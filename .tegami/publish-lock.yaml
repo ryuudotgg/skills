@@ -1,105 +1,18 @@
 core:changelogs:
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 Eval runs call the checkout's renga\n\nIn a `renga eval` run with a pinned PATH that links the playbook skill and hides none of its commands, `renga` resolves to the work repo's linked playbook CLI instead of the one installed on the machine, and the lead may call it by name or by the path `command -v renga` prints, so a panel case's seats no longer go empty when the lead cannot find the playbook skill's directory.\n"
-    filename: 2026-12-09-eval-runs-checkout-renga.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### 🚨 Update every device to read new transcript chunks\n\nA device on an earlier release refuses transcript chunks sent compressed, new ones and any a rebuilt hub receives again, and shows them as missing in `renga sessions` until it updates. Updated devices read old and new chunks alike.\n\n### 🎨 Long syncs drain transcripts faster\n\n`renga hub sync` compresses transcript chunks and their digests before sealing them, and sizes each run by the bytes that go on the wire, so a slow link moves about two and a half times the transcript text per run.\n\n### 🎨 Transcript redaction runs faster\n\nRedaction finds which secret rules apply to a line in one pass over it, so cutting transcripts during a sync takes about 40 percent less CPU.\n"
+    filename: 2026-12-12-compressed-transcript-chunks.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ New tests have to earn their place\n\n`principle-make-each-test-earn-its-place` has the agent add a test only as the sole guard against a realistic bug, extend an existing case before adding one, and rewrite or delete the tests a behavior change breaks. The Feature, Bug fix and Refactoring playbooks and review triage point at it, and the review rubric holds reviewers to the same bar, so a reviewer's request for a test has to pass it too.\n"
-    filename: 2026-12-10-tests-earn-their-place.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 OpenCode eval leads read skill markdown clear of the checkout's AGENTS.md\n\nA `renga eval --host opencode` trial now reads its skills' markdown from copies in the run directory, so reading a skill's markdown no longer makes OpenCode load the Renga checkout's `AGENTS.md`, in a full run or a paired one. Other skill files, such as scripts, still resolve into the checkout.\n"
+    filename: 2026-12-12-opencode-eval-skips-checkout-rules.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Eval runs a case several times with `--trials`\n\n`renga eval <case> --grade --trials <n>` runs the case n times in a row, prints each trial's grade and run directory, and ends with how many passed, exiting 0 only when all of them did.\n"
-    filename: 2026-12-08-eval-runs-trials.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 A stalled upload ends `renga hub sync` partial\n\nWhen one upload times out after the hub answered other uploads or pulls in the same run, `renga hub sync` now ends Partial with exit 75 and counts that upload in its `left` line, and the next run sends it or finds the hub already holds it. A run in which no upload or pull got an answer still exits 1 with `the hub did not answer in time`.\n"
+    filename: 2026-12-12-slow-upload-ends-run-partial.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n  \"@renga/hub\":\n    type: patch\n---\n\n### 🧰 Stored hub artifacts name their own generation\n\nAn envelope's version byte and a membership entry's layout version name the generation `packages/core/src/crypto` reads them under, so opening, unwrapping and verifying take no generation from the caller. History written at generation 1 stays readable after the vault moves to generation 2.\n"
-    filename: 2026-12-08-artifacts-name-their-generation.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 OpenCode eval runs wait for the reply guard\n\nA `renga eval --host opencode` trial now keeps its private OpenCode server up until the reply guard has checked the lead's last reply, so a reply the guard blocks gets its rewrite before the transcript is saved, and a guard that has not settled 120 seconds after the session went idle fails the trial with one line.\n"
+    filename: 2026-12-11-opencode-eval-reply-guard.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 Paired eval trials read the tree like a full run\n\nIn a `renga eval --against` run, `renga check` through a side's CLI now reads that side's skill and agent text and the working tree's copy of every other file, seeds run on the side's text with `seed.log` naming the CLI and root, a rule file swapped for a named pipe is refused at once, and the ref's report line carries its commit, so a ref named `tree` reads apart from the working tree's line.\n"
-    filename: 2026-12-10-paired-trials-match-full-runs.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 Hub calls racing a hub replacement resend instead of failing\n\nWhen a replaced hub refuses a call signed for its previous incarnation, the CLI reads the current incarnation and resends once, even when another call has already read it.\n"
-    filename: 2026-12-09-hub-call-checks-sent-incarnation.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Pull requests show a test delta\n\nEach pull request gets a check named for what it does to the tests, such as `+7 -0 test cases, +319 -0 test lines, +285 -11 source lines`, counted by `packages/cli/src/test/delta.ts` in the Test Delta workflow. It only reports and never fails a pull request.\n"
-    filename: 2026-12-10-pull-requests-show-a-test-delta.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 The brief size test ignores the checkout path\n\nThe brief size test in `packages/cli/src/plans/brief.test.ts` measures each L route brief as if the checkout sat at `/home/user/renga`, so a long checkout path no longer fails it.\n"
-    filename: 2026-12-09-brief-size-checkout-path.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🚨 Hub keys move to the renga keychain service\n\nOn macOS the first time the CLI reads this device's hub keys from the login keychain, it moves them from the `skills-hub` service to `renga`, with no step from you, unless `renga` already holds a different pair, which it then uses while the `skills-hub` items stay. A release older than this one finds no keys after the move, so going back to one needs both items moved back to `skills-hub` by hand in Keychain Access.\n"
-    filename: 2026-12-08-keychain-service-renga.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 Codex evals refuse a keyring sign in up front\n\n`renga eval --host codex` on a machine whose Codex config keeps the sign in in the keyring now refuses before any run directory exists, with one line naming the setting and `codex login`, instead of starting a lead that cannot sign in.\n"
-    filename: 2026-12-10-codex-evals-refuse-keyring.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 The CLI talks to the hub under the renga names\n\nEvery `renga hub` verb and background sync sends `x-renga-` headers and signs its requests under the generation 2 names.\n"
-    filename: 2026-12-09-cli-speaks-highest-protocol.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Eval runs a case with OpenCode as the lead\n\n`renga eval <case> --host opencode` runs a case whose `hosts` file lists `opencode` with OpenCode as the lead, reading the run's linked skills and translated subagents in place of the ones installed on the machine, with the Renga plugin's hooks on, and each trial line and stored result names the host and the model that ran.\n"
-    filename: 2026-12-09-eval-leads-on-opencode.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n  \"@renga/hub\":\n    type: minor\n---\n\n### 🚨 The hub and the CLI speak protocol 2 alone\n\nA machine on 2.1.0 or older stops syncing with `hub speaks 2..2, this release speaks 1` until it updates, and an updated machine stops with `hub speaks 1..1, this release speaks 2` against a hub that has not. A join left waiting over protocol 1 starts again: run its `renga hub join` line once the machine is updated.\n"
-    filename: 2026-12-10-hub-drops-protocol-1.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Eval pairs the working tree's text with a ref's\n\n`renga eval <case> --grade --trials <n> --against <ref> --rule <file>` runs the trials on the working tree's skill and agent text, then on the text at `<ref>`, and reports each side's passes and byte total after printing the rule.\n"
-    filename: 2026-12-08-eval-pairs-two-texts.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Interrogate verdicts mark each finding proven or unproven\n\n`/interrogate` reviewers now name a command that would show a failure where one exists, and the lead runs the ones that are safe to run before judging. Every finding in the verdict is marked `proven`, quoting the command and its output, or `unproven` with the reason, and an unproven finding keeps its place in the verdict.\n\n### 🐛 Interrogate finds the roster command\n\n`/interrogate` now names `renga arms` and the arms reference by their path next to the skill, so the lead no longer searches for them and leaves the Codex seats empty when it cannot.\n"
-    filename: 2026-12-09-interrogate-marks-proven.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 The slowest test files share their fixtures\n\nThe release, relocate, reap, device, sweep, install and update tests copy one prebuilt repository instead of building it for every test, and the eval run, reap, device, release, relocate and publish tests link one copy of each stub script through `packages/cli/src/test/shared-script.ts`. The release and relocate tests list no processes unless a case needs the real list, and the eval run tests use a PATH of only the commands their fake agents call.\n"
-    filename: 2026-12-10-slow-test-files-share-fixtures.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Pull requests run the tests on Ubuntu only\n\nA pull request runs `renga test --all` on the Ubuntu runner alone and reports `Test (macOS)` as skipped, so it stops waiting on the macOS run, which took about twice as long as the Ubuntu one. A push to `main` and a merge group still run both runners, so a break that only macOS shows turns up there and not on the pull request.\n"
-    filename: 2026-12-10-pull-requests-test-on-ubuntu.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n  \"@renga/hub\":\n    type: patch\n---\n\n### 🧰 Crypto primitives take a name generation\n\n`packages/core/src/crypto/protocol.ts` holds the hub protocol's names as two generations, the `skills-hub` set as generation 1 and the `renga` set as generation 2, and every primitive that derives a key, signs or verifies takes the generation it works under. The CLI writes under the vault's current generation.\n"
-    filename: 2026-12-08-names-per-generation.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 OpenCode eval runs keep your refreshed sign in\n\nWhen OpenCode refreshes a credential during a `renga eval --host opencode` trial, the run replaces your entry with that id in your OpenCode store and leaves every other entry alone, keeps your entry with one line when its tokens changed during the trial while honouring a rename, and fails naming the run's kept data dir when the replace does not land. Each trial now starts from your store as it is, so it carries whatever an earlier trial handed back.\n"
-    filename: 2026-12-10-opencode-eval-keeps-sign-in.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Pending notes describe the 2.2.0 release\n\nThe hub and generation notes under `.tegami/` describe protocol 2 as it ships and bump the set by minor, so the next release is 2.2.0.\n"
-    filename: 2026-12-10-release-notes-tell-2-2-0.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 Codex eval runs keep your refreshed sign in\n\nWhen the Codex CLI in a `renga eval --host codex` run refreshes your sign in and replaces the run's `auth.json`, the run copies the new tokens back to your `auth.json` once the lead exits, leaves your file alone with one line when it changed during the run or the run's file is not a refresh of it, and fails naming where the tokens are when it cannot write your file.\n"
-    filename: 2026-12-09-codex-eval-keeps-sign-in.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n  \"@renga/dashboard\":\n    type: patch\n---\n\n### ✨ Eval runs a case with Codex as the lead\n\n`renga eval <case> --host codex` runs a case whose `hosts` file lists `codex` with the Codex CLI as the lead, reading the run's linked skills in place of the ones installed on the machine, and each trial line and stored result names the host and the model that ran, while the dashboard counts a failing run as a regression only after a pass on the same host.\n"
-    filename: 2026-12-09-eval-leads-on-codex.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Codex eval digests show subagent work\n\nA Codex eval run saves each subagent rollout the lead started beside its transcript, and the digest shows each one's tool calls and output under a heading naming the subagent and its thread id.\n"
-    filename: 2026-12-10-codex-eval-subagent-digest.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Three more principle skills\n\n`principle-attack-the-premise`, `principle-explain-the-number` and `principle-test-behavior-not-implementation` now install with the other principles, and the playbook's Principles table names when each one applies.\n"
-    filename: 2026-12-08-three-more-principles.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Plan leases are pinned across the generation switch\n\nA lease key now takes the founding epoch's generation from the membership instead of a fixed generation 1, and tests in `leases.test.ts` and `start-leases.test.ts` plus the leases stage of `scripts/verify-generations.sh` show a lease taken before the switch is the same lease after it.\n"
-    filename: 2026-12-10-lease-keys-keep-their-generation.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Test runs hold a time budget\n\n`renga test --budget <seconds>` fails a run that took longer than that, the reruns of flaky tests aside, and prints up to ten of its slowest test files, read from bun's junit report in `packages/cli/src/test/report.ts`. The `Test (Ubuntu)` check runs with `--budget 330`, so a pull request that slows the tests past it fails with the files to look at.\n"
-    filename: 2026-12-10-test-runs-hold-a-time-budget.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n  \"@renga/hub\":\n    type: minor\n---\n\n### 🚨 Syncing moves the vault to generation 2\n\nAn existing vault moves to generation 2 at its first sync after the update, or at the sync after that when the first one reconciles a restored hub, and each machine shows `vault now at generation 2` once it sees the move. `renga hub status` prints the vault's generation.\n"
-    filename: 2026-12-09-vault-switches-generation.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 Codex eval runs keep your installed rules\n\nA `renga eval --host codex` run carries your `rules/renga.rules` into the run, so a command it forbids or marks `prompt` is refused as in a real session with approvals off.\n\n### 🐛 Codex eval leads no longer see bundled Codex skills\n\nA `renga eval --host codex` lead lists only the skills the run links, and the digest opens with that list so a grader can check it.\n\n### 🎨 Codex eval runs record a machine wide Codex config\n\nOn a machine with `/etc/codex` a `renga eval --host codex` run lists its files in `system-config.txt` and marks its stored result, so such a result can be told apart.\n"
-    filename: 2026-12-10-codex-eval-installed-limits.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 New vaults start at generation 2\n\n`renga hub init` founds a new vault at generation 2, so it never needs the switch.\n"
-    filename: 2026-12-10-new-vaults-start-at-generation-2.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/hub\":\n    type: minor\n---\n\n### ✨ The hub speaks protocol 2\n\nThe hub answers requests under the `x-renga-` headers and the generation 2 signature names, and `/v1/version` reports protocol 2.\n"
-    filename: 2026-12-08-hub-speaks-protocol-2.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/hub\":\n    type: patch\n---\n\n### 🧰 Hub setup page names 2.2.0 and drops the hold\n\n`apps/docs/content/docs/hub/setup.mdx` names 2.2.0 as the release that upgrades `hub.db` and no longer mentions a protocol 1 hold, since no release ever shipped one.\n"
-    filename: 2026-12-10-hub-docs-hold-never-shipped.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/hub\":\n    type: patch\n---\n\n### 🚨 Update the hub and every machine together\n\nThe hub docs now say to update the hub and every machine together, since each stops syncing with the other until both speak protocol 2, and explain how the vault then moves to generation 2.\n"
-    filename: 2026-12-10-hub-docs-name-generations.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/hub\":\n    type: patch\n---\n\n### 🚨 The hub upgrades `hub.db` and older hub images stop on it\n\nOn its first start the hub upgrades `hub.db` in place so it can store events, blobs and membership entries written under the `renga` names, which needs free disk space of up to three times the size of `hub.db` and leaves the file about twice as large. Stop the running hub and copy `hub.db` before you start the new image: a hub image from before this release stops at start on the upgraded file, as does any hub on a file a newer hub has upgraded.\n"
-    filename: 2026-12-09-hub-stores-both-generations.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/dashboard\":\n    type: patch\n---\n\n### 🎨 Eval history shows which host ran each run\n\nThe evals view of `renga dash` has a Host column on every run, and its filter can show one host's runs at a time.\n"
-    filename: 2026-12-09-evals-view-shows-host.md
+  - content: "---\npackages:\n  \"@renga/dashboard\":\n    type: patch\n---\n\n### 🎨 Eval history marks Codex runs that read machine config\n\nIn the evals view of `renga dash`, a Codex run that read a machine wide Codex config shows `machine config` beside its host.\n"
+    filename: 2026-12-11-evals-view-shows-system-config.md
     v: 0.0.0
 core:packages:
   - id: npm:renga
@@ -108,51 +21,22 @@ core:packages:
     updated: true
   - id: npm:@renga/docs
     updated: false
+  - changelogIds:
+      - 2026-12-12-compressed-transcript-chunks.md
+      - 2026-12-12-opencode-eval-skips-checkout-rules.md
+      - 2026-12-12-slow-upload-ends-run-partial.md
+      - 2026-12-11-opencode-eval-reply-guard.md
+      - 2026-12-11-evals-view-shows-system-config.md
+    id: npm:@renga/cli
+    updated: true
   - id: npm:@renga/dashboard
     updated: true
   - id: npm:@renga/core
     updated: false
-  - changelogIds:
-      - 2026-12-09-eval-runs-checkout-renga.md
-      - 2026-12-10-tests-earn-their-place.md
-      - 2026-12-08-eval-runs-trials.md
-      - 2026-12-08-artifacts-name-their-generation.md
-      - 2026-12-10-paired-trials-match-full-runs.md
-      - 2026-12-09-hub-call-checks-sent-incarnation.md
-      - 2026-12-10-pull-requests-show-a-test-delta.md
-      - 2026-12-09-brief-size-checkout-path.md
-      - 2026-12-08-keychain-service-renga.md
-      - 2026-12-10-codex-evals-refuse-keyring.md
-      - 2026-12-09-cli-speaks-highest-protocol.md
-      - 2026-12-09-eval-leads-on-opencode.md
-      - 2026-12-10-hub-drops-protocol-1.md
-      - 2026-12-08-eval-pairs-two-texts.md
-      - 2026-12-09-interrogate-marks-proven.md
-      - 2026-12-10-slow-test-files-share-fixtures.md
-      - 2026-12-10-pull-requests-test-on-ubuntu.md
-      - 2026-12-08-names-per-generation.md
-      - 2026-12-10-opencode-eval-keeps-sign-in.md
-      - 2026-12-10-release-notes-tell-2-2-0.md
-      - 2026-12-09-codex-eval-keeps-sign-in.md
-      - 2026-12-09-eval-leads-on-codex.md
-      - 2026-12-10-codex-eval-subagent-digest.md
-      - 2026-12-08-three-more-principles.md
-      - 2026-12-10-lease-keys-keep-their-generation.md
-      - 2026-12-10-test-runs-hold-a-time-budget.md
-      - 2026-12-09-vault-switches-generation.md
-      - 2026-12-10-codex-eval-installed-limits.md
-      - 2026-12-10-new-vaults-start-at-generation-2.md
-      - 2026-12-08-hub-speaks-protocol-2.md
-      - 2026-12-10-hub-docs-hold-never-shipped.md
-      - 2026-12-10-hub-docs-name-generations.md
-      - 2026-12-09-hub-stores-both-generations.md
-      - 2026-12-09-evals-view-shows-host.md
-    id: npm:@renga/cli
-    updated: true
 npm:packages:
   - id: npm:renga
   - id: npm:@renga/hub
   - id: npm:@renga/docs
+  - id: npm:@renga/cli
   - id: npm:@renga/dashboard
   - id: npm:@renga/core
-  - id: npm:@renga/cli
