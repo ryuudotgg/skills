@@ -8,6 +8,7 @@ import {
 } from "./arms.ts";
 import type { Candidate, Facts, Identity, Role, Route } from "./arm-facts.ts";
 import { codexProfiles, lineage, modelName, requestedTier, supportedTier } from "./arm-profiles.ts";
+import { unsupportedCli } from "./arm-launch.ts";
 import { readDeliveryConfig } from "./delivery.ts";
 import { fastModesFrom } from "./fast-mode.ts";
 import { codePointOrder } from "./hooks/text.ts";
@@ -89,6 +90,7 @@ function blocked(role: Role, facts: Facts, c: Candidate) {
   if (c.transport === "cli" && provider(c) === "codex" && c.enforcement !== "sandbox")
     return "Codex CLI requires a sandbox";
 
+  if (c.transport === "cli" && role !== "implement") return unsupportedCli(c);
   return undefined;
 }
 
@@ -126,6 +128,9 @@ function launchOptions(
   if (!key) return "required effort or variant unavailable";
 
   options[key] = effort;
+
+  if (c.transport === "cli" && provider(c) === "claude" && fast.claude)
+    return "Claude CLI cannot pin fast mode";
 
   if (c.options.fastMode) {
     const on = provider(c) === "claude" && fast.claude;

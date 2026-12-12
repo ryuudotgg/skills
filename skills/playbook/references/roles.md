@@ -56,6 +56,21 @@ Give each child its own scope, evidence, permitted actions, quality requirement,
 
 Start each reader fresh. Never fork or resume the author, include conversation history or private reasoning, or pass along sibling conclusions. Omit intent for a cold read. A later pass gets only the permitted review record and the change. Readers may not edit, run mutating commands, start children or trigger remote actions. The owner handles delivery under [Delivery](delivery.md).
 
+## Standalone readers
+
+In standalone Codex, Claude Code and OpenCode, use the decision's `launch` for reader roles. Check the available native tools and installed CLIs before reporting candidates. Check that the host permits the CLI to sign in and reach its provider. Omit any route the host forbids. Prefer a fresh native child for the same target. For CLI candidates use the local default instance named `claude`, `codex` or `opencode`. Omit the candidate if the task requires another account or profile. For the Claude CLI see [Claude readers](claude.md).
+
+Run `../bin/renga arms launch <role>` by absolute path from the checkout. Send a JSON object on stdin with these fields.
+
+- `facts` holds the same session facts with only the chosen candidate in `candidates`. The command checks the local roster again.
+- `scope` lists the evidence names, for example `["diff", "src/new.ts", "test/new.test.ts"]`.
+- `evidence` maps each name to the actual text. Include untracked files in full. Stop if you cannot supply essential material safely. Leave out secrets, private config and unrelated history.
+- `rubric` gives the task, success criteria and reply format.
+
+Invalid input fails on stderr before dispatch. Each valid call has a new `runId`. For `prepared`, call the host's native child tool with the returned model, options and prompt in a fresh context. Apply the reported access limits. Verify the child's ID, actual model and nonempty final reply before counting it. A native child needs no CLI.
+
+For a CLI target the command runs the argument array directly. Each CLI starts in an empty directory. Codex skips the user configuration, disables plugins, apps, child agents, shell and web search, uses its read-only sandbox and verifies the model and effort from the new thread's rollout. OpenCode requires v2 and a private server. Its inline reader denies every tool and checks the final assistant message in that session's export. Count only `completed`. Report `unavailable`, interruption or missing output as a failed attempt. The command never retries or launches a writer.
+
 ## Report the result
 
 A malformed request fails with a diagnostic. A successful decision with `target: null` means no eligible child. Report why and use only the calling skill's permitted direct fallback. Report an unavailable implementation worker before the lead writes. A direct pass gives no independent review.

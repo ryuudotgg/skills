@@ -259,6 +259,7 @@ describe("selection", () => {
     "skills/playbook/playbooks/refactoring.md",
     "skills/playbook/references/codex-arms.md",
     "skills/playbook/references/opencode-arms.md",
+    "skills/playbook/references/claude.md",
     "CONTRIBUTING.md",
     "apps/hub/package.json",
     "apps/dashboard/package.json",
@@ -662,6 +663,7 @@ describe("affected tests", () => {
 describe("process tests", () => {
   test.each([
     "arms.test.ts",
+    "arms-standalone.test.ts",
     "hub/enroll.test.ts",
     "release/release.test.ts",
     "evals/gh-fake.test.ts",
