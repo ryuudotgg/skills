@@ -66,7 +66,7 @@ A fallback brings a clean context window and an adversarial brief, never a secon
 
 ## Transport
 
-Pick it once per task, in this order. A Codex transport is either of the first two.
+For a standalone reader chosen by `renga arms resolve`, follow [Standalone readers](roles.md#standalone-readers). For other arms, pick the transport once per task, in this order. A Codex transport is either of the first two.
 
 1. Harness delegation. Some harnesses run a Codex model as a child task of this thread through their own tool, and that comes first. It qualifies when it can run the tier's model at the tier's effort, starts the child in this checkout on its branch, runs it without sending approvals to the operator, and reports when the child finishes. Fire each exec arm through it, per **Through a harness**. An arm whose model it cannot run takes the CLI.
 2. The Codex CLI. Otherwise run `command -v codex` and fire arms per **Through the Codex CLI**.

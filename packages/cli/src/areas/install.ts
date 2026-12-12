@@ -122,8 +122,34 @@ export const install: Area = {
         const settings = readRouting(process.env);
         for (const note of settings.notes) process.stderr.write(`arms: ${note}\n`);
 
-        process.stdout.write(JSON.stringify(resolveArm(role, facts, settings)) + "\n");
+        const decision = resolveArm(role, facts, settings);
+        const { standaloneLaunch } = await import("../arm-launch.ts");
+        const result =
+          facts.host === "t3"
+            ? decision
+            : { ...decision, launch: standaloneLaunch(decision, facts) };
+
+        process.stdout.write(JSON.stringify(result) + "\n");
         return 0;
+      },
+    },
+    {
+      name: ["arms", "launch"],
+      allow: false,
+      usage: "renga arms launch <role>",
+      grammar: ["<result>"],
+      async run(args) {
+        const { roles } = await import("../arm-facts.ts");
+        const role = roles.find((name) => name === args[0]);
+        if (args.length !== 1 || !role || role === "implement" || process.stdin.isTTY) {
+          process.stderr.write(`usage: ${this.usage} (reader brief on stdin)\n`);
+          return 2;
+        }
+
+        const { launchReader } = await import("../arms-standalone.ts");
+        const result = await launchReader(role, await Bun.stdin.text());
+        process.stdout.write(JSON.stringify(result) + "\n");
+        return result.status === "unavailable" ? 1 : 0;
       },
     },
     {
@@ -215,6 +241,7 @@ export const install: Area = {
         "skills/playbook/playbooks/*.md",
         "skills/playbook/references/codex-arms.md",
         "skills/playbook/references/opencode-arms.md",
+        "skills/playbook/references/claude.md",
         "skills/playbook/references/roles.md",
         "skills/playbook/references/rule-groups.md",
         "apps/docs/content/docs/agents/*.mdx",

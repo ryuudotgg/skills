@@ -591,7 +591,7 @@ test("host restrictions and unavailable routes are filtered before ranking in ei
   expect(result.target.model).toBe(sol.model);
   expect(result.excluded).toHaveLength(candidates.length - 1);
 
-  const cli = { ...candidate(sol), transport: "cli" as const };
+  const cli = { ...candidate(sol), instance: "codex", transport: "cli" as const };
   expect(
     decide("review", { host: "claude", lead: opus, candidates: [candidate(sol), cli] }).target
       ?.transport,

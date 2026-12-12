@@ -166,6 +166,38 @@ test("shared model effort fixture", () => {
   });
 });
 
+test("Claude reader examples keep the exact restricted argument list", () => {
+  const reference = readFileSync(join(checkout, "skills/playbook/references/claude.md"), "utf8");
+  const command = reference.split("```sh\n")[1]!.split("\n```")[0]!.replaceAll("\\\n", " ");
+  const unsafe = [
+    command.replace(' --tools ""', ""),
+    command.replace('--tools ""', "--tools Bash"),
+    command.replace("--strict-mcp-config", ""),
+    command.replace('{"mcpServers":{}}', '{"mcpServers":{"extra":{}}}'),
+    command.replace("--no-session-persistence", ""),
+    command.replace("--effort high", ""),
+    command.replace("claude-opus-5-5", "opus"),
+    command + " --fallback-model sonnet",
+    command + " --dangerously-skip-permissions",
+    command + " --tools Read",
+    command + " --resume session",
+    command + " 'inline prompt'",
+    "claude --print --model opus",
+    "claude > log --print --tools Read",
+    "claude 2>&1 --print --tools Read",
+    command + " > log --tools Read",
+    "claude --resume abc -p",
+    "claude -p --tools '",
+  ];
+
+  const errors = check(bareRoot({ "README.md": [command, ...unsafe].join("\n") }), registry);
+  expect(errors.filter((error) => error.includes("Claude"))).toEqual(
+    unsafe.map((_, i) =>
+      expect.stringMatching(new RegExp("^README.md:" + (i + 2) + ": (unsafe|malformed) Claude")),
+    ),
+  );
+});
+
 test("opencode run fixture", () => {
   expect(runCheck(bareRoot({}, "opencode-run"))).toEqual({
     code: 1,

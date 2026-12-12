@@ -1,7 +1,8 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { codePointOrder, splitlines, textMode } from "../hooks/text.ts";
-import { codexProfiles } from "../arm-profiles.ts";
+import { claudeArgv } from "../arm-launch.ts";
+import { supportedTier, codexProfiles } from "../arm-profiles.ts";
 import { armTiers } from "../arms.ts";
 import type { Verb } from "../registry.ts";
 import { shlex } from "./shlex.ts";
@@ -601,6 +602,52 @@ function lastCommand(prefix: string): string {
   return prefix.slice(begin);
 }
 
+function checkClaude(path: string, text: string, report: Report): void {
+  const lines = splitlines(text);
+  for (let index = 0; index < lines.length; index++) {
+    let line = lines[index]!;
+    const number = index + 1;
+
+    while (line.trimEnd().endsWith("\\") && index + 1 < lines.length)
+      line = line.trimEnd().slice(0, -1) + " " + lines[++index];
+
+    for (const match of line.matchAll(/\bclaude(?=\s)/gu)) {
+      const command = line.slice(match.index).split(/[`;|]|&&/u, 1)[0]!;
+      if (!/(?:^|\s)(?:-p|--print)(?=\s|=|$)/u.test(command)) continue;
+      if (
+        command === "claude -p" &&
+        line[match.index - 1] === "`" &&
+        line[match.index + command.length] === "`"
+      )
+        continue;
+
+      let tokens: string[];
+      try {
+        tokens = shlex(command);
+      } catch {
+        report(path, number, "malformed Claude invocation");
+        continue;
+      }
+
+      const model = tokens[3] ?? "";
+      const effort = tokens[5] ?? "";
+      const expected = claudeArgv(model, effort, "<run-id>");
+      if (
+        !model.startsWith("claude-") ||
+        !supportedTier(model, undefined) ||
+        !["low", "medium", "high"].includes(effort) ||
+        tokens.length !== expected.length ||
+        tokens.some((token, i) => token !== expected[i])
+      )
+        report(
+          path,
+          number,
+          "unsafe Claude reader invocation, use the pinned command in claude.md",
+        );
+    }
+  }
+}
+
 function checkOpencode(path: string, text: string, report: Report): void {
   const lines = splitlines(text);
   for (const { line, start, tokens } of invocations(text, opencodeRun)) {
@@ -912,6 +959,7 @@ export function check(root: string, registry: Registry): string[] {
 
     checkCodex(path, text, report);
     checkCodexHooks(path, text, report);
+    checkClaude(path, text, report);
     checkOpencode(path, text, report);
     if (efforts) checkCodexEffort(path, text, efforts, report);
 
