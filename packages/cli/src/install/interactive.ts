@@ -544,6 +544,11 @@ async function promptArms(clack: Clack, config: DeliveryConfig): Promise<Roster 
   const saved = rosterFrom(config);
   for (const note of saved.notes) clack.log.warn(note);
 
+  if (saved.roster.grants) {
+    clack.log.info("Keeping the saved provider grants. Use --arms to change this roster.");
+    return saved.roster;
+  }
+
   const available = Boolean(Bun.which("opencode", { PATH: process.env.PATH ?? "" }));
   const families = await clack.multiselect<Family>({
     message: "Arms for delegated work",

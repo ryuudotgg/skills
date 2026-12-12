@@ -12,8 +12,10 @@ import {
   serializeRoster,
   validateRoster,
 } from "./arms.ts";
+import type { Candidate, Facts, Role, Route } from "./arm-facts.ts";
+import { readRouting, resolveArm } from "./arm-resolution.ts";
 import { readDeliveryConfig } from "./delivery.ts";
-import { removeTemporary, runCommand, suiteEnvironment } from "./test/process.ts";
+import { removeTemporary, runCommand, startCommand, suiteEnvironment } from "./test/process.ts";
 
 let temporary: string;
 let conf: string;
@@ -269,4 +271,506 @@ test("validation rejects missing models and unknown variants", () => {
   expect(() =>
     validateRoster(parseRoster("opencode sol=vendor/main#high").roster, catalog),
   ).not.toThrow();
+});
+
+const opus = { provider: "claude", instance: "a", model: "claude-opus-5-5" };
+const sol = { provider: "codex", instance: "b", model: "gpt-6.2-sol" };
+const lead = { ...sol, model: "gpt-6.3-astra" };
+
+function candidate(identity: typeof sol): Candidate {
+  return {
+    ...identity,
+    transport: "delegate_task" as const,
+    enabled: true,
+    child: true,
+    crossProvider: true,
+    fresh: true,
+    checkout: true,
+    access: "read" as const,
+    enforcement: "sandbox" as const,
+    options: {
+      [identity.provider === "codex" ? "reasoningEffort" : "effort"]: ["low", "medium", "high"],
+    },
+    runtimeModes: ["auto"],
+    interactionModes: ["default"],
+  };
+}
+
+const facts: Facts = {
+  host: "t3" as const,
+  lead,
+  writers: [],
+  critical: false,
+  difficulty: "normal" as const,
+  runtime: "auto",
+  interaction: "default",
+  candidates: [candidate(opus), candidate(sol)],
+  selected: [],
+  unavailable: [],
+};
+
+function request(input: string, ...args: string[]) {
+  const { child, result } = startCommand(
+    [process.execPath, resolve(import.meta.dir, "cli.ts"), "arms", "resolve", ...args],
+    { cwd: temporary, env, input: true },
+  );
+
+  child.stdin!.end(input);
+  return result;
+}
+
+test("review follows a lead switch and the actual writer regardless of catalog order", async () => {
+  const review = async (session: unknown) => {
+    const response = await request(JSON.stringify(session), "review", "--facts");
+    expect(response.code).toBe(0);
+    expect(response.stderr).toBe("");
+    return JSON.parse(response.stdout);
+  };
+
+  const first = await review(facts);
+  expect(first).toEqual({
+    role: "review",
+    family: "claude",
+    target: { ...opus, transport: "delegate_task" },
+    effort: "high",
+    options: { effort: "high" },
+    reason: expect.any(String),
+    independence: "other-family",
+    excluded: [],
+  });
+
+  const switched = { ...facts, lead: opus };
+  expect(await review(switched)).toMatchObject({
+    family: "gpt",
+    target: { ...sol, transport: "delegate_task" },
+    effort: "high",
+    options: { reasoningEffort: "high" },
+    independence: "other-family",
+  });
+
+  expect(await review({ ...switched, writers: [sol] })).toEqual(first);
+  expect(await review({ ...facts, candidates: facts.candidates.toReversed() })).toEqual(first);
+});
+
+test("resolve validates the command and facts before any launch or write", async () => {
+  const saved = "ARMS_ROSTER=opencode sol=vendor/main#high\n";
+  writeFileSync(conf, saved);
+  stubOpencode("touch launched");
+
+  for (const args of [["review"], ["not-a-role", "--facts"], ["review", "--facts", "extra"]]) {
+    const result = await request("", ...args);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("renga arms resolve <role> --facts");
+    expect(result.stdout).toBe("");
+  }
+
+  for (const input of [
+    "{",
+    "[]",
+    "{}",
+    JSON.stringify({ ...facts, approved: true }),
+    JSON.stringify({ ...facts, writers: [{ ...lead, model: false }] }),
+    JSON.stringify({ ...facts, candidates: [{ ...candidate(sol), options: { effort: [1] } }] }),
+  ]) {
+    const result = await request(input, "review", "--facts");
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("facts");
+    expect(result.stdout).toBe("");
+  }
+
+  const empty = await request(JSON.stringify({ ...facts, candidates: [] }), "review", "--facts");
+  expect(empty.code).toBe(0);
+  expect(JSON.parse(empty.stdout)).toEqual({
+    role: "review",
+    family: "unknown",
+    target: null,
+    effort: null,
+    options: {},
+    reason: expect.any(String),
+    independence: "none",
+    excluded: [],
+  });
+
+  expect(readFileSync(conf, "utf8")).toBe(saved);
+  expect(await Bun.file(join(temporary, "launched")).exists()).toBe(false);
+});
+
+const astra = { ...sol, model: "gpt-6.2-astra" };
+const terra = { ...sol, model: "gpt-6.1-terra" };
+const luna = { ...sol, model: "gpt-6-luna" };
+const gemini = { provider: "antigravity", instance: "g", model: "gemini-3.1-pro" };
+const pool = [astra, sol, terra, luna].map(candidate);
+
+function decide(role: Role, changes: Partial<Facts> = {}) {
+  return resolveArm(role, { ...facts, ...changes }, readRouting(env));
+}
+
+test("strong roles require both a reasoning model and high effort", () => {
+  const weak = { ...candidate(opus), options: { effort: ["medium"] } };
+  for (const role of [
+    "review",
+    "second-review",
+    "validate",
+    "dismiss",
+    "design",
+    "explain",
+    "synthesize",
+    "panel",
+  ] as const) {
+    const decision = decide(role, { lead: opus, candidates: [...pool, weak] });
+    expect(decision.target?.model).toBe(sol.model);
+    expect(decision.effort).toBe("high");
+    expect(decision.excluded).toHaveLength(4);
+    expect(decide(role, { lead: opus, candidates: pool, critical: true }).target?.model).toBe(
+      astra.model,
+    );
+  }
+
+  expect(decide("review", { candidates: [candidate(astra)] }).reason).toContain("critical");
+  expect(decide("review", { lead: opus, critical: true }).reason).toContain("sol");
+  expect(decide("review", { candidates: [candidate(lead)] }).target).toBeNull();
+});
+
+test("exploration and comments use their own floors, even on a critical plan", () => {
+  expect(decide("explore", { candidates: pool, critical: true })).toMatchObject({
+    target: luna,
+    effort: "low",
+  });
+
+  expect(decide("comments", { candidates: pool, critical: true })).toMatchObject({
+    target: terra,
+    effort: "medium",
+  });
+
+  expect(decide("comments", { candidates: [candidate(luna)] }).target).toBeNull();
+  expect(decide("explore", { candidates: [candidate(terra)] }).effort).toBe("medium");
+});
+
+test("only implementation takes scoped write access and respects the configured provider", () => {
+  writeFileSync(conf, "ARMS_IMPLEMENTATION=codex\n");
+  const candidates = [candidate(opus), ...pool].map((c) => ({
+    ...c,
+    access: "scoped-write" as const,
+  }));
+
+  expect(decide("review", { candidates }).target).toBeNull();
+  expect(decide("implement").target).toBeNull();
+
+  for (const [difficulty, critical, model, effort] of [
+    ["trivial", false, luna, "low"],
+    ["normal", false, terra, "medium"],
+    ["hard", false, sol, "high"],
+    ["trivial", true, astra, "high"],
+  ] as const)
+    expect(decide("implement", { candidates, difficulty, critical })).toMatchObject({
+      target: model,
+      effort,
+    });
+
+  expect(decide("implement", { candidates: candidates.slice(0, 1) }).target).toBeNull();
+});
+
+test("only code review compares to writers, and unknown authors cannot prove diversity", () => {
+  for (const role of ["design", "dismiss", "validate"] as const)
+    expect(decide(role, { writers: [opus] }).target?.model).toBe(opus.model);
+
+  expect(decide("review", { writers: [sol, opus] }).independence).toBe("same-family");
+  expect(decide("review", { writers: [{ ...opus, model: null }, opus] })).toMatchObject({
+    target: sol,
+    independence: "unknown",
+  });
+
+  expect(decide("review", { lead: null })).toMatchObject({ target: opus, independence: "unknown" });
+  expect(decide("review", { lead: gemini }).target?.model).toBe(opus.model);
+});
+
+test("family follows the model across drivers and provider prefixes", () => {
+  const gateway = candidate({ provider: "opencode", instance: "c", model: "openai/" + sol.model });
+  gateway.enforcement = "permissions";
+  const other = candidate({ ...sol, model: opus.model });
+  writeFileSync(conf, "ARMS_ROSTER=codex:gpt,claude opencode:gpt\n");
+  expect(decide("review", { candidates: [gateway, other] })).toMatchObject({
+    target: { ...sol, model: opus.model },
+    family: "claude",
+    independence: "other-family",
+  });
+
+  expect(decide("review", { candidates: [gateway] })).toMatchObject({
+    family: "gpt",
+    independence: "same-family",
+  });
+
+  const claude = candidate({ ...opus, provider: "claudeAgent" });
+  writeFileSync(conf, "ARMS_ROSTER=claude codex:gpt,claude\n");
+  expect(decide("review", { candidates: [other, claude] }).target?.instance).toBe(opus.instance);
+
+  writeFileSync(conf, "ARMS_ROSTER=codex\n");
+  expect(decide("review", { candidates: [other] }).target).toBeNull();
+});
+
+test("panel and second review fill missing families first, then distinct models", () => {
+  const selected: Route[] = [{ ...opus, transport: "delegate_task" }];
+  const candidates = [...facts.candidates, candidate(gemini)];
+  writeFileSync(conf, "ARMS_ROSTER=claude codex antigravity:gemini\n");
+
+  for (const role of ["panel", "second-review"] as const) {
+    expect(decide(role, { selected, candidates })).toMatchObject({
+      target: gemini,
+      family: "gemini",
+    });
+
+    expect(decide(role, { selected })).toMatchObject({ target: sol, independence: "same-family" });
+    expect(decide(role, { selected, candidates: [candidate(opus)] }).target?.model).toBe(
+      opus.model,
+    );
+
+    expect(
+      decide(role, {
+        selected: [{ ...astra, transport: "delegate_task" }],
+        critical: true,
+        candidates: pool,
+      }).target?.model,
+    ).toBe(sol.model);
+  }
+
+  expect(
+    decide("review", { candidates: [{ ...candidate(gemini), enabled: false }] }).reason,
+  ).toContain("disabled");
+});
+
+test("same family prefers a distinct model, then a fresh native child on the same model", () => {
+  const native = { ...candidate(sol), transport: "native" as const };
+  expect(
+    decide("review", { lead: sol, critical: true, candidates: [native, candidate(astra)] }).target
+      ?.model,
+  ).toBe(astra.model);
+
+  expect(decide("review", { lead: sol, candidates: [candidate(sol), native] })).toMatchObject({
+    target: { ...sol, transport: "native" },
+    independence: "same-family",
+  });
+
+  expect(
+    decide("review", { lead: sol, candidates: [{ ...native, fresh: false }] }).target,
+  ).toBeNull();
+
+  expect(
+    decide("review", {
+      lead: sol,
+      candidates: [native],
+      unavailable: [{ ...sol, transport: "native" }],
+    }).reason,
+  ).toContain("unavailable");
+});
+
+test("host restrictions and unavailable routes are filtered before ranking in either catalog order", async () => {
+  const candidates: Candidate[] = [
+    ...[
+      { enabled: false },
+      { child: false },
+      { crossProvider: false },
+      { fresh: false },
+      { checkout: false },
+      { access: "none" as const },
+      { runtimeModes: [] },
+      { interactionModes: [] },
+      { options: {} },
+      { model: null },
+      { transport: "cli" as const },
+      { transport: "native" as const },
+    ].map((change, i) => ({ ...candidate(opus), instance: String(i), ...change })),
+    candidate(sol),
+  ];
+
+  const run = async (catalog: Candidate[]) =>
+    (await request(JSON.stringify({ ...facts, candidates: catalog }), "review", "--facts")).stdout;
+
+  const output = await run(candidates);
+  expect(await run(candidates.toReversed())).toBe(output);
+  const result = JSON.parse(output);
+  expect(result.target.model).toBe(sol.model);
+  expect(result.excluded).toHaveLength(candidates.length - 1);
+
+  const cli = { ...candidate(sol), transport: "cli" as const };
+  expect(
+    decide("review", { host: "claude", lead: opus, candidates: [candidate(sol), cli] }).target
+      ?.transport,
+  ).toBe("cli");
+
+  expect(
+    decide("review", {
+      host: "claude",
+      lead: opus,
+      candidates: [{ ...cli, enforcement: "prompt" }],
+    }).target,
+  ).toBeNull();
+});
+
+test("saved grants stay narrow and invalid or conflicting tokens grant no access", () => {
+  for (const roster of [
+    "",
+    "bad",
+    "codex:*",
+    "codex:gpt,",
+    "codex:unknown",
+    "codex:gpt codex:claude",
+    "codex codex:claude",
+    "opencode sol=vendor/main opencode:gpt",
+  ]) {
+    writeFileSync(conf, `ARMS_ROSTER=${roster}\nARMS_ROSTER=codex\n`);
+    expect(decide("review").target).toBeNull();
+  }
+
+  writeFileSync(conf, "ARMS_ROSTER=codex:gpt,unknown claude\n");
+  expect(decide("review", { lead: opus })).toMatchObject({
+    target: opus,
+    independence: "same-family",
+  });
+
+  env.RENGA_CONF = temporary;
+  expect(decide("review").target).toBeNull();
+});
+
+test("a legacy pin requires its exact model, advertised variant, quality and permission set", () => {
+  writeFileSync(conf, "ARMS_ROSTER=opencode sol=vendor/main#high luna=vendor/small#low\n");
+  const pinned: Candidate = {
+    ...candidate({ provider: "opencode", model: "vendor/main", instance: "oc" }),
+    enforcement: "permissions",
+    options: { variant: ["high", "low"] },
+  };
+
+  expect(decide("review", { candidates: [pinned] })).toMatchObject({
+    family: "unknown",
+    effort: "high",
+    independence: "unknown",
+    options: { variant: "high" },
+  });
+
+  expect(decide("comments", { candidates: [pinned] }).effort).toBe("high");
+  expect(decide("explore", { candidates: [pinned] }).target).toBeNull();
+
+  for (const change of [
+    { model: "vendor/other" },
+    { options: { variant: ["low"] } },
+    { enforcement: "prompt" as const },
+  ])
+    expect(decide("review", { candidates: [{ ...pinned, ...change }] }).target).toBeNull();
+
+  writeFileSync(conf, "ARMS_ROSTER=opencode sol=vendor/main#low\n");
+  expect(decide("review", { candidates: [pinned] }).target).toBeNull();
+});
+
+test("fast options use local settings and never turn on by default", () => {
+  const c = candidate(opus);
+  c.options.fastMode = [true, false];
+  const g = candidate(sol);
+  g.options.serviceTier = ["default", "priority"];
+
+  expect(decide("review", { candidates: [c] }).options.fastMode).toBe(false);
+  expect(decide("review", { candidates: [g] }).options.serviceTier).toBe("default");
+
+  writeFileSync(conf, "CODEX_FAST_MODE=yes\nCLAUDE_FAST_MODE=yes\n");
+  expect(decide("review", { candidates: [c] }).options.fastMode).toBe(true);
+  expect(decide("review", { candidates: [g] }).options.serviceTier).toBe("priority");
+});
+
+test("the installed facts example resolves using the default roster", async () => {
+  const reference = readFileSync(
+    resolve(import.meta.dir, "../../../skills/playbook/references/roles.md"),
+    "utf8",
+  );
+
+  const example = reference.split("```json\n")[1]!.split("```")[0]!;
+  const result = await request(example, "review", "--facts");
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    target: { instance: "reader", model: opus.model },
+    options: { effort: "high", fastMode: false },
+  });
+});
+
+test("the roster round trips provider grants without broadening legacy access", async () => {
+  const value = "claude codex:claude,gpt opencode:gemini";
+  writeFileSync(conf, `ARMS_ROSTER=${value}\nARMS_IMPLEMENTATION=codex\n`);
+  const saved = readArms(env);
+  expect(serializeRoster(saved.roster)).toBe(value);
+  expect((await arms()).stdout).toBe(
+    "claude cli=no\ncodex cli=no\ngrant=codex:claude,gpt\ngrant=opencode:gemini\nimplementation=codex\n",
+  );
+});
+
+test("a config lookup failure or an invalid writer cannot grant a substitute writer", () => {
+  writeFileSync(conf, "ARMS_ROSTER=claude\nARMS_IMPLEMENTATION=codex\n");
+  const candidates: Candidate[] = [{ ...candidate(opus), access: "scoped-write" }];
+  expect(decide("implement", { candidates }).target).toBeNull();
+
+  env.RENGA_CONF = join(conf, "unreachable");
+  expect(decide("review").target).toBeNull();
+});
+
+test("the native child wins a tie across names for the same driver", () => {
+  const native: Candidate = { ...candidate(opus), provider: "claudeAgent", transport: "native" };
+  expect(
+    decide("review", { lead: opus, candidates: [native, candidate(opus)] }).target?.transport,
+  ).toBe("native");
+});
+
+test("legacy GLM mappings keep their tier and critical fallback reports the mapped tier", () => {
+  writeFileSync(conf, "ARMS_ROSTER=opencode terra=opencode/glm-5.3#high sol=vendor/main#high\n");
+  const mapped: Candidate = {
+    ...candidate({ provider: "opencode", instance: "oc", model: "opencode/glm-5.3" }),
+    enforcement: "permissions",
+    options: { variant: ["high"] },
+  };
+
+  expect(decide("comments", { candidates: [mapped] })).toMatchObject({
+    family: "glm",
+    effort: "high",
+  });
+
+  expect(
+    decide("review", { critical: true, candidates: [{ ...mapped, model: "vendor/main" }] }).reason,
+  ).toContain("sol");
+});
+
+test("an automatic Claude grant on Codex cannot send the legacy writer to GPT", async () => {
+  writeFileSync(conf, "ARMS_ROSTER=codex:claude\nARMS_IMPLEMENTATION=codex\n");
+  expect((await arms()).stdout).toBe("grant=codex:claude\nimplementation=lead\n");
+
+  const candidates: Candidate[] = [sol, { ...sol, model: opus.model }].map((identity) => ({
+    ...candidate(identity),
+    access: "scoped-write",
+  }));
+
+  expect(decide("implement", { candidates })).toMatchObject({
+    family: "claude",
+    target: { model: opus.model },
+  });
+});
+
+test("known authors still establish a same-family match and resolved Claude aliases keep lineage", () => {
+  const authors = [
+    { ...opus, model: null },
+    { ...opus, model: "us.anthropic.claude-opus-5-5-v1:0" },
+  ];
+
+  const alias = candidate({ ...opus, model: opus.model + "[1m]" });
+  expect(decide("review", { writers: authors, candidates: [alias] }).independence).toBe(
+    "same-family",
+  );
+
+  const writer = { ...opus, model: "us.anthropic.claude-opus-4-6-v1" };
+  expect(decide("review", { writers: [writer], candidates: [alias] }).independence).toBe(
+    "same-family",
+  );
+
+  const judgment = candidate({ ...opus, model: "claude-fable-5-2" });
+  expect(decide("design", { candidates: [judgment] })).toMatchObject({
+    family: "claude",
+    effort: "high",
+  });
+
+  expect(decide("review", { candidates: [judgment, candidate(opus)] }).target?.model).toBe(
+    opus.model,
+  );
 });

@@ -8,12 +8,22 @@ import {
 import { describe, read } from "./read.ts";
 
 export const armFamilies = ["claude", "codex", "opencode"] as const;
-const armTiers = ["luna", "terra", "sol", "astra"] as const;
+export const armTiers = ["luna", "terra", "sol", "astra"] as const;
 
 export type Family = (typeof armFamilies)[number];
 export type Tier = (typeof armTiers)[number];
 export type OpencodeModel = { model: string; variant?: string };
-export type Roster = { families: Family[]; opencode: Partial<Record<Tier, OpencodeModel>> };
+
+export const lineages = ["claude", "gpt", "gemini", "glm"] as const;
+export type Lineage = (typeof lineages)[number] | "unknown";
+const providers = [...armFamilies, "antigravity"] as const;
+type Provider = (typeof providers)[number];
+export type Roster = {
+  families: Family[];
+  opencode: Partial<Record<Tier, OpencodeModel>>;
+  grants?: Partial<Record<Provider, string[]>>;
+};
+
 export type OpencodeCatalog = { model: string; variants: string[] }[];
 
 export const implementers = ["lead", "codex", "opencode"] as const;
@@ -38,17 +48,40 @@ export function tierTokens(roster: Roster): string[] {
   });
 }
 
+export function grantTokens(roster: Roster): string[] {
+  return providers.flatMap((provider) => {
+    const families = roster.grants?.[provider];
+    return families ? [`${provider}:${families.join(",")}`] : [];
+  });
+}
+
 export function serializeRoster(roster: Roster): string {
   return [
-    ...armFamilies.filter((family) => roster.families.includes(family)),
+    ...armFamilies.filter((family) => roster.families.includes(family) && !roster.grants?.[family]),
     ...tierTokens(roster),
+    ...grantTokens(roster),
   ].join(" ");
 }
 
 export function parseRoster(value: string): { roster: Roster; notes: string[] } {
   const roster: Roster = { families: [], opencode: {} };
   const notes: string[] = [];
+  const automatic = new Map<Provider, string[]>();
   for (const token of value.split(/\s+/).filter(Boolean)) {
+    const provider = providers.find((name) => token.startsWith(name + ":"));
+    if (provider) {
+      const families = token.slice(provider.length + 1).split(",");
+      const valid = lineages.filter((name) => families.includes(name));
+      if (valid.length !== families.length)
+        notes.push(`${token} is not a valid family list, skipped`);
+      else if (automatic.has(provider)) {
+        notes.push(`${provider} has repeated family lists, skipped`);
+        automatic.set(provider, []);
+      } else automatic.set(provider, valid);
+
+      continue;
+    }
+
     if (armFamilies.includes(token as Family)) {
       const family = token as Family;
       if (roster.families.includes(family)) notes.push(`${family} is repeated, skipped`);
@@ -81,6 +114,21 @@ export function parseRoster(value: string): { roster: Roster; notes: string[] } 
     else roster.opencode[tier] = { model, ...(variant === undefined ? {} : { variant }) };
   }
 
+  for (const [provider, families] of automatic)
+    if (
+      roster.families.some((name) => name === provider) ||
+      (provider === "opencode" && Object.keys(roster.opencode).length)
+    ) {
+      notes.push(`${provider} has conflicting grants, skipped`);
+      roster.families = roster.families.filter((name) => name !== provider);
+      if (provider === "opencode") roster.opencode = {};
+    } else if (families.length) {
+      roster.grants ??= {};
+      roster.grants[provider] = families;
+      if (provider === "codex" && families.includes("gpt")) roster.families.push("codex");
+      if (provider === "claude" && families.includes("claude")) roster.families.push("claude");
+    }
+
   if (!roster.families.includes("opencode")) {
     for (const tier of armTiers)
       if (roster.opencode[tier]) notes.push(`${tier} requires opencode, skipped`);
@@ -92,7 +140,7 @@ export function parseRoster(value: string): { roster: Roster; notes: string[] } 
     roster.opencode = {};
   }
 
-  if (!roster.families.length) notes.push("no arm families selected");
+  if (!roster.families.length && !roster.grants) notes.push("no arm families selected");
 
   return { roster, notes };
 }
@@ -108,7 +156,11 @@ export function parseImplementation(
     };
 
   const implementation = value as Implementer;
-  if (implementation !== "lead" && !roster.families.includes(implementation))
+  if (
+    implementation !== "lead" &&
+    !roster.families.includes(implementation) &&
+    !roster.grants?.[implementation]
+  )
     return {
       implementation: "lead",
       notes: [`${implementation} is not in the roster`],
@@ -122,11 +174,12 @@ function implementationFrom(config: DeliveryConfig, roster: Roster) {
   if (!values.length) return { implementation: "lead" as Implementer, notes: [] };
 
   const result = parseImplementation(values[0]!.trim(), roster);
+  const implementation = result.notes.length ? null : result.implementation;
   result.notes = result.notes.map((note) => `${note}, the lead writes the code`);
   if (values.length > 1)
     result.notes.unshift(`${implementationKey} is set more than once, first row wins`);
 
-  return { ...result, notes: result.notes.map((note) => `${config.path}: ${note}`) };
+  return { implementation, notes: result.notes.map((note) => `${config.path}: ${note}`) };
 }
 
 function rosterLines(content: string): string[] {
@@ -164,8 +217,19 @@ export function rosterChange(content: string, roster: Roster): string[] | undefi
 }
 
 export function readArms(env: NodeJS.ProcessEnv) {
-  const config = readDeliveryConfig(env);
+  const { roster, implementation, notes } = armsFrom(readDeliveryConfig(env));
+  if (implementation && implementation !== "lead" && !roster.families.includes(implementation)) {
+    notes.push(`${implementation} needs session facts, the lead writes the code`);
+    return { roster, implementation: "lead" as const, notes };
+  }
+
+  return { roster, implementation: implementation ?? "lead", notes };
+}
+
+export function armsFrom(config: DeliveryConfig) {
   const { roster, notes } = rosterFrom(config);
+  if (config.invalid && !config.content) roster.families = [];
+
   const implementation = implementationFrom(config, roster);
   return {
     roster,

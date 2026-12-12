@@ -103,15 +103,40 @@ export const install: Area = {
       },
     },
     {
+      name: ["arms", "resolve"],
+      allow: true,
+      usage: "renga arms resolve <role> --facts",
+      grammar: ["<decision>"],
+      async run(args) {
+        const { roles, parseFacts } = await import("../arm-facts.ts");
+        const role = roles.find((name) => name === args[0]);
+        if (!role || args.length !== 2 || args[1] !== "--facts") {
+          process.stderr.write(`usage: ${this.usage}\n`);
+          return 2;
+        }
+
+        if (process.stdin.isTTY) throw new Error("arms resolve: supply session facts on stdin");
+
+        const facts = parseFacts(await Bun.stdin.text());
+        const { resolveArm, readRouting } = await import("../arm-resolution.ts");
+        const settings = readRouting(process.env);
+        for (const note of settings.notes) process.stderr.write(`arms: ${note}\n`);
+
+        process.stdout.write(JSON.stringify(resolveArm(role, facts, settings)) + "\n");
+        return 0;
+      },
+    },
+    {
       name: ["arms"],
       allow: true,
       usage: "renga arms",
       grammar: [
         "<family> cli=yes|no [<tier>=<provider/model>[#variant]]...",
+        "grant=<provider>:<families>",
         "implementation=lead|codex|opencode",
       ],
       async run(_args) {
-        const { armFamilies, readArms, tierTokens } = await import("../arms.ts");
+        const { armFamilies, grantTokens, readArms, tierTokens } = await import("../arms.ts");
         const { roster, implementation, notes } = readArms(process.env);
         for (const family of armFamilies.filter((family) => roster.families.includes(family))) {
           const cli = Bun.which(family, { PATH: process.env.PATH ?? "" }) ? "yes" : "no";
@@ -119,6 +144,7 @@ export const install: Area = {
           process.stdout.write([family, `cli=${cli}`, ...tiers].join(" ") + "\n");
         }
 
+        for (const token of grantTokens(roster)) process.stdout.write(`grant=${token}\n`);
         process.stdout.write(`implementation=${implementation}\n`);
 
         for (const note of notes) process.stderr.write(`arms: ${note}\n`);
@@ -189,6 +215,7 @@ export const install: Area = {
         "skills/playbook/playbooks/*.md",
         "skills/playbook/references/codex-arms.md",
         "skills/playbook/references/opencode-arms.md",
+        "skills/playbook/references/roles.md",
         "skills/playbook/references/rule-groups.md",
         "apps/docs/content/docs/agents/*.mdx",
       ],

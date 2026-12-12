@@ -10,7 +10,7 @@ function fastModeKey(provider: Provider): string {
 
 export const fastModeKeys: readonly string[] = fastModeProviders.map(fastModeKey);
 
-function fastModesFrom(config: DeliveryConfig): FastModes {
+export function fastModesFrom(config: DeliveryConfig): FastModes {
   const result: FastModes = { modes: { codex: false, claude: false }, notes: [] };
   if (config.invalid) return { ...result, notes: config.notes };
   if (!config.path) return result;
