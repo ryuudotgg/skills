@@ -82,7 +82,11 @@ export function readDeliveryConfig(env: NodeJS.ProcessEnv): DeliveryConfig {
 
   try {
     lstatSync(conf);
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return result;
+
+    result.notes.push(`${conf}: cannot inspect config`);
+    result.invalid = true;
     return result;
   }
 

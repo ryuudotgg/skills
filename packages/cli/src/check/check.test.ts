@@ -832,6 +832,24 @@ describe("repository contracts", () => {
     expect(check(root, registry)).toContain(`skills/playbook/references/codex-arms.md: ${message}`);
   });
 
+  test("the tier table agrees with resolver models and efforts", () => {
+    const root = bareRoot();
+    const file = "skills/playbook/references/codex-arms.md";
+    const reference = readFileSync(join(checkout, file), "utf8");
+    writeFileSync(
+      join(root, file),
+      reference.replace("gpt-6.2-sol", "other-model").replace("`medium`", "`low`"),
+    );
+
+    const output = check(root, registry).join("\n");
+    expect(output).toContain("expected one sol row");
+    expect(output).toContain("expected one terra row");
+
+    writeFileSync(join(root, "skills/playbook/references/roles.md"), "# Roles\n");
+    writeFileSync(join(root, file), reference.replace(/^\| (luna|terra|sol|astra) .*$/gm, ""));
+    expect(check(root, registry)).toContain(`${file}: missing sol profile`);
+  });
+
   test.each(["| short |", "| short | model | low |"])(
     "short tier effort row %s reports its line and continues checking",
     (row) => {

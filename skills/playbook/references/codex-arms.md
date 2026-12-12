@@ -19,6 +19,8 @@ Critical work is a plan whose frontmatter says `critical: true`, or work the ope
 
 ## Roster
 
+If the host supplies session facts, use [Role decisions](roles.md) to request a seat and brief the child.
+
 Run `../bin/renga arms`, relative to this file, by its absolute path once per task, beside the transport pick and before any code is written. It prints one line per chosen roster entry, `claude`, `codex` or `opencode`, each with `cli=yes|no`, the opencode line followed by its `<tier>=<provider/model#variant>` pairs, then one `implementation=lead|codex|opencode` line that **Implementation** reads. The `claude` and `codex` lines choose those families. The `opencode` line chooses the vendor of each model it maps. `cli=no` says only that the CLI is absent: a harness under **Transport** can still reach the family. Never fire a family the roster does not choose, and never ask the operator to pick one at run time.
 
 A seat names a Claude agent or a tier, never a model. Fill it by these rules.

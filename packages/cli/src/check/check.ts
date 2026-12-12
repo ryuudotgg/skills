@@ -1,6 +1,8 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { codePointOrder, splitlines, textMode } from "../hooks/text.ts";
+import { codexProfiles } from "../arm-profiles.ts";
+import { armTiers } from "../arms.ts";
 import type { Verb } from "../registry.ts";
 import { shlex } from "./shlex.ts";
 import { describe, readSync, type ReadFailure } from "../read.ts";
@@ -675,6 +677,7 @@ function codexEfforts(root: string, report: Report): Efforts | undefined {
   }
 
   const models = new Map<string, Set<string>>();
+  const tiers = new Set<string>();
   for (let index = header + 2; index < lines.length; index++) {
     const line = lines[index]!;
     if (!line.startsWith("|")) break;
@@ -687,10 +690,26 @@ function codexEfforts(root: string, report: Report): Efforts | undefined {
 
     const model = cells[1]!;
     const effort = cells[2]!;
+    const tier = armTiers.find((name) => name === cells[0]);
+    if (tier) {
+      const profile = codexProfiles[tier];
+      if (tiers.has(tier) || model !== profile.model || effort !== profile.effort)
+        report(
+          path,
+          index + 1,
+          `expected one ${tier} row with ${profile.model} at ${profile.effort}`,
+        );
+
+      tiers.add(tier);
+    }
+
     const expected = models.get(model) ?? new Set<string>();
     expected.add(effort);
     models.set(model, expected);
   }
+
+  if (tiers.size || isFile(join(root, "skills/playbook/references/roles.md")))
+    for (const tier of armTiers) if (!tiers.has(tier)) report(path, 0, `missing ${tier} profile`);
 
   for (const { tokens } of invocations(text, codexInvocation))
     if (codexSubcommand(tokens) === "review") {
