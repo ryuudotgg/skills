@@ -102,30 +102,9 @@ Then `renga hub sync` pushes this machine's history, and `renga hub invite` brin
 
 ## Updating
 
-Update the hub and every machine together. Both speak protocol 2 alone, so an updated machine stops against a hub on a release that speaks only protocol 1, with `hub speaks 1..1, this release speaks 2`, and a machine on such a release stops against an updated hub:
+Stop the hub and [back up](/hub/recovery#backups) `hub.db` before you update it. Update the hub and each enrolled machine together. The hub and the CLI both use protocol 2.
 
-```
-$ renga hub sync
-hub sync: hub speaks 2..2, this release speaks 1
-```
-
-and `renga hub status` on it ends with `offline: hub speaks 2..2, this release speaks 1`. Its verbs keep working on its own store, as they do offline, and once you update it, its next sync catches up. A machine that was joining over protocol 1 when the hub was updated runs its `renga hub join` line again once it is updated.
-
-Before the hub's first start on a release from 2.2.0 on, stop it and copy `hub.db`. That start upgrades `hub.db` in place, which needs free disk of up to three times its size while it runs and leaves the file about twice as large. A hub image from before 2.2.0 stops at start on the upgraded file.
-
-### The Move to Generation 2
-
-A generation is the set of names the protocol derives its keys from, signs under and sends its headers with, as [Name Generations](/hub/security#name-generations) explains. A vault at generation 1 moves to generation 2 by itself, with no command of yours, at the first sync by an updated machine against an updated hub, whether that is `renga hub sync` or the background sync after a verb that writes. That sync appends one entry to the membership chain, which starts a new epoch. Run at a terminal, it prints:
-
-```
-$ renga hub sync
-vault now at generation 2
-pushed 0 events, 0 blobs, pulled 0 events, 0 blobs, conflicts 0
-```
-
-A background sync prints nothing, so the line shows up instead in whichever comes first on that machine, its next `renga hub sync`, `renga hub status` or session brief, and only there, as every other updated machine shows it for any entry it had not seen. The lasting sign is the `generation 2` line of `renga hub status`, whose `epoch` is then one higher than before. A sync that [reconciles a restored hub](/hub/recovery#a-restored-or-replaced-hub) leaves the move for the sync after it.
-
-The move converts no history. Every event, file and entry the hub accepted before it stays generation 1 and is read under those names for as long as it exists. An event still waiting in a machine's queue at the move is sealed again under generation 2 when it is sent, and new events, files and entries are generation 2 from then on.
+While the hub is down, you can keep working [offline](/hub#everything-keeps-working-offline). Once the hub restarts, run `renga hub sync` on each machine to catch up. Check `renga hub status` for queued changes or conflicts.
 
 ## Removing It
 

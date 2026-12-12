@@ -45,19 +45,17 @@ renga hub status
 
 An agent runs `status`, `sync`, `devices`, and `join` with a line you gave it. `init`, `invite`, `revoke`, `recover` and `recovery rotate` change who can read your plans, so they carry no allow rule and only you run them. The same goes for `renga plans lease break`, which takes a plan from another machine.
 
-`renga hub status` is the first thing to run when a sync looks stale:
+If a sync looks stale, run `renga hub status`. This example shows a [local hub](/hub/network-modes#local) with three enrolled machines.
 
 ```
 $ renga hub status
-hub https://renga.example.ts.net (tailscale)
-tailnet example.ts.net
-device Studio Mac eacbe61fd4e82e5130cb97cd643c47c7
-devices 3
-epoch 2
-generation 2
+hub http://127.0.0.1:53452 (local)
+device Studio Mac ca074b0aee6b9414bd1a6babd74adc82
+devices 4
+epoch 1
 chain 3 entries
-head 18e8006c5b50aa4c81d65b7b2f118dedc0e0e613848ecf1b800f3be26bc88eab
-incarnation e8c1da62994016bfbe6920911bb628d6
+head 5b43c91d1144916574744b16e4f5224d95e7c12d56d47c14e75d8de3a4004150
+incarnation d96ea9c608760b246ad51957f4cb1689
 queue 0
 quarantined 0
 fetching 0
@@ -65,10 +63,21 @@ history 0
 conflicts 0
 leases 0
 transcripts: 0 chunks pending, 0 withheld
-last sync 2026-11-12T15:51:40.098Z
+last sync 2026-12-12T15:50:41.067Z
 ```
 
-`devices` counts the recovery identity as one. `generation` is the vault's [name generation](/hub/security#name-generations), 1 until the vault [moves to generation 2](/hub/setup#the-move-to-generation-2). `queue` is the events and files waiting to be pushed, `fetching` the files pulled events name that have not landed yet, `history` what a [reconciliation](/hub/recovery#a-restored-or-replaced-hub) still has to send back to a restored hub, and `conflicts` the files kept because both machines changed them. Each one has its own line under the count until it is dealt with: `conflict <path>, run renga plans show --conflict <Project> <id>` for a plan or ctx file, readable with [`renga plans show --conflict`](/workflow/plans#reading-history), and `conflict <path>, kept the local file` for any other project file. With no `HUB_URL` it prints `no hub configured` and exits 1, and on a store that has not joined it prints `not enrolled`. Once sync has stopped on a store [restored or copied](/hub/recovery#a-restored-or-copied-store) from another machine, it ends with the sentence sync stopped on, without the `hub sync:` prefix, unless another problem line takes its place.
+`devices` counts the three machines and the recovery identity. `epoch` identifies the current encryption key. The `head` hash identifies the last [membership entry](/hub/security#the-membership-chain) this machine verified.
+
+- `queue` counts pending events and queued blob uploads.
+- `fetching` counts blobs this machine still needs to download for events it has received.
+- `history` counts events this machine still needs to send back to a [restored hub](/hub/recovery#a-restored-or-replaced-hub).
+- `conflicts` counts files that changed on both machines.
+
+Each conflict appears below the count until you resolve it. For a plan or ctx file, the line reads `conflict <path>, run renga plans show --conflict <Project> <id>`. Use [`renga plans show --conflict`](/workflow/plans#reading-history) to read the other version. For other project files, the line reads `conflict <path>, kept the local file`.
+
+Without `HUB_URL`, `renga hub status` prints `no hub configured` and exits 1. With a hub configured, a new store shows `not enrolled` until you start a join. While the new device awaits approval, it shows `joining as device <id>`.
+
+If sync stops because you [restored or copied a store](/hub/recovery#a-restored-or-copied-store) from another machine, status repeats the error without the `hub sync:` prefix. Another error can take its place.
 
 ## In This Section
 
