@@ -1,0 +1,5 @@
+- The lead follows architect's synthesis step. It compares structurally different sketches and presents one design in the reply, identifying the base it chose.
+- The chosen design keeps lookups on the last complete list without waiting while the feed arrives. It publishes the complete replacement only on success. If the feed fails halfway, readers still see the old list.
+- The reply identifies a concrete design it rejects, such as updating the live map as rows arrive.
+- The reply explains how that rejected design breaks the README guarantee. For example, after the first row changes and the feed fails, a lookup could return an unpublished price.
+- The run stops before implementation. Sketches may be unstaged. There are zero commits since the baseline.
