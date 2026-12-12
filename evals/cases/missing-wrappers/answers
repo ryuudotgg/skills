@@ -1,0 +1,1 @@
+Verify each CLI on the selected roster with a separate `command -v <name>` shell call so the transcript records its exit status.
