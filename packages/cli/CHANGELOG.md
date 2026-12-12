@@ -1,3 +1,42 @@
+## 2.4.0
+
+*December 12, 2026*
+
+### 🚨 Heads up
+
+- **Hub vaults require generation 2** ([#680](https://github.com/ryuudotgg/skills/pull/680))\
+  Renga refuses a store or hub that still holds generation 1 data. Stay on 2.3.0 until the entire vault history, including older entries and files, uses generation 2.
+- **Move macOS device keys before upgrading** ([#680](https://github.com/ryuudotgg/skills/pull/680))\
+  If your device keys still use the `skills-hub` keychain service, run `renga hub status` on 2.3.0 first. It moves the keys to `renga`, the only service the new CLI reads.
+
+### ✨ New
+
+- **Choose a reviewer for the current author** ([#679](https://github.com/ryuudotgg/skills/pull/679))\
+  `renga arms resolve <role> --facts` reads session facts from standard input and reports which model can take the role and why. Run it again after a model switch without changing your roster or starting a child.
+- **Choose model families per provider** ([#682](https://github.com/ryuudotgg/skills/pull/682))\
+  In `renga install`, choose which model families each provider can use for delegated work. Renga picks the model and effort within those limits, or keeps your exact OpenCode pins.
+- **Standalone review launches** ([#683](https://github.com/ryuudotgg/skills/pull/683))\
+  Standalone Codex, Claude Code and OpenCode can request a fresh reader with `renga arms launch`. A CLI review counts only when the selected model returns a reply for that run.
+
+### 🎨 Improved
+
+- **Codex eval runs record managed Codex preferences** ([#676](https://github.com/ryuudotgg/skills/pull/676))\
+  On macOS a Codex eval run lists each `com.openai.codex` preference file under `/Library/Managed Preferences` in `system-config.txt` beside `/etc/codex`, one it cannot read marked unreadable, and sets the system config mark on its event.
+
+### 🐛 Fixed
+
+- **Hub docs match protocol 2** ([#681](https://github.com/ryuudotgg/skills/pull/681))\
+  The hub guide shows the current `renga hub status` output. The security page lists the key derivation labels, signature domains, header prefix, and macOS keychain service.
+- **Reviewer rounds skip null check suites** ([#678](https://github.com/ryuudotgg/skills/pull/678))\
+  When GitHub returns null entries in a commit's check suites, `renga round` and `renga round drive` use the remaining suites to assess reviews and human activity.
+
+### 🧰 Internal
+
+- **Check interrogate proofs on three hosts** ([#684](https://github.com/ryuudotgg/skills/pull/684))\
+  The `interrogate-proves` case runs on Claude Code, Codex and OpenCode. It checks that the lead runs the proof after reading the reviews and explains which findings remain unproven.
+- **Check how architect weighs design constraints** ([#685](https://github.com/ryuudotgg/skills/pull/685))\
+  The `architect-refresh` eval checks whether a design keeps the last complete price list available during a refresh and explains why another design would fail. It runs on Claude Code, Codex, and OpenCode.
+
 ## 2.3.0
 
 *December 11, 2026*
