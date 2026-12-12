@@ -9,8 +9,6 @@ export {
   PROTOCOL,
   RECOVERY,
   REFUSALS,
-  isGeneration,
-  type Generation,
   type RefusalReason,
 } from "./protocol.ts";
 export {
@@ -27,7 +25,6 @@ export {
 } from "./bytes.ts";
 export {
   envelopeEpoch,
-  envelopeHeader,
   epochKey,
   leaseKey,
   open,
@@ -63,7 +60,6 @@ export {
   joinMac,
   newInvite,
   recoveryKeys,
-  recoveryKeysOf,
   recoverySecret,
   verifyJoin,
   type Checkpoint,
@@ -82,7 +78,6 @@ export {
   type AuthoredEvent,
 } from "./authored.ts";
 export {
-  generationOf,
   rootFingerprint,
   signEntry,
   verifyChain,
@@ -90,7 +85,6 @@ export {
   type Entry,
   type EntryChange,
   type FoundingDraft,
-  type HeldRecovery,
   type LaterDraft,
   type Member,
   type Membership,

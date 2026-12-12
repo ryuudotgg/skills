@@ -1,13 +1,5 @@
 import { concat, hex, own, systemEntropy, u16, utf8, type Bytes, type Entropy } from "./bytes.ts";
-import {
-  ENVELOPE,
-  LAYOUT,
-  NAMES,
-  checkEpoch,
-  isGeneration,
-  refuse,
-  type Generation,
-} from "./protocol.ts";
+import { ENVELOPE, LAYOUT, NAMES, checkEpoch, PROTOCOL, refuse } from "./protocol.ts";
 
 export class EpochKey {
   readonly epoch: number;
@@ -30,7 +22,6 @@ export type Purpose = SealPurpose | "leases";
 
 export type Subkey<P extends Purpose> = {
   readonly purpose: P;
-  readonly generation: Generation;
   readonly epoch: number;
   readonly key: CryptoKey;
 };
@@ -65,37 +56,30 @@ export async function hkdf(
   return crypto.subtle.deriveKey(params, base, into.algorithm, false, into.usages);
 }
 
-const DERIVATIONS = new WeakMap<EpochKey, Map<string, Promise<CryptoKey>>>();
-export async function subkey<P extends Purpose>(
-  generation: Generation,
-  key: EpochKey,
-  purpose: P,
-): Promise<Subkey<P>> {
+const DERIVATIONS = new WeakMap<EpochKey, Map<Purpose, Promise<CryptoKey>>>();
+export async function subkey<P extends Purpose>(key: EpochKey, purpose: P): Promise<Subkey<P>> {
   if (purpose === "leases" && key.epoch !== 1) refuse("epoch-mismatch");
 
-  const derivations = DERIVATIONS.get(key) ?? new Map<string, Promise<CryptoKey>>();
+  const derivations = DERIVATIONS.get(key) ?? new Map<Purpose, Promise<CryptoKey>>();
   DERIVATIONS.set(key, derivations);
 
-  const name = `${generation}/${purpose}`;
   const into = purpose === "leases" ? DERIVED.hmac : DERIVED.aes;
   const derived =
-    derivations.get(name) ??
-    hkdf(key.secret, NAMES[generation].labels[purpose], new Uint8Array(), into);
+    derivations.get(purpose) ?? hkdf(key.secret, NAMES.labels[purpose], new Uint8Array(), into);
 
-  derivations.set(name, derived);
+  derivations.set(purpose, derived);
 
-  return { purpose, generation, epoch: key.epoch, key: await derived };
+  return { purpose, epoch: key.epoch, key: await derived };
 }
 
 export async function sealWith(
   entropy: Entropy,
-  generation: Generation,
   key: CryptoKey,
   epoch: number,
   plaintext: Uint8Array,
   associated: string,
 ): Promise<Bytes> {
-  const head = concat([generation], u16(checkEpoch(epoch)));
+  const head = concat([PROTOCOL], u16(checkEpoch(epoch)));
   const nonce = entropy(ENVELOPE.nonce);
   const ciphertext = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv: nonce, additionalData: concat(head, utf8(associated)) },
@@ -111,20 +95,13 @@ export function seal(
   plaintext: Uint8Array,
   associated: string,
 ): Promise<Bytes> {
-  return sealWith(systemEntropy, key.generation, key.key, key.epoch, plaintext, associated);
-}
-
-export function envelopeHeader(envelope: Uint8Array): { generation: Generation; epoch: number } {
-  if (envelope.length < ENVELOPE.overhead) refuse("envelope-truncated");
-
-  const marker = envelope[0] ?? 0;
-  if (!isGeneration(marker)) return refuse("envelope-version");
-
-  return { generation: marker, epoch: checkEpoch(((envelope[1] ?? 0) << 8) | (envelope[2] ?? 0)) };
+  return sealWith(systemEntropy, key.key, key.epoch, plaintext, associated);
 }
 
 export function envelopeEpoch(envelope: Uint8Array): number {
-  return envelopeHeader(envelope).epoch;
+  if (envelope.length < ENVELOPE.overhead) refuse("envelope-truncated");
+  if (envelope[0] !== PROTOCOL) refuse("envelope-version");
+  return checkEpoch(((envelope[1] ?? 0) << 8) | (envelope[2] ?? 0));
 }
 
 export async function openWith(
@@ -157,7 +134,7 @@ export async function open(
   associated: string,
 ): Promise<Bytes> {
   const bytes = own(envelope);
-  const derived = await subkey(envelopeHeader(bytes).generation, key, purpose);
+  const derived = await subkey(key, purpose);
   return openWith(derived.key, key.epoch, bytes, associated);
 }
 

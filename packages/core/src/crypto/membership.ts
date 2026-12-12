@@ -16,7 +16,7 @@ import {
   type Id,
 } from "./bytes.ts";
 import type { Checkpoint } from "./codes.ts";
-import { envelopeHeader, type EpochKey } from "./envelope.ts";
+import { envelopeEpoch, type EpochKey } from "./envelope.ts";
 import {
   signAs,
   verifies,
@@ -32,9 +32,8 @@ import {
   LAYOUT,
   SIGNERS,
   checkEpoch,
-  isGeneration,
+  PROTOCOL,
   refuse,
-  type Generation,
 } from "./protocol.ts";
 
 export type DeviceCard = {
@@ -45,8 +44,6 @@ export type DeviceCard = {
 };
 
 export type RecoveryCard = { readonly signing: Bytes; readonly wrapping: Bytes };
-
-export type HeldRecovery = RecoveryCard & { readonly generation: Generation };
 
 export type SignerRef =
   | { readonly kind: "device"; readonly id: Id }
@@ -65,7 +62,6 @@ export type EntryChange =
 
 export type Entry = {
   readonly index: number;
-  readonly generation: Generation;
   readonly previous: Bytes;
   readonly signer: SignerRef;
   readonly hash: Bytes;
@@ -85,9 +81,8 @@ export type Member = {
 
 export type Membership = {
   readonly checkpoint: Checkpoint;
-  readonly generations: ReadonlyMap<number, Generation>;
   readonly devices: ReadonlyMap<Id, Member>;
-  readonly recovery: HeldRecovery;
+  readonly recovery: RecoveryCard;
   readonly invitesUsed: ReadonlySet<Id>;
   readonly wraps: ReadonlyMap<Recipient, readonly Wrap[]>;
   readonly entries: readonly Entry[];
@@ -96,7 +91,7 @@ export type Membership = {
 export type FoundingDraft = {
   kind: "founding";
   device: DeviceCard;
-  recovery: HeldRecovery;
+  recovery: RecoveryCard;
   key: EpochKey;
 };
 
@@ -104,7 +99,7 @@ export type LaterDraft =
   | { kind: "device"; device: DeviceCard; invite: Id | null; keys: readonly EpochKey[] }
   | { kind: "revocation"; revoked: Id; cutoff: AuthorTail | null; key: EpochKey }
   | { kind: "epoch"; key: EpochKey }
-  | { kind: "recovery"; recovery: HeldRecovery; keys: readonly EpochKey[] };
+  | { kind: "recovery"; recovery: RecoveryCard; keys: readonly EpochKey[] };
 
 type Decoded = { entry: Entry; unsigned: Bytes; signature: Bytes };
 
@@ -163,14 +158,9 @@ function encodeChange(change: EntryChange): Bytes {
   return concat(encodeRecoveryCard(change.recovery), u16(change.epoch), encodeWraps(change.wraps));
 }
 
-function encodeUnsigned(
-  generation: Generation,
-  previous: Uint8Array,
-  signer: SignerRef,
-  change: EntryChange,
-): Bytes {
+function encodeUnsigned(previous: Uint8Array, signer: SignerRef, change: EntryChange): Bytes {
   return concat(
-    [generation],
+    [PROTOCOL],
     u8(ENTRY_KINDS.indexOf(change.kind) + 1),
     previous,
     u8(SIGNERS.indexOf(signer.kind)),
@@ -268,8 +258,7 @@ async function decodeEntry(wire: Uint8Array, index: number): Promise<Decoded> {
 
     const unsigned = wire.slice(0, -LAYOUT.signature);
     const reader = new Reader(unsigned);
-    const generation = reader.u8();
-    if (!isGeneration(generation)) return refuse("malformed");
+    if (reader.u8() !== PROTOCOL) refuse("malformed");
 
     const kind = reader.u8();
     const previous = reader.take(LAYOUT.hash);
@@ -283,7 +272,7 @@ async function decodeEntry(wire: Uint8Array, index: number): Promise<Decoded> {
     const change = readChange(kind, reader);
     reader.end();
 
-    const entry = { index, generation, previous, signer, hash: await sha256(unsigned), change };
+    const entry = { index, previous, signer, hash: await sha256(unsigned), change };
     return {
       entry,
       unsigned: new Uint8Array(unsigned),
@@ -295,9 +284,9 @@ async function decodeEntry(wire: Uint8Array, index: number): Promise<Decoded> {
   }
 }
 
-function header(envelope: Uint8Array): { generation: Generation; epoch: number } | undefined {
+function sealedEpoch(envelope: Uint8Array): number | undefined {
   try {
-    return envelopeHeader(envelope);
+    return envelopeEpoch(envelope);
   } catch {
     return undefined;
   }
@@ -311,19 +300,15 @@ function bundleSize(count: number): number {
   return ENVELOPE.overhead + 2 + count * (2 + LAYOUT.key);
 }
 
-function holds(wrap: Wrap, generation: Generation, epoch: number, history: boolean): boolean {
-  const head = header(wrap.envelope);
+function holds(wrap: Wrap, epoch: number, history: boolean): boolean {
   return (
-    head?.generation === generation &&
-    head.epoch === epoch &&
-    wrap.envelope.length === bundleSize(history ? epoch : 1)
+    sealedEpoch(wrap.envelope) === epoch && wrap.envelope.length === bundleSize(history ? epoch : 1)
   );
 }
 
 function covers(
   wraps: readonly Wrap[],
   recipients: readonly Recipient[],
-  generation: Generation,
   epoch: number,
   history: Recipient | null = null,
 ): boolean {
@@ -332,22 +317,16 @@ function covers(
   return (
     wraps.length === recipients.length &&
     recipients.every((recipient) => named.has(recipient)) &&
-    wraps.every((wrap) => holds(wrap, generation, epoch, wrap.recipient === history))
+    wraps.every((wrap) => holds(wrap, epoch, wrap.recipient === history))
   );
 }
 
-function labelled(
-  card: DeviceCard,
-  generation: Generation,
-  generations: ReadonlyMap<number, Generation>,
-): boolean {
-  const head = header(card.label);
-  if (head === undefined) return true;
+function checkLabel(card: DeviceCard, epoch: number, index: number): void {
+  if (card.label.length < ENVELOPE.overhead) return;
 
-  const named = generations.get(head.epoch);
-  if (named === undefined) return head.generation === 1 && generation === 1;
-
-  return head.generation === generation && named === generation;
+  const sealed = sealedEpoch(card.label);
+  if (sealed === undefined) return refuse("label-not-sealed", index);
+  if (sealed > epoch) refuse("entry-rule", index);
 }
 
 function cardKeys(change: EntryChange): Bytes[] {
@@ -436,12 +415,11 @@ async function transition(
   { used, entries }: Progress,
 ): Promise<Membership> {
   const { entry, unsigned, signature } = decoded;
-  const { change, index, generation } = entry;
+  const { change, index } = entry;
   if (!equal(entry.previous, state?.checkpoint.head ?? NO_HASH)) refuse("chain-link", index);
 
   const key = signerKey(state, decoded);
-  if (!(await verifies(generation, "entry", key, unsigned, signature)))
-    refuse("entry-signature", index);
+  if (!(await verifies("entry", key, unsigned, signature))) refuse("entry-signature", index);
 
   entries.push(entry);
   const checkpointOf = (epoch: number): Checkpoint => ({
@@ -454,11 +432,9 @@ async function transition(
   if (state === undefined) {
     if (change.kind !== "founding") return refuse("entry-rule", index);
 
-    if (
-      !fresh(used, cardKeys(change)) ||
-      !labelled(change.device, generation, new Map([[1, generation]])) ||
-      !covers(change.wraps, [change.device.id, "recovery"], generation, 1)
-    )
+    checkLabel(change.device, 1, index);
+
+    if (!fresh(used, cardKeys(change)) || !covers(change.wraps, [change.device.id, "recovery"], 1))
       refuse("entry-rule", index);
 
     const founder: Member = {
@@ -469,9 +445,8 @@ async function transition(
 
     return {
       checkpoint: checkpointOf(1),
-      generations: new Map([[1, generation]]),
       devices: new Map([[founder.id, founder]]),
-      recovery: { ...change.recovery, generation },
+      recovery: change.recovery,
       invitesUsed: new Set(),
       wraps: append(new Map(), change.wraps, false),
       entries,
@@ -479,13 +454,11 @@ async function transition(
   }
 
   const epoch = state.checkpoint.epoch;
-  const current = state.generations.get(epoch);
   const remaining = active(state);
 
   if (change.kind === "device") {
     const { device, invite, wrap } = change;
-    if (generation !== current || !labelled(device, generation, state.generations))
-      refuse("entry-rule", index);
+    checkLabel(device, epoch, index);
 
     if (state.devices.has(device.id) || !fresh(used, [device.signing, device.wrapping]))
       refuse("entry-rule", index);
@@ -493,8 +466,7 @@ async function transition(
     if (entry.signer.kind === "device" && (invite === null || state.invitesUsed.has(invite)))
       refuse("entry-rule", index);
 
-    if (wrap.recipient !== device.id || !holds(wrap, generation, epoch, true))
-      refuse("entry-rule", index);
+    if (wrap.recipient !== device.id || !holds(wrap, epoch, true)) refuse("entry-rule", index);
 
     const member: Member = { ...device, joined: { entry: index, epoch }, revoked: undefined };
     const invitesUsed = new Set(state.invitesUsed);
@@ -511,10 +483,8 @@ async function transition(
   }
 
   if (change.kind === "founding") return refuse("entry-rule", index);
-  if (change.epoch !== epoch + 1 || current === undefined || generation < current)
-    refuse("entry-rule", index);
+  if (change.epoch !== epoch + 1) refuse("entry-rule", index);
 
-  const generations = new Map(state.generations).set(change.epoch, generation);
   if (change.kind === "revocation") {
     const target = state.devices.get(change.revoked);
     if (target === undefined || target.revoked !== undefined) return refuse("entry-rule", index);
@@ -524,13 +494,12 @@ async function transition(
       "recovery" as const,
     ];
 
-    if (!covers(change.wraps, recipients, generation, change.epoch)) refuse("entry-rule", index);
+    if (!covers(change.wraps, recipients, change.epoch)) refuse("entry-rule", index);
 
     const revoked = { entry: index, epoch: change.epoch, cutoff: change.cutoff };
     return {
       ...state,
       checkpoint: checkpointOf(change.epoch),
-      generations,
       devices: new Map(state.devices).set(target.id, { ...target, revoked }),
       wraps: append(state.wraps, change.wraps, false),
       entries,
@@ -539,14 +508,12 @@ async function transition(
 
   const recipients = [...remaining.map((member) => member.id), "recovery" as const];
   const history = change.kind === "recovery" ? "recovery" : null;
-  if (!covers(change.wraps, recipients, generation, change.epoch, history))
-    refuse("entry-rule", index);
+  if (!covers(change.wraps, recipients, change.epoch, history)) refuse("entry-rule", index);
 
   if (change.kind === "epoch")
     return {
       ...state,
       checkpoint: checkpointOf(change.epoch),
-      generations,
       wraps: append(state.wraps, change.wraps, false),
       entries,
     };
@@ -557,20 +524,10 @@ async function transition(
   return {
     ...state,
     checkpoint: checkpointOf(change.epoch),
-    generations,
-    recovery: { ...change.recovery, generation },
+    recovery: change.recovery,
     wraps: append(state.wraps, change.wraps, true),
     entries,
   };
-}
-
-export function generationOf(
-  membership: Membership,
-  epoch = membership.checkpoint.epoch,
-): Generation {
-  const generation = membership.generations.get(epoch);
-  if (generation === undefined) return refuse("epoch-range");
-  return generation;
 }
 
 export async function rootFingerprint(founding: Uint8Array): Promise<Bytes> {
@@ -607,36 +564,27 @@ export async function verifyChain(
 
 async function wrapTo(
   entropy: Entropy,
-  generation: Generation,
   recipients: readonly { id: Recipient; wrapping: Uint8Array }[],
   keys: readonly EpochKey[],
 ): Promise<Wrap[]> {
   const wraps: Wrap[] = [];
-  for (const recipient of recipients)
-    wraps.push(await wrapBundleWith(entropy, generation, recipient, keys));
-
+  for (const recipient of recipients) wraps.push(await wrapBundleWith(entropy, recipient, keys));
   return wraps;
 }
 
 async function changeOf(
   entropy: Entropy,
-  generation: Generation,
   draft: FoundingDraft | LaterDraft,
   after: Membership | undefined,
 ): Promise<EntryChange> {
-  const card = draft.kind === "founding" || draft.kind === "recovery" ? draft.recovery : undefined;
-  if (card !== undefined && card.generation !== generation)
-    throw new TypeError("a recovery card is recorded under the generation that derived it");
-
   if (draft.kind === "founding") {
     const recipients = [
       { id: draft.device.id, wrapping: draft.device.wrapping },
       { id: "recovery" as const, wrapping: draft.recovery.wrapping },
     ];
 
-    const wraps = await wrapTo(entropy, generation, recipients, [draft.key]);
-    const { signing, wrapping } = draft.recovery;
-    return { kind: "founding", device: draft.device, recovery: { signing, wrapping }, wraps };
+    const wraps = await wrapTo(entropy, recipients, [draft.key]);
+    return { kind: "founding", device: draft.device, recovery: draft.recovery, wraps };
   }
 
   if (after === undefined) throw new TypeError("a later entry signs after a verified membership");
@@ -647,7 +595,6 @@ async function changeOf(
   if (draft.kind === "device") {
     const [wrap] = await wrapTo(
       entropy,
-      generation,
       [{ id: draft.device.id, wrapping: draft.device.wrapping }],
       draft.keys,
     );
@@ -658,7 +605,7 @@ async function changeOf(
 
   if (draft.kind === "revocation") {
     const remaining = devices.filter((device) => device.id !== draft.revoked);
-    const wraps = await wrapTo(entropy, generation, [...remaining, recovery], [draft.key]);
+    const wraps = await wrapTo(entropy, [...remaining, recovery], [draft.key]);
     const cutoff = draft.cutoff ?? { sequence: 0, hash: NO_HASH };
     return { kind: "revocation", revoked: draft.revoked, cutoff, epoch: draft.key.epoch, wraps };
   }
@@ -667,63 +614,46 @@ async function changeOf(
     return {
       kind: "epoch",
       epoch: draft.key.epoch,
-      wraps: await wrapTo(entropy, generation, [...devices, recovery], [draft.key]),
+      wraps: await wrapTo(entropy, [...devices, recovery], [draft.key]),
     };
 
   const newest = draft.keys.at(-1);
   if (newest === undefined) throw new TypeError("a recovery rotation wraps at least the new epoch");
 
   const wraps = [
-    ...(await wrapTo(entropy, generation, devices, [newest])),
-    ...(await wrapTo(
-      entropy,
-      generation,
-      [{ id: "recovery", wrapping: draft.recovery.wrapping }],
-      draft.keys,
-    )),
+    ...(await wrapTo(entropy, devices, [newest])),
+    ...(await wrapTo(entropy, [{ id: "recovery", wrapping: draft.recovery.wrapping }], draft.keys)),
   ];
 
-  const { signing, wrapping } = draft.recovery;
-  return { kind: "recovery", recovery: { signing, wrapping }, epoch: newest.epoch, wraps };
+  return { kind: "recovery", recovery: draft.recovery, epoch: newest.epoch, wraps };
 }
 
 export async function signEntryWith(
   entropy: Entropy,
-  generation: Generation,
   signer: Signer,
   draft: FoundingDraft | LaterDraft,
   after: Membership | undefined,
 ): Promise<Bytes> {
-  const change = await changeOf(entropy, generation, draft, after);
+  const change = await changeOf(entropy, draft, after);
   const ref: SignerRef =
     signer.kind === "device" ? { kind: "device", id: signer.id } : { kind: "recovery" };
 
-  const unsigned = encodeUnsigned(generation, after?.checkpoint.head ?? NO_HASH, ref, change);
-  const wire = concat(unsigned, await signAs(generation, "entry", signer.keys, unsigned));
+  const unsigned = encodeUnsigned(after?.checkpoint.head ?? NO_HASH, ref, change);
+  const wire = concat(unsigned, await signAs("entry", signer.keys, unsigned));
   const decoded = await decodeEntry(wire, after?.checkpoint.length ?? 0);
   await apply(after, decoded, progressOf(after));
 
   return wire;
 }
 
-export function signEntry(
-  generation: Generation,
-  signer: Signer,
-  draft: FoundingDraft,
-): Promise<Bytes>;
+export function signEntry(signer: Signer, draft: FoundingDraft): Promise<Bytes>;
+
+export function signEntry(signer: Signer, draft: LaterDraft, after: Membership): Promise<Bytes>;
 
 export function signEntry(
-  generation: Generation,
-  signer: Signer,
-  draft: LaterDraft,
-  after: Membership,
-): Promise<Bytes>;
-
-export function signEntry(
-  generation: Generation,
   signer: Signer,
   draft: FoundingDraft | LaterDraft,
   after?: Membership,
 ): Promise<Bytes> {
-  return signEntryWith(systemEntropy, generation, signer, draft, after);
+  return signEntryWith(systemEntropy, signer, draft, after);
 }

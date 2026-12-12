@@ -1,7 +1,7 @@
 import {
   ENVELOPE,
   LAYOUT,
-  envelopeHeader,
+  envelopeEpoch,
   fromHex,
   hex,
   parseId,
@@ -122,7 +122,7 @@ export function envelopeOf(value: unknown, field: string, max: number): Bytes {
   if (bytes.length < ENVELOPE.overhead) malformed(field);
   if (bytes.length > max) throw new Refusal("too-large", { field });
 
-  envelopeHeader(bytes);
+  envelopeEpoch(bytes);
   return bytes;
 }
 

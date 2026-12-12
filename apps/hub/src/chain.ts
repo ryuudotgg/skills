@@ -1,7 +1,6 @@
 import { Database } from "bun:sqlite";
 import {
   ENVELOPE,
-  envelopeEpoch,
   hex,
   normaliseBase32,
   rootFingerprint,
@@ -68,12 +67,8 @@ function sealedLabels(entries: readonly Entry[]): void {
     const { change } = entry;
     if (change.kind !== "founding" && change.kind !== "device") continue;
 
-    try {
-      if (change.device.label.length < ENVELOPE.overhead) throw new RangeError("short label");
-      envelopeEpoch(change.device.label);
-    } catch {
+    if (change.device.label.length < ENVELOPE.overhead)
       throw new Refusal("label-not-sealed", { entry: entry.index });
-    }
   }
 }
 

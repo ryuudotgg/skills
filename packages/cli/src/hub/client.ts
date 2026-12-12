@@ -18,7 +18,7 @@ import {
   type SigningKeys,
 } from "@renga/core";
 
-const PREFIX = NAMES[PROTOCOL].header;
+const PREFIX = NAMES.header;
 
 export type HubSigner = { readonly device: Id | "recovery"; readonly keys: SigningKeys };
 
@@ -296,7 +296,7 @@ export async function connect(
       headers[`${PREFIX}device`] = signer.device;
       headers[`${PREFIX}time`] = String(time);
       headers[`${PREFIX}signature`] = Buffer.from(
-        await sign(PROTOCOL, "request", signer.keys, message),
+        await sign("request", signer.keys, message),
       ).toString("base64");
     }
 

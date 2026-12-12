@@ -155,7 +155,6 @@ test("refuses a device card whose label is not sealed", async () => {
   };
 
   const entry = await signEntry(
-    1,
     { kind: "device", id: v.founder.id, keys: v.founder.sign },
     { kind: "device", device: plain, invite: randomId(), keys: v.keys },
     v.membership,
@@ -224,7 +223,6 @@ test("the recovery identity reads the chain and enrolls one device, nothing else
 
   const rescued = await newDevice("rescued");
   const entry = await signEntry(
-    1,
     { kind: "recovery", keys: v.recovery.sign },
     { kind: "device", device: await card(currentKey(v), rescued), invite: null, keys: v.keys },
     v.membership,
@@ -257,7 +255,7 @@ async function rotateUpTo(v: Vault, last: number): Promise<Membership> {
   const wires: Bytes[] = [];
   for (let epoch = currentKey(v).epoch + 1; epoch <= last; epoch++) {
     const key = epochKey(epoch);
-    const wire = await signEntry(1, founder, { kind: "epoch", key }, membership);
+    const wire = await signEntry(founder, { kind: "epoch", key }, membership);
 
     // Reverifying the chain after each entry is quadratic, and an epoch entry moves nothing signEntry checks but the checkpoint.
     const { checkpoint } = membership;
@@ -319,7 +317,6 @@ test.skipIf(process.env.HUB_TEST_LONG_CHAIN !== "1")(
 
     const rescued = await newDevice("rescued");
     const entry = await signEntry(
-      1,
       { kind: "recovery", keys: v.recovery.sign },
       { kind: "device", device: await card(currentKey(v), rescued), invite: null, keys: v.keys },
       membership,

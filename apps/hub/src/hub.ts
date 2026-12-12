@@ -1,13 +1,5 @@
 import type { Database } from "bun:sqlite";
-import {
-  LAYOUT,
-  PROTOCOL,
-  canonicalRequest,
-  toBase32,
-  verify,
-  type Bytes,
-  type Id,
-} from "@renga/core";
+import { LAYOUT, canonicalRequest, toBase32, verify, type Bytes, type Id } from "@renga/core";
 import { blobRoutes } from "./blobs.ts";
 import {
   ChainMemo,
@@ -179,7 +171,7 @@ async function signedUnder(
   signature: Bytes,
 ): Promise<boolean> {
   try {
-    await verify(PROTOCOL, "request", signing, await canonicalRequest(parts), signature);
+    await verify("request", signing, await canonicalRequest(parts), signature);
     return true;
   } catch {
     return false;

@@ -227,7 +227,7 @@ async function carries(
 
   const signature = Buffer.from(headers.get("x-renga-signature") ?? "", "base64");
   try {
-    await verify(2, "request", signer.keys.publicKey, message, signature);
+    await verify("request", signer.keys.publicKey, message, signature);
     return true;
   } catch {
     return false;

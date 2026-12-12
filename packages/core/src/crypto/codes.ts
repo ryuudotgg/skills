@@ -24,16 +24,8 @@ import {
   type Id,
 } from "./bytes.ts";
 import { seeded, type SigningKeys, type WrappingKeys } from "./keys.ts";
-import type { HeldRecovery, Membership } from "./membership.ts";
-import {
-  INVITE,
-  LAYOUT,
-  NAMES,
-  RECOVERY,
-  checkEpoch,
-  refuse,
-  type Generation,
-} from "./protocol.ts";
+import type { RecoveryCard } from "./membership.ts";
+import { INVITE, LAYOUT, NAMES, RECOVERY, checkEpoch, refuse } from "./protocol.ts";
 
 export type Checkpoint = {
   readonly fingerprint: Bytes;
@@ -87,7 +79,7 @@ export class RecoveryCode {
 export type RecoveryKeys = {
   readonly signing: SigningKeys;
   readonly wrapping: WrappingKeys;
-  readonly card: HeldRecovery;
+  readonly card: RecoveryCard;
 };
 
 export type JoinRequest = {
@@ -130,19 +122,12 @@ async function recoverySeed(secret: Uint8Array, label: string): Promise<Bytes> {
   return new Uint8Array(bits);
 }
 
-export async function recoveryKeys(
-  generation: Generation,
-  secret: Uint8Array,
-): Promise<RecoveryKeys> {
-  const { recoverSign, recoverWrap } = NAMES[generation].labels;
+export async function recoveryKeys(secret: Uint8Array): Promise<RecoveryKeys> {
+  const { recoverSign, recoverWrap } = NAMES.labels;
   const signing = await seeded("Ed25519", await recoverySeed(secret, recoverSign), false);
   const wrapping = await seeded("X25519", await recoverySeed(secret, recoverWrap), false);
-  const card = { signing: signing.publicKey, wrapping: wrapping.publicKey, generation };
+  const card = { signing: signing.publicKey, wrapping: wrapping.publicKey };
   return { signing, wrapping, card };
-}
-
-export function recoveryKeysOf(membership: Membership, secret: Uint8Array): Promise<RecoveryKeys> {
-  return recoveryKeys(membership.recovery.generation, secret);
 }
 
 export async function encodeRecovery(secret: Uint8Array, fingerprint: Uint8Array): Promise<string> {

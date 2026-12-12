@@ -62,7 +62,7 @@ test("no file the hub writes names the project or the label it stores", async ()
       wrapping: toBase64(request.wrapping),
     },
     mac: toBase64(await joinMac(invite.secret, request)),
-    signature: toBase64(await sign(2, "join", mac.sign, canonicalJoin(request))),
+    signature: toBase64(await sign("join", mac.sign, canonicalJoin(request))),
     expires: invite.expires,
   });
 

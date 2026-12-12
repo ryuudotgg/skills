@@ -13,7 +13,6 @@ import {
   type Bytes,
   type Checkpoint,
   type EpochKey,
-  type Generation,
   type Id,
   type Member,
   type Membership,
@@ -269,13 +268,8 @@ function labelData(device: Id): string {
   return `label/${device}`;
 }
 
-export async function sealLabel(
-  key: EpochKey,
-  generation: Generation,
-  device: Id,
-  label: string,
-): Promise<Bytes> {
-  const labels = await subkey(generation, key, "labels");
+export async function sealLabel(key: EpochKey, device: Id, label: string): Promise<Bytes> {
+  const labels = await subkey(key, "labels");
   return seal(labels, new TextEncoder().encode(label), labelData(device));
 }
 

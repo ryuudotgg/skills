@@ -18,7 +18,6 @@ function verb(name: HubVerb, allow: boolean, usage: string, grammar: readonly st
 const ENTRIES = [
   "device <label> added by <label>",
   "epoch <n> started by <label>",
-  "vault now at generation <n>",
   "device <label> revoked by <label>",
 ];
 
@@ -120,7 +119,6 @@ export const hub: Area = {
       "device <label> <id>",
       "devices <n>",
       "epoch <n>",
-      "generation <n>",
       "chain 1 entry",
       "chain <n> entries",
       "head <hash>",

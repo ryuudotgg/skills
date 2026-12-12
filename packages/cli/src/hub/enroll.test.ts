@@ -13,7 +13,6 @@ import {
   encodeInvite,
   encodeRecovery,
   epochKey,
-  generationOf,
   joinMac,
   randomId,
   sign,
@@ -150,12 +149,12 @@ async function postJoin(url: string, line: string, forged: Forged = {}): Promise
     method: "POST",
     headers: {
       "content-type": "application/json",
-      [`${NAMES[PROTOCOL].header}protocol`]: String(PROTOCOL),
+      [`${NAMES.header}protocol`]: String(PROTOCOL),
     },
     body: JSON.stringify({
       request: { ...request, signing: base64(request.signing), wrapping: base64(request.wrapping) },
       mac: base64(mac),
-      signature: base64(await sign(PROTOCOL, "join", signing, canonicalJoin(request))),
+      signature: base64(await sign("join", signing, canonicalJoin(request))),
       expires: parsed.expires,
     }),
   });
@@ -171,12 +170,11 @@ test("enrolls, revokes, recovers and rotates against a live hub", async () => {
 
   a.lines.length = 0;
   await status(a.deps, fixture.url);
-  expect(a.lines.slice(0, 6)).toEqual([
+  expect(a.lines.slice(0, 5)).toEqual([
     `hub ${fixture.url} (local)`,
     expect.stringMatching(/^device A [0-9a-f]{32}$/),
     "devices 2",
     "epoch 1",
-    "generation 2",
     "chain 1 entry",
   ]);
 
@@ -227,7 +225,7 @@ test("enrolls, revokes, recovers and rotates against a live hub", async () => {
   const recovered = await verifiedLocal(readLocal(d.deps.store));
 
   expect(d.lines.at(-1)).toMatch(/^device D [0-9a-f]{32} enrolled$/);
-  expect(recovered?.recovery.generation).toBe(2);
+  expect(recovered?.checkpoint.epoch).toBe(3);
 });
 
 test("a join rerun after the inviter settled it adopts the chain", async () => {
@@ -272,7 +270,7 @@ test("refuses a wrong or expired join MAC", async () => {
 
   a.lines.length = 0;
   await status(a.deps, fixture.url);
-  expect(a.lines.slice(3, 6)).toEqual(["epoch 1", "generation 2", "chain 1 entry"]);
+  expect(a.lines.slice(3, 5)).toEqual(["epoch 1", "chain 1 entry"]);
 });
 
 async function tampered(line: string, change: (invite: Invite) => Invite): Promise<string> {
@@ -513,7 +511,6 @@ async function forkUnder(b: Machine, a: Machine, url: string, code: string): Pro
   const theirs = new Set([own, readLocal(b.deps.store).device]);
   const c = [...membership.devices.keys()].find((id) => !theirs.has(id)) ?? "";
   const wire = await signEntry(
-    generationOf(membership),
     { kind: "device", id: own, keys: keys.sign },
     {
       kind: "revocation",
