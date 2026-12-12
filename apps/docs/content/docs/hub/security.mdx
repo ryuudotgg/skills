@@ -7,7 +7,7 @@ The hub is built to be run by someone you do not trust, on a host you do not tru
 
 ## What the Hub Holds
 
-The hub, its host, its disks, its logs and its backups hold ciphertext, public keys, signatures and HMACs. The ciphertext is sealed under keys derived with the names of generation 1 or generation 2, and the signatures are made under one generation's domains, as [Name Generations](#name-generations) describes. They never hold a key that decrypts anything, a project name, a plan id, a title, a label or a file in plaintext.
+The hub, its host, its disks, its logs and its backups hold ciphertext, public keys, signatures and HMACs. They never hold a key that decrypts anything, a project name, a plan id, a title, a label or a file in plaintext.
 
 Your machines trust each other, their keychains, and you carrying an invite line or the recovery code from one place to another. They trust GitHub and the release path [`renga update`](/getting-started) checks, the hub URL you wrote, and the checkout or published image the hub runs from, since that code is what answers them. They trust nothing the hub says until they have checked it.
 
@@ -15,15 +15,36 @@ Your machines trust each other, their keychains, and you carrying an invite line
 
 Your plans history across machines, with the keys for it, is the vault. Its data is encrypted with AES-256-GCM under an epoch key: 256 random bits that `renga hub init` makes for epoch 1. Each revocation and each `renga hub recovery rotate` starts a new epoch with a new key. New data is encrypted under the newest epoch this machine has verified, and older epoch keys stay with every remaining machine so old data still reads.
 
-Each enrolled machine is a device with two key pairs of its own: an Ed25519 pair that signs everything it sends, and an X25519 pair that receives epoch keys wrapped for it. The private keys never leave the machine through the hub. On macOS they sit in the login keychain under the service `renga`, generation 2's keychain service. Keys an earlier release left under the former service, generation 1's `skills-hub`, move there the first time the CLI reads them. When `renga` already holds a different pair, the CLI uses that pair and leaves the items under the former `skills-hub` service where they are. Elsewhere, or with `HUB_KEYS=file` in the environment, they are files under `~/.agents/hub/<device>/`, which the CLI refuses to use unless the directory and the files are readable by you alone. Key files are only as private as your disk: a backup or a Migration Assistant copy of your home directory carries them. The hub keeps each device's public keys and nothing else.
+Each device has two key pairs. It uses Ed25519 to sign messages and X25519 to receive wrapped epoch keys. The hub receives only the public keys.
+
+On macOS, the CLI stores the private keys in the login keychain under the service `renga`. On other systems, or when you set `HUB_KEYS=file`, it stores them under `~/.agents/hub/<device>/`. The CLI refuses to use the directory or files if anyone else can read them. A backup or a Migration Assistant copy of your home directory includes these key files.
 
 A device id is 128 random bits minted at enrollment, separate from the [machine](/workflow/machines) id, so a machine that joins again after a revocation is a new device.
 
-## Name Generations
+## Protocol names
 
-Every key the vault derives carries a label, every signature a domain, and every request header of the protocol's own a prefix, and the protocol has two complete sets of these names. Generation 1 is the set from before the project was called Renga: labels and signature domains shaped `skills-hub/<purpose>/v1`, request headers starting `x-skills-`, and the keychain service `skills-hub`. Generation 2 is the same set under `renga/<purpose>/v2`, `x-renga-` and the keychain service `renga`. Protocol 1 sent generation 1 headers and protocol 2 sends generation 2 headers. The hub and the CLI speak protocol 2 alone, `GET /v1/version` reports `2..2`, and the hub answers a request under `x-skills-protocol` with `hub speaks 2..2, this release speaks 1`.
+The hub and CLI use protocol 2. The first byte of each encrypted envelope and membership entry is `2`. The hub checks this byte at startup. The protocol adds the prefix `x-renga-` to its request and response headers.
 
-Each epoch has one generation, and every envelope and membership entry starts with a byte naming its own, which its encryption or its signature covers. The hub refuses an envelope whose generation is not its epoch's. A vault founded at generation 1 keeps that generation for every epoch it already has, and moves to generation 2 once, through one signed entry that starts a new epoch, as [Updating](/hub/setup#updating) describes. Nothing is rewritten in the move: events, files and entries the hub accepted under generation 1 keep their names, their signatures and their hashes, and every release reads them under generation 1 names. Events, files and entries sealed or signed after the move use generation 2. Lease keys do not move: they derive from the founding epoch's key, as [What Is Not Defended](#what-is-not-defended) says, under the generation 1 label.
+A distinct label for each purpose lets the CLI derive separate keys from the same secret.
+
+| Key purpose                                           | Label                   |
+| ----------------------------------------------------- | ----------------------- |
+| Encrypt events                                        | `renga/events/v2`       |
+| Encrypt blobs                                         | `renga/blobs/v2`        |
+| Encrypt device labels                                 | `renga/labels/v2`       |
+| Compute lease identifiers from the founding epoch key | `renga/leases/v2`       |
+| Wrap epoch keys for a recipient                       | `renga/wrap/v2`         |
+| Derive the recovery signing key                       | `renga/recover/sign/v2` |
+| Derive the recovery wrapping key                      | `renga/recover/wrap/v2` |
+
+Each signature covers a domain specific to the message type. For example, a signature on an event cannot authorize a membership change.
+
+| Signed message   | Domain             |
+| ---------------- | ------------------ |
+| Hub request      | `renga/request/v2` |
+| Join request     | `renga/join/v2`    |
+| Event            | `renga/event/v2`   |
+| Membership entry | `renga/entry/v2`   |
 
 ## Invites and the Fingerprint
 
@@ -37,13 +58,12 @@ Who belongs to the vault is an append only membership chain at the hub: one entr
 
 Each machine keeps a checkpoint in its store: the fingerprint, the head hash (the hash of the last entry it verified), the chain's length and the epoch. It accepts only a chain that extends that exact head, and it checks every signer's membership before it wraps a key or encrypts anything. A chain that is shorter than the checkpoint, as after a restore, is not trusted either: `renga hub sync` pushes the missing entries back, and `renga hub status` reports `offline: the hub holds <n> of this store's <m> chain entries` until it has. A chain that diverges from the checkpoint, a fork, prints `fork detected`, never `offline`, and stops syncing until you act.
 
-Every entry this machine had not seen before is printed by `renga hub sync`, `renga hub status` and the session brief:
+`renga hub sync`, `renga hub status`, and the session brief report entries this machine has verified but hasn't shown you yet. An offline machine learns about new entries when it reconnects. In this example, Studio Mac adds a device, revokes it, then rotates the recovery code.
 
 ```
 device MacBook added by Studio Mac
-epoch 3 started by Studio Mac
-vault now at generation 2
 device MacBook revoked by Studio Mac
+epoch 3 started by Studio Mac
 ```
 
 `renga hub status` prints the head hash on its `head` line. When the same line on two machines differs after both have synced, one of them is being shown a different history: compare them by eye whenever an entry you did not expect appears.
@@ -58,7 +78,7 @@ A revocation entry commits a cutoff: the sequence and hash of the last event of 
 
 ```
 $ renga hub revoke MacBook
-revoked MacBook, epoch 2, cutoff 6
+revoked MacBook, epoch 2, cutoff 0
 ```
 
 Events the revoked device wrote past its cutoff never apply on another machine, and the revoked device moves its own events past the cutoff into quarantine, pushed or not. They wait there until the machine joins again and you choose to publish them, as [Recovery](/hub/recovery#re-enrolling-a-revoked-machine) describes.
