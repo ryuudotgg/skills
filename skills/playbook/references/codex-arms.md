@@ -66,7 +66,7 @@ A fallback brings a clean context window and an adversarial brief, never a secon
 
 ## Transport
 
-For a standalone reader chosen by `renga arms resolve`, follow [Standalone readers](roles.md#standalone-readers). For other arms, pick the transport once per task, in this order. A Codex transport is either of the first two.
+For role decisions use [T3](t3.md) or [Standalone readers](roles.md#standalone-readers). Otherwise pick once per task. The first two transports run Codex.
 
 1. Harness delegation. Some harnesses run a Codex model as a child task of this thread through their own tool, and that comes first. It qualifies when it can run the tier's model at the tier's effort, starts the child in this checkout on its branch, runs it without sending approvals to the operator, and reports when the child finishes. Fire each exec arm through it, per **Through a harness**. An arm whose model it cannot run takes the CLI.
 2. The Codex CLI. Otherwise run `command -v codex` and fire arms per **Through the Codex CLI**.
@@ -128,16 +128,7 @@ The block ends every read only prompt on every transport: a harness child, a Cod
 
 ### T3 Code
 
-Call `orchestrator_capabilities` when the harness exposes T3 Code's tools, after the discovery T3's own instructions give for lazily loaded tools and ACP agents. T3 qualifies when it reports `runtimeMode` `auto` or `full-access`, `interactionMode` `default`, and a provider with `driverKind: "codex"` and `canRunChildTask: true`. A narrower parent cannot grant a child `auto`, and a Plan mode child plans instead of acting.
-
-The tool is `delegate_task`:
-
-- `target`: `{"providerInstanceId": "<that provider's id>", "model": "<model>", "options": {"reasoningEffort": "<effort>", "serviceTier": "<tier>"}}`, the tier from **Fast mode**.
-- `runtimeMode: "auto"` for every arm, read only or not. The child gets a workspace-write sandbox, and Codex's own reviewer answers its approval requests. Never `approval-required`. It is T3's only read-only sandbox, but it sends every compound or unlisted shell command to the operator, so the arm stalls on its first `git status`.
-- `title` and `clientRequestId`: the slug.
-- `mode`: the owner omits it, which leaves it async. T3 steers the completion notice into a running turn or opens the next turn with it. The notice carries no result, so read it with `task_status`. A Claude Task subagent passes `mode: "wait"` and `timeoutMs: 3600000`. On `waitTimedOut`, it reads `task_status` once, takes a terminal result as the arm's output, and otherwise reports the arm as still running with its `taskId`.
-
-The output is the `summary` that `task_status` returns once the task is terminal, and a failed task carries the provider error there. Read the child's transcript with `t3_thread_read` on its `childThreadId`.
+Follow [Choose a T3 child](t3.md) for discovery, launch arguments and completion. Keep the read only block above in each reader brief.
 
 ## Through the Codex CLI
 

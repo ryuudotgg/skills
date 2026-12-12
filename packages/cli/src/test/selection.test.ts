@@ -260,6 +260,7 @@ describe("selection", () => {
     "skills/playbook/references/codex-arms.md",
     "skills/playbook/references/opencode-arms.md",
     "skills/playbook/references/claude.md",
+    "skills/playbook/references/t3.md",
     "CONTRIBUTING.md",
     "apps/hub/package.json",
     "apps/dashboard/package.json",
@@ -664,6 +665,7 @@ describe("process tests", () => {
   test.each([
     "arms.test.ts",
     "arms-standalone.test.ts",
+    "arms-t3.test.ts",
     "hub/enroll.test.ts",
     "release/release.test.ts",
     "evals/gh-fake.test.ts",

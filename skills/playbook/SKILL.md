@@ -82,7 +82,7 @@ Delegate when parallel or isolated workstreams can proceed independently, or whe
 
 Any subagent you spawn inside a playbook step is `subagent_type: "playbook-agent"`. Routed skills (how, interrogate, architect, blast-radius, no-comments) set their own; do not override those.
 
-Every Task call: `run_in_background: true` and file pointers, not inlined context. Name a `model` per role unless the agent's frontmatter pins one or a routed skill settles it. Never an `isolation` parameter or a worktree. Scratch under `/tmp/`. `readonly` is not a parameter, so state read only in the prompt.
+Outside T3, every Task call: `run_in_background: true` and file pointers, not inlined context. Name a `model` per role unless the agent's frontmatter pins one or a routed skill settles it. Never an `isolation` parameter or a worktree. Scratch under `/tmp/`. `readonly` is not a parameter, so state read only in the prompt.
 
 - Prose, judgment, taste, cross-cutting design, gnarly concurrency, subtle algorithms, vague briefs → `fable-judgment`.
 - Second opinion → `opus-review`, and the review arm on the diff. The review arm's family is what makes the pair independent: while the lead runs Opus, `opus-review` is that same model, so it brings a clean context window and not a second family.
@@ -90,7 +90,9 @@ Every Task call: `run_in_background: true` and file pointers, not inlined contex
 
 ### Codex arms
 
-Codex tiers (luna, terra, sol, astra) are not Task models. When the harness can run a Codex model as a child task itself, such as T3 Code's `delegate_task`, a Codex arm is that child task. Otherwise it is one background Bash call to the Codex CLI, then a Read of its output file. Read `references/codex-arms.md` before firing one. It picks the transport once per task and holds the tier table, the invocations and the rules.
+In T3, follow [Choose a T3 child](references/t3.md) for role decisions. Use the returned launch, including its speed settings. A missing T3 route never falls back to a CLI.
+
+Outside T3, Codex tiers (luna, terra, sol, astra) are not Task models. When the harness can run a Codex model as a child task itself, a Codex arm is that child task. Otherwise it is one background Bash call to the Codex CLI, then a Read of its output file. Read `references/codex-arms.md` before firing one. It picks the transport once per task and holds the tier table, the invocations and the rules.
 
 The operator's roster, read with `bin/renga arms` per `references/codex-arms.md` **Roster**, decides which families an arm may use, and a panel's seats follow its **Panels** subsection.
 
@@ -98,9 +100,7 @@ The operator's roster, read with `bin/renga arms` per `references/codex-arms.md`
 
 Run `bin/renga fast-mode` by its absolute path once per task. Its `codex=` line is for Codex arms, per `references/codex-arms.md`. Its `claude=` line is for Claude arms, and the Task tool has no switch for it: a Task subagent runs however the session runs.
 
-With `claude=yes`, a Claude arm whose model the harness can run in fast mode goes through harness delegation instead of Task. T3 Code qualifies under the conditions `references/codex-arms.md` gives for **T3 Code**, with a provider of `driverKind: "claudeAgent"` and `canRunChildTask: true` that lists the arm's model with a `fastMode` option. `opus` means the newest Opus it lists, and `inherit` means the lead's own model. Fire it with `delegate_task`, `target` `{"providerInstanceId": "<that provider's id>", "model": "<model>", "options": {"effort": "<the agent's effort>", "fastMode": true}}`, and every other field and rule the **T3 Code** subsection sets for an arm. The prompt opens with the body of the agent's file under `agents/`, then the brief. An arm whose model lists no `fastMode`, such as `fable-judgment`, stays a Task spawn. Where no harness qualifies, spawn it with Task and say in the reply that fast mode did not reach it.
-
-With `claude=no`, a Claude child fired through a harness passes `fastMode: false`.
+Outside T3, with `claude=yes`, use harness delegation for a Claude model that supports fast mode. Otherwise spawn it with Task and report when fast mode did not reach it. With `claude=no`, pass `fastMode: false` when the harness supports it.
 
 ## Writing the reply
 
