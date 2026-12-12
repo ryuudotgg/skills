@@ -159,3 +159,14 @@ export function response(snapshot: Snapshot | PullRequest): string {
     data: { repository: { pullRequest: "pr" in snapshot ? snapshot.pr : snapshot } },
   });
 }
+
+export function withNullSuites(stdout: string): string {
+  const data = JSON.parse(stdout);
+  for (const { commit } of data.data.repository.pullRequest.commits.nodes) {
+    const suites = commit.checkSuites;
+    if (suites === null) continue;
+    suites.nodes = [null, ...suites.nodes.flatMap((suite: unknown) => [suite, null])];
+  }
+
+  return JSON.stringify(data);
+}

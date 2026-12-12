@@ -80,8 +80,13 @@ export async function readPullRequest(
   if (response.stderr) stderr(response.stderr);
 
   const data = parse(response.stdout);
+  const pr = pullRequest(data);
+  for (const { commit } of pr.commits.nodes)
+    if (Array.isArray(commit.checkSuites?.nodes))
+      commit.checkSuites.nodes = commit.checkSuites.nodes.filter((suite) => suite !== null);
+
   const viewer = data.data?.viewer?.login;
-  return { pr: pullRequest(data), viewer: typeof viewer === "string" ? viewer : null };
+  return { pr, viewer: typeof viewer === "string" ? viewer : null };
 }
 
 export async function readEarlier<Node>(

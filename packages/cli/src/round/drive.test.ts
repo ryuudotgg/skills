@@ -9,7 +9,7 @@ import type { Commit, PullRequest } from "./types.ts";
 import { runDrive, type DriveDeps } from "./drive.ts";
 import { clampTimeout } from "./round.ts";
 import { storedEvents } from "../test/stored-events.ts";
-import { failure, fixture, success } from "./fixtures.ts";
+import { failure, fixture, success, withNullSuites } from "./fixtures.ts";
 
 const temporaries: string[] = [];
 
@@ -1063,6 +1063,32 @@ for (const [activity, ending, suites] of [
     expect(result.stdout).toBe(
       `${ending ? "refused" : "handoff"}\na done\nr done\ndone\n#18 green head\n${ending ?? ""}`,
     );
+  });
+
+for (const [at, ending] of [
+  ["2026-11-09T09:59:00Z", "#18 green head\n"],
+  ["2026-11-09T10:05:00Z", "#18 human sam commented\n"],
+] as const)
+  test(`null check suites after green preserve the decision for a comment at ${at}`, async () => {
+    const drive = async (withNulls: boolean) => {
+      const value = setup();
+      humanPr(value, { login: "sam", at });
+      const gh = value.deps.gh;
+      let reads = 0;
+      value.deps.gh = async (args, deadline) => {
+        const result = await gh(args, deadline);
+        reads++;
+        return withNulls && reads === 2 ? success(withNullSuites(result.stdout)) : result;
+      };
+
+      const result = await runDrive(["18", "feat/topic"], value.deps);
+      return { result, reads };
+    };
+
+    const clean = await drive(false);
+    expect(clean.reads).toBe(2);
+    expect(clean.result.stdout).toEndWith(ending);
+    expect(await drive(true)).toEqual(clean);
   });
 
 test("the operator's own comment on a teammate's PR leaves handoff", async () => {

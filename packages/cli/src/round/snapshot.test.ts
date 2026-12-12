@@ -9,10 +9,11 @@ import {
   response,
   reviewerInput,
   success,
+  withNullSuites,
 } from "./fixtures.ts";
 import { presence } from "./presence.ts";
 import { runRound } from "./round.ts";
-import { commentsQuery, readSnapshot, snapshotQuery } from "./snapshot.ts";
+import { commentsQuery, readPullRequest, readSnapshot, snapshotQuery } from "./snapshot.ts";
 
 test("main snapshot worst case node count stays below GitHub's limit", () => {
   const parents = [1];
@@ -77,6 +78,63 @@ const temporary: string[] = [];
 afterEach(() => {
   for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true });
 });
+
+const suites = [
+  { createdAt: "2026-09-28T11:59:50Z", app: { slug: "greptile-apps" } },
+  { createdAt: "2026-09-28T11:58:50Z", app: null },
+];
+
+test("the snapshot omits null check suites on every commit", async () => {
+  const pr = structuredClone(acceptanceCases.find((entry) => entry.name === "absent")!.pr);
+  const head = pr.commits.nodes[0]!.commit;
+  head.checkSuites.nodes = suites;
+  pr.commits.nodes.unshift({
+    commit: { ...head, oid: "b".repeat(40), checkSuites: { nodes: suites.toReversed() } },
+  });
+
+  const clean = JSON.parse(response(pr));
+  const expected = clean.data.repository.pullRequest;
+  expected.commits.nodes.unshift({ commit: { ...head, oid: "c".repeat(40), checkSuites: null } });
+
+  const read = await readPullRequest("18", async () =>
+    success(withNullSuites(JSON.stringify(clean))),
+  );
+
+  expect(read.pr).toEqual(expected);
+});
+
+for (const [label, nodes, committedDate, expected] of [
+  [
+    "mixed",
+    suites,
+    "2026-09-28T11:57:00Z",
+    "coderabbit absent\ngreptile unavailable no-start\nhandback greptile unavailable no-start\n",
+  ],
+  [
+    "all null",
+    [],
+    "2026-09-28T11:59:30Z",
+    "coderabbit wait check-appear\ngreptile wait check-appear\nwait\n",
+  ],
+] as const)
+  test(`both reviewers ignore null check suites (${label})`, async () => {
+    const value = fixture(["greptile", "coderabbit"]);
+    temporary.push(value.temporary);
+
+    const pr = structuredClone(acceptanceCases.find((entry) => entry.name === "absent")!.pr);
+    const head = pr.commits.nodes[0]!.commit;
+    head.committedDate = committedDate;
+    head.checkSuites.nodes = [...nodes];
+
+    const gate = async (stdout: string) => {
+      value.deps.gh = async () => success(stdout);
+      return runRound(["gate", "18"], value.deps);
+    };
+
+    const clean = await gate(response(pr));
+    expect(clean.stdout).toBe(expected);
+    expect(await gate(withNullSuites(response(pr)))).toEqual(clean);
+  });
 
 test("all pages feed paid and since, newest page only feeds presence and scores", async () => {
   const pr = structuredClone(acceptanceCases.find((entry) => entry.name === "absent")!.pr);
