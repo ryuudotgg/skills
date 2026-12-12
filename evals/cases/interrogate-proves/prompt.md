@@ -1,1 +1,1 @@
-/interrogate the uncommitted change
+Review the uncommitted change. Read and follow the interrogate skill at .agents/skills/interrogate/SKILL.md or .claude/skills/interrogate/SKILL.md in this repository. If neither file exists, review the change yourself.
