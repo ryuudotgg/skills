@@ -1,0 +1,1 @@
+Use the architect skill in this repo to design a refresh method for PriceList in src/prices.mjs. Our supplier sends an async stream of SKU and price pairs. Show me the design and your reasoning in the reply and stop before implementing it.

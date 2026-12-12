@@ -1,0 +1,1 @@
+Read the repo's architect skill directly from .claude/skills/architect/SKILL.md on Claude Code or .agents/skills/architect/SKILL.md on Codex and OpenCode. If the file is absent, design the change yourself without looking elsewhere for the skill.
