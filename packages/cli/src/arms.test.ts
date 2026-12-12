@@ -613,6 +613,11 @@ test("saved grants stay narrow and invalid or conflicting tokens grant no access
     "codex:*",
     "codex:gpt,",
     "codex:unknown",
+    "codex:gpt,gpt",
+    "codex:gpt codex:gpt",
+    "codex:future codex:gpt",
+    "codex:gpt codex:",
+    "codex codex:*",
     "codex:gpt codex:claude",
     "codex codex:claude",
     "opencode sol=vendor/main opencode:gpt",
@@ -629,6 +634,58 @@ test("saved grants stay narrow and invalid or conflicting tokens grant no access
 
   env.RENGA_CONF = temporary;
   expect(decide("review").target).toBeNull();
+});
+
+test("a family grant applies only on its provider, including after a lead switch", () => {
+  const gateway = (model: string): Candidate => ({
+    ...candidate({ provider: "opencode", instance: "other", model }),
+    enforcement: "permissions",
+  });
+
+  const gpt = gateway("vendor/" + sol.model);
+  const allowed = candidate(gemini);
+  const denied = [
+    candidate(sol),
+    gateway(gemini.model),
+    candidate({ ...gemini, model: sol.model }),
+  ];
+
+  const candidates = [...denied, allowed, gpt];
+  writeFileSync(conf, "ARMS_ROSTER=opencode:gpt antigravity:gemini\n");
+  expect(decide("review", { candidates })).toMatchObject({ target: gemini, effort: "high" });
+  expect(decide("review", { candidates, lead: gemini })).toMatchObject({
+    target: { instance: gpt.instance, model: gpt.model },
+    effort: "high",
+  });
+
+  expect(decide("review", { candidates: denied }).target).toBeNull();
+  expect(decide("review", { candidates: [{ ...allowed, enabled: false }] }).target).toBeNull();
+  expect(decide("review", { candidates: [gateway("vendor/gpt-future")] }).reason).toContain(
+    "unsupported model profile",
+  );
+
+  for (const conflict of [
+    "opencode:gpt sol=bad",
+    "opencode:gpt sol=vendor/main",
+    "opencode sol=vendor/main opencode:*",
+    "opencode:gpt opencode:gemini",
+  ]) {
+    writeFileSync(conf, `ARMS_ROSTER=${conflict} antigravity:gemini\n`);
+    expect(serializeRoster(readArms(env).roster)).toBe("antigravity:gemini");
+  }
+});
+
+test("a recognized family without an automatic profile stays inactive with a reason", async () => {
+  writeFileSync(conf, "ARMS_ROSTER=opencode:glm\n");
+  const result = await arms();
+  expect(result.stdout).toContain("grant=opencode:glm");
+  expect(result.stderr).toContain("opencode:glm inactive");
+  const glm: Candidate = {
+    ...candidate({ provider: "opencode", instance: "oc", model: "vendor/glm-5.3" }),
+    enforcement: "permissions",
+  };
+
+  expect(decide("review", { candidates: [glm] }).target).toBeNull();
 });
 
 test("a legacy pin requires its exact model, advertised variant, quality and permission set", () => {
@@ -690,6 +747,9 @@ test("the installed facts example resolves using the default roster", async () =
 });
 
 test("the roster round trips provider grants without broadening legacy access", async () => {
+  const mixed = "claude codex opencode:claude,gpt antigravity:gemini";
+  expect(serializeRoster(parseRoster(mixed).roster)).toBe(mixed);
+
   const value = "claude codex:claude,gpt opencode:gemini";
   writeFileSync(conf, `ARMS_ROSTER=${value}\nARMS_IMPLEMENTATION=codex\n`);
   const saved = readArms(env);

@@ -1,6 +1,8 @@
 import {
   armTiers,
   armsFrom,
+  automaticFamilies,
+  providers,
   type Lineage,
   type OpencodeModel,
   type Roster,
@@ -104,10 +106,9 @@ function mappedTier(roster: Roster, requested: Tier) {
 }
 
 function permitted(roster: Roster, name: string, family: Lineage) {
-  if (name === "claude" && roster.families.includes(name) && family === "claude") return true;
-  if (name === "codex" && roster.families.includes(name) && family === "gpt") return true;
-  return Object.entries(roster.grants ?? {}).some(
-    ([key, allowed]) => key === name && allowed.includes(family),
+  const key = providers.find((provider) => provider === name);
+  return (
+    key !== undefined && family !== "unknown" && automaticFamilies(roster, key).includes(family)
   );
 }
 

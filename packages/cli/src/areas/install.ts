@@ -163,7 +163,10 @@ export const install: Area = {
       ],
       async run(_args) {
         const { armFamilies, grantTokens, readArms, tierTokens } = await import("../arms.ts");
+        const { inactiveGrants } = await import("../arm-profiles.ts");
         const { roster, implementation, notes } = readArms(process.env);
+        notes.push(...inactiveGrants(roster));
+
         for (const family of armFamilies.filter((family) => roster.families.includes(family))) {
           const cli = Bun.which(family, { PATH: process.env.PATH ?? "" }) ? "yes" : "no";
           const tiers = family === "opencode" ? tierTokens(roster) : [];

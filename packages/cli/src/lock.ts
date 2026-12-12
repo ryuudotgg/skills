@@ -15,6 +15,16 @@ function flock(descriptor: number, operation: number): boolean {
   return libc.flock(descriptor, operation) === 0;
 }
 
+export function withDirectoryLockSync(path: string, write: () => boolean): boolean {
+  const descriptor = openSync(path, "r");
+  try {
+    if (!flock(descriptor, LOCK_EX | LOCK_NB)) throw new Error(`cannot lock ${path} for writing`);
+    return write();
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 export async function tryLock<T>(
   path: string,
   run: (descriptor: number) => T | Promise<T>,

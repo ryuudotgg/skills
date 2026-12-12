@@ -92,22 +92,24 @@ Fast mode for a wave thread follows `CLAUDE_FAST_MODE` or `CODEX_FAST_MODE` by t
 
 ## Arm Roster
 
-`ARMS_ROSTER` in `renga.conf` selects the arm families for delegated work. Without the key, the default is Claude and Codex. OpenCode is opt in. The installer asks for the roster after optional skills and reviewers, before rule levels, and keeps the saved choices on reruns. Non-terminal runs leave the roster unchanged unless you pass `--arms`.
+`ARMS_ROSTER` in `renga.conf` limits delegation by provider and model family. With no key, `claude codex` allows Claude through Claude and GPT through Codex. An empty row allows no delegation. The lead can work directly regardless of the roster.
 
-The value is a space-separated list of `claude`, `codex`, `opencode` and `<tier>=<provider/model>[#variant]` tokens. Tiers are `luna`, `terra`, `sol` and `astra`. OpenCode requires a `sol` model. Other tiers are optional. A missing tier takes the nearest configured tier above it, but `astra` serves critical work only. Tier tokens require `opencode` in the roster.
+For automatic selection, use one `provider:family,family` list per provider. For example, `codex:gpt,claude opencode:gpt antigravity:gemini` allows Claude only through Codex. Antigravity requires T3. Renga selects a supported model and effort from the available routes. Installing a CLI or switching the lead grants no access.
+
+To pin exact OpenCode models, use `opencode` with `<tier>=<provider/model>[#variant]` tokens instead of an automatic OpenCode list. Tiers are `luna`, `terra`, `sol` and `astra`. OpenCode requires a `sol` model. Other tiers are optional. A missing tier takes the nearest configured tier above it, but `astra` serves critical work only. Tier tokens require `opencode` in the roster.
 
 ```
 ARMS_ROSTER=claude opencode terra=opencode-go/glm-5.3#high sol=opencode-go/kimi-k3#max
 ```
 
-`--arms <value>` or `--arms=<value>` replaces the whole roster and skips the roster questions. At a terminal the installer can still ask you to confirm weakening rule changes. Empty or repeated flags are usage errors. OpenCode choices must match the local `opencode models` and `opencode api model.list` catalog. Invalid choices fail before the installer writes anything.
+`--arms <value>` or `--arms=<value>` replaces the whole roster and skips the roster questions. At a terminal the installer can still ask you to confirm weakening rule changes. Empty or repeated flags are usage errors. New OpenCode pins must match the local `opencode models` and `opencode api model.list` catalog. Invalid choices fail before the installer writes anything.
 
 ```bash
 ./install.sh --arms "claude codex"
 ./install.sh --arms "claude opencode sol=opencode-go/kimi-k3#max"
 ```
 
-`renga arms` prints one line per chosen family, including whether its CLI is on `PATH`. It prints only explicitly configured OpenCode tiers, in `luna terra sol astra` order. A last line names who writes the code. For example:
+`renga arms` prints automatic lists as `grant=<provider>:<families>`. It also prints CLI availability for the original Claude and Codex families when allowed through their own providers, and for pinned OpenCode models. It prints only explicitly configured OpenCode tiers, in `luna terra sol astra` order. A last line names who writes the code. For example:
 
 ```
 claude cli=yes
@@ -115,7 +117,9 @@ opencode cli=yes terra=opencode-go/glm-5.3#high sol=opencode-go/kimi-k3#max
 implementation=lead
 ```
 
-Malformed saved tokens are skipped with `arms: ` notes on stderr. A repeated key uses its first row. Without `opencode` on `PATH`, the interactive option is disabled and any saved OpenCode choices stay unchanged. A catalog read failure, or a catalog command that runs past 15 seconds, also keeps saved OpenCode choices. A malformed line elsewhere in `renga.conf` does not change the roster `renga arms` reads.
+The first roster row wins. `renga arms` reports invalid entries on stderr. Repeated family lists and conflicting choices disable delegation through that provider. Other valid grants still apply.
+
+Reruns keep saved choices. Only editing pins needs the local OpenCode catalog. Missing models and variants stay pinned until you change them. Noninteractive runs leave the roster unchanged unless you pass `--arms`.
 
 ## Implementation Arm
 
