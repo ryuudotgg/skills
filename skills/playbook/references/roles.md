@@ -6,7 +6,7 @@ Run `../bin/renga arms resolve <role> --facts` by absolute path. Send one JSON o
 
 Only the saved `ARMS_ROSTER` grants access. An absent row allows Claude through Claude and GPT through Codex. An empty row grants no access. A token such as `codex:gpt,claude` allows both families on that provider alone. Use one list per provider. Keep exact OpenCode tier pins separate from automatic grants on that provider.
 
-Plain `renga arms` lists automatic grants as `grant=<provider>:<families>`. Callers without session facts use only the legacy family lines. A grant adds a legacy line only if it permits that family's original models. Use `--arms` at setup to change a roster with grants.
+Plain `renga arms` lists automatic grants as `grant=<provider>:<families>`. Callers without session facts use only the legacy family lines. A grant adds a legacy line only if it permits that family's original models. Change grants in the installer or replace the whole roster with `--arms`. A host without session facts cannot use a grant outside the legacy lines.
 
 ## Session facts
 

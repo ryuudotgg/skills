@@ -1,15 +1,22 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
-  armFamilies,
-  defaultRoster,
+  automaticFamilies,
+  bareFamilies,
+  lineages,
+  parseRoster,
+  providers,
   readOpencodeCatalog,
   rosterChange,
   rosterFrom,
-  type Family,
+  serializeRoster,
+  tierTokens,
+  type ModelFamily,
+  type Provider,
   type OpencodeCatalog,
   type Roster,
 } from "../arms.ts";
+import { automaticProfiles, inactiveGrants } from "../arm-profiles.ts";
 import { extensionVerdict, lines, type DeliveryConfig, type DeliveryMode } from "../delivery.ts";
 import { levelsFor, overrideKey, readRuleGroups, type RuleGroup } from "../deny-set.ts";
 import { tilde } from "../terminal.ts";
@@ -313,7 +320,7 @@ async function promptRules(
   config: DeliveryConfig,
   mode: DeliveryMode,
   preview: RulesPreview,
-  arms: Roster,
+  arms: Roster | undefined,
   autoUpdate: AutoUpdate,
 ): Promise<
   | Pick<Choices, "rules" | "confirmed" | "codexConfirmed" | "opencodeConfirmed" | "hooksConfirmed">
@@ -417,7 +424,7 @@ async function promptRules(
     (line, index) => !overrides.includes(line) || previous.indexOf(line) !== index,
   );
 
-  const armsRows = rosterChange(config.content, arms) ?? [];
+  const armsRows = arms ? (rosterChange(config.content, arms) ?? []) : [];
   const armsChanged = armsRows.length > 0;
   const autoUpdateRows = autoUpdateChange(config.content, autoUpdate) ?? [];
 
@@ -540,60 +547,25 @@ async function promptRules(
   };
 }
 
-async function promptArms(clack: Clack, config: DeliveryConfig): Promise<Roster | undefined> {
-  const saved = rosterFrom(config);
-  for (const note of saved.notes) clack.log.warn(note);
+const providerNames = {
+  claude: "Claude",
+  codex: "Codex",
+  opencode: "OpenCode",
+  antigravity: "Antigravity",
+};
 
-  if (saved.roster.grants) {
-    clack.log.info("Keeping the saved provider grants. Use --arms to change this roster.");
-    return saved.roster;
-  }
-
-  const available = Boolean(Bun.which("opencode", { PATH: process.env.PATH ?? "" }));
-  const families = await clack.multiselect<Family>({
-    message: "Arms for delegated work",
-    options: armFamilies.map((family) => ({
-      value: family,
-      label: { claude: "Claude", codex: "Codex", opencode: "OpenCode" }[family],
-      ...(family === "opencode" && !available
-        ? { disabled: true, hint: "opencode is not on PATH" }
-        : {}),
-    })),
-    initialValues: saved.roster.families.length ? saved.roster.families : defaultRoster.families,
-    required: true,
-  });
-
-  if (clack.isCancel(families)) return undefined;
-
-  const roster: Roster = { families, opencode: {} };
-  if (!available) {
-    if (saved.roster.families.includes("opencode")) {
-      clack.log.info("opencode is not on PATH, keeping the saved OpenCode roster");
-      if (!roster.families.includes("opencode")) roster.families.push("opencode");
-      roster.opencode = saved.roster.opencode;
-    }
-
-    return roster;
-  }
-
-  if (!families.includes("opencode")) return roster;
-
+async function promptPins(clack: Clack, saved: Roster) {
   let catalog: OpencodeCatalog;
   try {
     catalog = await readOpencodeCatalog(process.env);
   } catch (error) {
-    clack.log.warn(
-      `${(error as Error).message}, ${saved.roster.families.includes("opencode") ? "keeping the saved OpenCode roster" : "OpenCode not added"}`,
-    );
-
-    if (saved.roster.families.includes("opencode")) roster.opencode = saved.roster.opencode;
-    else roster.families = families.filter((family) => family !== "opencode");
-
-    return roster.families.length ? roster : saved.roster;
+    clack.log.error(`${(error as Error).message}. Installation cancelled, no pins changed.`);
+    return undefined;
   }
 
+  const pins: Roster["opencode"] = {};
   for (const tier of ["sol", "terra", "luna", "astra"] as const) {
-    const previous = saved.roster.opencode[tier];
+    const previous = saved.opencode[tier];
     const options = [
       ...(tier === "sol"
         ? []
@@ -603,51 +575,155 @@ async function promptArms(clack: Clack, config: DeliveryConfig): Promise<Roster 
               label:
                 tier === "astra"
                   ? "none"
-                  : `none, ${tier === "luna" && roster.opencode.terra ? "terra" : "sol"} serves it`,
+                  : `none, ${tier === "luna" && pins.terra ? "terra" : "sol"} serves it`,
             },
           ]),
       ...catalog.map(({ model }) => ({ value: model, label: model })),
     ];
 
     if (previous && !catalog.some(({ model }) => model === previous.model))
-      clack.log.warn(`OpenCode ${tier} model ${previous.model} is no longer in the catalog`);
+      options.push({ value: previous.model, label: `${previous.model} (saved, unavailable)` });
 
     const model = await clack.select({
       message: `OpenCode ${tier} model`,
       options,
-      initialValue: options.some(({ value }) => value === previous?.model)
-        ? previous!.model
-        : options[0]!.value,
+      initialValue: previous?.model ?? options[0]!.value,
     });
 
     if (clack.isCancel(model)) return undefined;
     if (!model) continue;
 
-    const variants = catalog.find((entry) => entry.model === model)!.variants;
-    const variant = variants.length
-      ? await clack.select({
-          message: `OpenCode ${tier} variant`,
-          options: [
-            ...variants.map((value) => ({ value, label: value })),
-            { value: "", label: "model default" },
-          ],
-          initialValue:
-            previous?.model !== model
-              ? variants[0]
-              : previous.variant === undefined
-                ? ""
-                : variants.includes(previous.variant)
-                  ? previous.variant
-                  : variants[0],
-        })
-      : undefined;
+    const entry = catalog.find((entry) => entry.model === model);
+    if (!entry && previous) {
+      pins[tier] = previous;
+      continue;
+    }
+
+    const variants = entry?.variants ?? [];
+    const savedVariant = previous?.model === model ? previous.variant : undefined;
+    const missing = savedVariant && !variants.includes(savedVariant);
+
+    const variant =
+      variants.length || missing
+        ? await clack.select({
+            message: `OpenCode ${tier} variant`,
+            options: [
+              ...variants.map((value) => ({ value, label: value })),
+              ...(missing
+                ? [{ value: savedVariant, label: `${savedVariant} (saved, unavailable)` }]
+                : []),
+              { value: "", label: "No variant pin" },
+            ],
+            initialValue: savedVariant ?? "",
+          })
+        : undefined;
 
     if (clack.isCancel(variant)) return undefined;
 
-    roster.opencode[tier] = { model, ...(variant ? { variant } : {}) };
+    pins[tier] = { model, ...(variant ? { variant } : {}) };
   }
 
-  return roster;
+  return pins;
+}
+
+async function promptArms(
+  clack: Clack,
+  config: DeliveryConfig,
+): Promise<Pick<Choices, "arms"> | undefined> {
+  const { roster: saved, notes } = rosterFrom(config);
+  for (const note of notes) clack.log.warn(note);
+
+  const initialValues = providers.filter(
+    (name) => automaticFamilies(saved, name).length || (name === "opencode" && saved.opencode.sol),
+  );
+
+  const selected = await clack.multiselect<Provider>({
+    message: "Arms for delegated work",
+    options: providers.map((value) => ({
+      value,
+      label: providerNames[value],
+      hint: value === "antigravity" ? "T3 only" : undefined,
+    })),
+    initialValues,
+    required: false,
+  });
+
+  if (clack.isCancel(selected)) return undefined;
+
+  const tokens: string[] = [];
+
+  let pinned: Roster["opencode"] = {};
+  for (const provider of selected) {
+    if (provider === "opencode") {
+      const mode = await clack.select({
+        message: "OpenCode selection",
+        options: [
+          ...(saved.opencode.sol
+            ? [{ value: "keep", label: `Keep pins (${tierTokens(saved).join(" ")})` }]
+            : []),
+          { value: "auto", label: "Automatic by family" },
+          {
+            value: "pin",
+            label: "Pick pins from the local catalog",
+            disabled: !Bun.which("opencode", { PATH: process.env.PATH ?? "" }),
+            hint: "requires the OpenCode CLI",
+          },
+        ],
+      });
+
+      if (clack.isCancel(mode)) return undefined;
+
+      if (mode !== "auto") {
+        const pins = mode === "keep" ? saved.opencode : await promptPins(clack, saved);
+        if (!pins) return undefined;
+
+        pinned = pins;
+        tokens.push(serializeRoster({ families: ["opencode"], opencode: pins }));
+        continue;
+      }
+    }
+
+    const previous = automaticFamilies(saved, provider);
+    const bare = provider === "claude" || provider === "codex" ? bareFamilies[provider] : undefined;
+    const families = await clack.multiselect<ModelFamily>({
+      message: `Allow through ${providerNames[provider]} (automatic)`,
+      options: lineages
+        .filter((value) => automaticProfiles.has(value) || previous.includes(value))
+        .map((value) => ({
+          value,
+          label: automaticProfiles.has(value) ? value : `${value} (inactive)`,
+        })),
+      initialValues: previous.length || !bare ? previous : [bare],
+      required: true,
+    });
+
+    if (clack.isCancel(families)) return undefined;
+
+    const shorthand = !saved.grants?.[provider] && families.length === 1 && families[0] === bare;
+    tokens.push(shorthand ? provider : `${provider}:${families.join(",")}`);
+  }
+
+  const { roster, notes: errors } = parseRoster(tokens.join(" "));
+  if (tokens.length && (errors.length || !isDeepStrictEqual(roster.opencode, pinned))) {
+    clack.log.error("Cannot save these choices in ARMS_ROSTER. Installation cancelled.");
+    return undefined;
+  }
+
+  const summary = providers.flatMap((provider) => {
+    const families = automaticFamilies(roster, provider);
+    return families.length ? [`${providerNames[provider]} automatic: ${families.join(", ")}`] : [];
+  });
+
+  if (roster.opencode.sol) summary.push(`OpenCode pinned: ${tierTokens(roster).join(" ")}`);
+  clack.note(summary.join("\n") || "No delegated work", "Delegation");
+
+  for (const note of inactiveGrants(roster)) clack.log.warn(note);
+
+  if (serializeRoster(roster) === serializeRoster(saved)) return {};
+  if (notes.length > config.notes.length)
+    clack.log.warn("Saving these choices replaces all previous roster entries.");
+
+  return { arms: roster };
 }
 
 async function askHub(clack: Clack): Promise<HubSetup | "later" | undefined> {
@@ -817,8 +893,15 @@ export async function promptChoices(
 
   const hub = asked === "later" ? undefined : asked;
 
-  const arms = await promptArms(clack, config);
-  if (!arms) return undefined;
+  const delegation = await promptArms(clack, config);
+  if (!delegation) return undefined;
+
+  const { arms } = delegation;
+  if (arms && !preview) {
+    clack.note(`ARMS_ROSTER=${serializeRoster(arms)}`, "Changes");
+    const confirmed = await clack.confirm({ message: "Apply delegation changes?" });
+    if (clack.isCancel(confirmed) || !confirmed) return undefined;
+  }
 
   const rules = preview
     ? await promptRules(clack, readRuleGroups(root), config, mode, preview, arms, autoUpdate)

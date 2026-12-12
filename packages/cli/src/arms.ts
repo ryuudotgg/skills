@@ -15,13 +15,15 @@ export type Tier = (typeof armTiers)[number];
 export type OpencodeModel = { model: string; variant?: string };
 
 export const lineages = ["claude", "gpt", "gemini", "glm"] as const;
-export type Lineage = (typeof lineages)[number] | "unknown";
-const providers = [...armFamilies, "antigravity"] as const;
-type Provider = (typeof providers)[number];
+export type ModelFamily = (typeof lineages)[number];
+export type Lineage = ModelFamily | "unknown";
+export const providers = [...armFamilies, "antigravity"] as const;
+export type Provider = (typeof providers)[number];
+export const bareFamilies = { claude: "claude", codex: "gpt" } as const;
 export type Roster = {
   families: Family[];
   opencode: Partial<Record<Tier, OpencodeModel>>;
-  grants?: Partial<Record<Provider, string[]>>;
+  grants?: Partial<Record<Provider, ModelFamily[]>>;
 };
 
 export type OpencodeCatalog = { model: string; variants: string[] }[];
@@ -48,6 +50,15 @@ export function tierTokens(roster: Roster): string[] {
   });
 }
 
+export function automaticFamilies(roster: Roster, provider: Provider): ModelFamily[] {
+  const grant = roster.grants?.[provider];
+  if (grant) return grant;
+  if (provider === "claude" || provider === "codex")
+    return roster.families.includes(provider) ? [bareFamilies[provider]] : [];
+
+  return [];
+}
+
 export function grantTokens(roster: Roster): string[] {
   return providers.flatMap((provider) => {
     const families = roster.grants?.[provider];
@@ -66,15 +77,18 @@ export function serializeRoster(roster: Roster): string {
 export function parseRoster(value: string): { roster: Roster; notes: string[] } {
   const roster: Roster = { families: [], opencode: {} };
   const notes: string[] = [];
-  const automatic = new Map<Provider, string[]>();
+  const automatic = new Map<Provider, ModelFamily[]>();
+
+  let hasTier = false;
   for (const token of value.split(/\s+/).filter(Boolean)) {
     const provider = providers.find((name) => token.startsWith(name + ":"));
     if (provider) {
       const families = token.slice(provider.length + 1).split(",");
       const valid = lineages.filter((name) => families.includes(name));
-      if (valid.length !== families.length)
-        notes.push(`${token} is not a valid family list, skipped`);
-      else if (automatic.has(provider)) {
+      if (valid.length !== families.length) {
+        notes.push(`${token} is not a valid family list for this version, skipped`);
+        automatic.set(provider, []);
+      } else if (automatic.has(provider)) {
         notes.push(`${provider} has repeated family lists, skipped`);
         automatic.set(provider, []);
       } else automatic.set(provider, valid);
@@ -92,6 +106,7 @@ export function parseRoster(value: string): { roster: Roster; notes: string[] } 
 
     const separator = token.indexOf("=");
     const tier = (separator < 0 ? "" : token.slice(0, separator)) as Tier;
+    if (armTiers.includes(tier)) hasTier = true;
     const picked = token.slice(separator + 1);
 
     const variantAt = picked.lastIndexOf("#");
@@ -115,18 +130,19 @@ export function parseRoster(value: string): { roster: Roster; notes: string[] } 
   }
 
   for (const [provider, families] of automatic)
-    if (
-      roster.families.some((name) => name === provider) ||
-      (provider === "opencode" && Object.keys(roster.opencode).length)
-    ) {
+    if (roster.families.some((name) => name === provider) || (provider === "opencode" && hasTier)) {
       notes.push(`${provider} has conflicting grants, skipped`);
       roster.families = roster.families.filter((name) => name !== provider);
       if (provider === "opencode") roster.opencode = {};
     } else if (families.length) {
       roster.grants ??= {};
       roster.grants[provider] = families;
-      if (provider === "codex" && families.includes("gpt")) roster.families.push("codex");
-      if (provider === "claude" && families.includes("claude")) roster.families.push("claude");
+
+      if (
+        (provider === "codex" || provider === "claude") &&
+        families.includes(bareFamilies[provider])
+      )
+        roster.families.push(provider);
     }
 
   if (!roster.families.includes("opencode")) {
@@ -307,8 +323,12 @@ export async function readOpencodeCatalog(env: NodeJS.ProcessEnv): Promise<Openc
   return [...new Set(models)].map((model) => ({ model, variants: variants.get(model) ?? [] }));
 }
 
-export function validateRoster(roster: Roster, catalog: OpencodeCatalog): void {
-  for (const tier of armTiers) {
+export function validateRoster(
+  roster: Roster,
+  catalog: OpencodeCatalog,
+  tiers: readonly Tier[] = armTiers,
+): void {
+  for (const tier of tiers) {
     const picked = roster.opencode[tier];
     if (!picked) continue;
 

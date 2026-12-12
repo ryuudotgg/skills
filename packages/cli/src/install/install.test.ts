@@ -26,6 +26,7 @@ import {
   type Placeholder,
 } from "../deny-set.ts";
 import { checkoutVersion, dashboardRelease } from "../test/dashboard-release.ts";
+import { withDirectoryLockSync } from "../lock.ts";
 import {
   commitFixture,
   createRepo,
@@ -1482,6 +1483,21 @@ test("renga.conf with a hard link refuses before any write", async () => {
   expect(readFileSync(value.conf, "utf8")).toBe("DELIVERY=prs\nWITH=\n");
 });
 
+test("a competing installer cannot restore an old grant during replacement", () => {
+  const { conf } = installHome();
+  mkdirSync(dirname(conf), { recursive: true });
+  const saved = "ARMS_ROSTER=claude codex\n";
+  writeFileSync(conf, saved);
+
+  withDirectoryLockSync(dirname(conf), () => {
+    expect(() => writeConf(conf, "ARMS_ROSTER=codex\n", saved)).toThrow("cannot lock");
+    return true;
+  });
+
+  writeConf(conf, "ARMS_ROSTER=\n", saved);
+  expect(readFileSync(conf, "utf8")).toBe("ARMS_ROSTER=\n");
+});
+
 test("renga.conf write refuses a file that changed after it was read", () => {
   const { conf } = installHome();
   mkdirSync(dirname(conf), { recursive: true });
@@ -1970,8 +1986,8 @@ function opencodeCatalog(value: ReturnType<typeof installHome>) {
     path,
     `#!/bin/sh
 case "$*" in
-models) printf 'vendor/main\\nvendor/plain\\n' ;;
-'api model.list') printf '%s\\n' '{"data":[{"providerID":"vendor","id":"main","variants":[{"id":"high"}]},{"providerID":"vendor","id":"plain","variants":[]}]}' ;;
+models) printf 'vendor/main\\nvendor/plain\\nopenai/gpt-6.2-sol\\n' ;;
+'api model.list') printf '%s\\n' '{"data":[{"providerID":"vendor","id":"main","variants":[{"id":"high"}]},{"providerID":"vendor","id":"plain","variants":[]},{"providerID":"openai","id":"gpt-6.2-sol","variants":[{"id":"high"}]}]}' ;;
 *) exit 1 ;;
 esac
 `,
@@ -1980,6 +1996,67 @@ esac
   chmodSync(path, 0o755);
   value.env.PATH = `${bin}:${value.env.PATH}`;
 }
+
+test("README delegation examples replace only the roster and survive unattended reruns", async () => {
+  const value = await fixture();
+  mkdirSync(dirname(value.conf));
+  const settings = [
+    "ARMS_IMPLEMENTATION=codex",
+    "CODEX_FAST_MODE=yes",
+    "CLAUDE_FAST_MODE=no",
+    "PLANS_WAVE_MODEL=codex/gpt-6.3-astra",
+    "PLANS_WAVE_EFFORT=high",
+  ].join("\n");
+
+  writeFileSync(value.conf, settings + "\nARMS_ROSTER=claude\n");
+
+  const readme = readFileSync(join(repo, "README.md"), "utf8");
+  const examples = Array.from(readme.matchAll(/^\.\/install\.sh --arms "([^"]+)"/gm), (m) => m[1]!);
+  const expected = new Map([
+    ["claude codex", "claude cli=no\ncodex cli=no\nimplementation=codex\n"],
+    [
+      "claude codex opencode:gpt antigravity:gemini",
+      "claude cli=no\ncodex cli=no\ngrant=opencode:gpt\ngrant=antigravity:gemini\nimplementation=codex\n",
+    ],
+    ["codex:gpt,claude", "codex cli=no\ngrant=codex:claude,gpt\nimplementation=codex\n"],
+    [
+      "opencode sol=openai/gpt-6.2-sol#high",
+      "opencode cli=yes sol=openai/gpt-6.2-sol#high\nimplementation=lead\n",
+    ],
+  ]);
+
+  expect(examples.toSorted()).toEqual([...expected.keys()].sort());
+  const path = value.env.PATH;
+  opencodeCatalog(value);
+  const catalog = value.env.PATH;
+  for (const roster of examples) {
+    value.env.PATH = roster.includes("sol=") ? catalog : path;
+    const result = await install(value, ["--arms", roster], value.root);
+    expect(result.code).toBe(0);
+    const saved = readFileSync(value.conf, "utf8");
+    expect(saved).toContain(settings + "\n");
+    const arms = await runCommand([process.execPath, "--no-env-file", cli, "arms"], {
+      cwd: repo,
+      env: value.env,
+    });
+
+    expect(arms.stdout).toBe(expected.get(roster)!);
+
+    value.env.PATH = path;
+    expect((await install(value, [], value.root)).code).toBe(0);
+    expect(readFileSync(value.conf, "utf8")).toBe(saved);
+  }
+
+  for (const invalid of [
+    "codex:future",
+    "opencode:gpt opencode:gemini",
+    "opencode:gpt sol=vendor/main",
+  ]) {
+    const before = readFileSync(value.conf, "utf8");
+    expect((await install(value, ["--arms", invalid], value.root)).code).toBe(1);
+    expect(readFileSync(value.conf, "utf8")).toBe(before);
+  }
+}, 30_000);
 
 test("non-terminal install preserves the saved roster without reading a catalog", async () => {
   const value = await fixture();
@@ -2072,6 +2149,21 @@ test("flag roster errors fail without claiming anything was skipped", async () =
 
   expect(existsSync(value.agents)).toBe(false);
   expect(existsSync(value.conf)).toBe(false);
+});
+
+test("revoking a provider with --arms keeps unchanged offline pins only", async () => {
+  const value = await fixture();
+  mkdirSync(dirname(value.conf));
+  const pin = "opencode sol=vendor/main#high";
+  writeFileSync(value.conf, `ARMS_ROSTER=claude ${pin} luna=vendor/small\n`);
+
+  expect((await install(value, ["--arms", pin], value.root)).code).toBe(0);
+  const saved = readFileSync(value.conf, "utf8");
+  expect(saved).toContain(`ARMS_ROSTER=${pin}\n`);
+
+  const changed = await install(value, ["--arms", "opencode sol=vendor/main"], value.root);
+  expect(changed.code).toBe(1);
+  expect(readFileSync(value.conf, "utf8")).toBe(saved);
 });
 
 test("OpenCode flag requires its executable before creating anything", async () => {

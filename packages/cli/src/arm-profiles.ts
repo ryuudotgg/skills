@@ -1,4 +1,4 @@
-import { armTiers, lineages, type Lineage, type Tier } from "./arms.ts";
+import { armTiers, lineages, type Lineage, type Roster, type Tier } from "./arms.ts";
 import type { Facts, Role } from "./arm-facts.ts";
 
 export const codexProfiles = {
@@ -29,6 +29,19 @@ export function lineage(model: string | null): Lineage {
   return (
     lineages.find((family) => name.startsWith(family + "-") && name.length > family.length + 1) ??
     "unknown"
+  );
+}
+
+export const automaticProfiles = new Set([...profiles.keys()].map(lineage));
+
+export function inactiveGrants(roster: Roster) {
+  return Object.entries(roster.grants ?? {}).flatMap(([provider, families]) =>
+    families
+      .filter((family) => !automaticProfiles.has(family))
+      .map(
+        (family) =>
+          `${provider}:${family} inactive, this version has no automatic profile for ${family}`,
+      ),
   );
 }
 

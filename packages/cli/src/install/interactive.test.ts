@@ -152,6 +152,12 @@ function terminal(
   const responses = new Map<string, { keys: string; before?: () => void; delay?: number }>();
   responses.set("Auto update", { keys: "\r" });
   responses.set("Arms for delegated work", { keys: "\r" });
+
+  for (const provider of ["Claude", "Codex", "OpenCode", "Antigravity"])
+    responses.set("Allow through " + provider, { keys: "\r" });
+
+  responses.set("OpenCode selection", { keys: "\r" });
+  responses.set("Apply delegation changes?", { keys: "\r" });
   responses.set("Optional skills and reviewers", { keys: "\r" });
 
   const answered = new Set<string>();
@@ -237,14 +243,15 @@ test("PTY OpenCode tier picks save, rerun preselects them, and unticking removes
   for (const [prompt, keys] of [
     ["Delivery mode", "\r"],
     ["Arms for delegated work", "\u001b[B\u001b[B \r"],
+    ["OpenCode selection", "\u001b[B\r"],
     ["OpenCode sol model", "\u001b[B\r"],
-    ["OpenCode sol variant", "\u001b[B\r"],
+    ["OpenCode sol variant", "\u001b[A\r"],
     ["OpenCode terra model", "\u001b[B\r"],
-    ["OpenCode terra variant", "\u001b[B\r"],
+    ["OpenCode terra variant", "\u001b[A\r"],
     ["OpenCode luna model", "\u001b[B\u001b[B\r"],
-    ["OpenCode luna variant", "\r"],
+    ["OpenCode luna variant", "\u001b[B\r"],
     ["OpenCode astra model", "\u001b[B\r"],
-    ["OpenCode astra variant", "\r"],
+    ["OpenCode astra variant", "\u001b[B\r"],
   ] as const)
     running.answer(prompt, keys);
 
@@ -273,13 +280,10 @@ test("PTY OpenCode tier picks save, rerun preselects them, and unticking removes
   const rerun = terminal(value);
   rerun.answer("Delivery mode", "\r");
 
-  for (const tier of ["sol", "terra", "luna", "astra"]) {
-    rerun.answer(`OpenCode ${tier} model`, "\r");
-    rerun.answer(`OpenCode ${tier} variant`, "\r");
-  }
-
   const kept = await rerun.result;
   expect({ code: kept.code, timedOut: kept.timedOut }).toEqual({ code: 0, timedOut: false });
+  expect(kept.stdout).toContain("OpenCode pinned");
+  expect(kept.stdout).not.toContain("OpenCode sol model");
   expect(readFileSync(value.conf, "utf8")).toBe(saved);
 
   const untick = terminal(value);
@@ -315,130 +319,167 @@ test("PTY renga.conf edit made during a prompt survives", async () => {
   expect(saved).toContain("PLANS_DISPOSABLE=1\n");
 }, 30_000);
 
-test.each([false, true])(
-  "PTY without opencode disables it and preserves saved choices %j",
-  async (saved) => {
+test("PTY defaults exclude a detected OpenCode and show both automatic families", async () => {
+  const value = fixture(false);
+  opencodeCatalog(value, "exit 1");
+  const running = terminal(value);
+  running.answer("Delivery mode", "\r");
+  const result = await running.result;
+
+  expect(result.code).toBe(0);
+  expect(screen(result.stdout)).toContain("Claude automatic: claude");
+  expect(screen(result.stdout)).toContain("Codex automatic: gpt");
+  expect(result.stdout).not.toContain("OpenCode selection");
+
+  expect(readFileSync(value.conf, "utf8")).not.toContain("ARMS_ROSTER");
+  expect((await arms(value)).stdout).toBe("claude cli=no\ncodex cli=no\nimplementation=lead\n");
+}, 30_000);
+
+test("PTY automatic grants preview, cancel, save and rerun without a catalog", async () => {
+  const value = fixture(false);
+  const marker = join(value.home, "launched");
+  opencodeCatalog(value, "touch " + shellQuote(marker) + "\nexit 1");
+  const down = "\u001b[B";
+  const row = "ARMS_ROSTER=opencode:gpt antigravity:gemini";
+  for (const confirm of [false, true]) {
+    const running = terminal(value);
+
+    running.answer("Delivery mode", "\r");
+    running.answer("Arms for delegated work", " " + (down + " ").repeat(3) + "\r");
+    running.answer("Allow through OpenCode", down + " \r");
+    running.answer("Allow through Antigravity", down.repeat(2) + " \r");
+    running.answer("Apply delegation changes?", confirm ? "\r" : "n\r");
+
+    const result = await running.result;
+    expect(result.code).toBe(confirm ? 0 : 1);
+    expect(screen(result.stdout)).toContain(row);
+    expect(result.stdout).not.toMatch(/sol model|variant|effort/i);
+    expect(existsSync(value.conf)).toBe(confirm);
+  }
+
+  const saved = readFileSync(value.conf, "utf8");
+  expect(saved).toContain(row + "\n");
+  expect((await arms(value)).stdout).toBe(
+    "grant=opencode:gpt\ngrant=antigravity:gemini\nimplementation=lead\n",
+  );
+
+  const rerun = terminal(value);
+  rerun.answer("Delivery mode", "\r");
+  expect((await rerun.result).code).toBe(0);
+  expect(readFileSync(value.conf, "utf8")).toBe(saved);
+  expect(existsSync(marker)).toBe(false);
+
+  const narrow = terminal(value);
+  narrow.answer("Delivery mode", "\r");
+  narrow.answer("Arms for delegated work", down.repeat(3) + " \r");
+  expect((await narrow.result).code).toBe(0);
+  expect((await arms(value)).stdout).toBe("grant=opencode:gpt\nimplementation=lead\n");
+}, 60_000);
+
+test.each([
+  "",
+  "codex:future",
+  "codex:gpt,claude opencode:future",
+  "opencode sol=vendor/main#high",
+])(
+  "PTY rerun preserves %j without a local CLI or an implicit default",
+  async (roster) => {
     const value = fixture(false);
-    const roster = "ARMS_ROSTER=claude opencode sol=vendor/main#high\n";
-    if (saved) {
-      mkdirSync(dirname(value.conf));
-      writeFileSync(value.conf, roster);
-    }
+    mkdirSync(dirname(value.conf));
+    const row = "ARMS_ROSTER=" + roster + "\n";
+    writeFileSync(value.conf, row);
 
     const running = terminal(value);
     running.answer("Delivery mode", "\r");
     const result = await running.result;
 
-    expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 0, timedOut: false });
-    expect(result.stdout).toContain("opencode is not on PATH");
-    expect(result.stdout).not.toContain("OpenCode sol model");
+    expect(result.code).toBe(0);
+    expect(readFileSync(value.conf, "utf8")).toContain(row);
+    if (roster.includes("future")) expect(result.stdout).toContain("this version");
+    if (!roster || roster === "codex:future")
+      expect((await arms(value)).stdout).toBe("implementation=lead\n");
 
-    if (saved) {
-      expect(result.stdout).toContain("keeping the saved OpenCode roster");
-      expect(readFileSync(value.conf, "utf8")).toBe(
-        `${roster}DELIVERY=hands-off\nWITH=\nAUTO_UPDATE=notify\n`,
-      );
-
-      expect((await arms(value)).stdout).toContain("opencode cli=no sol=vendor/main#high\n");
-    } else expect((await arms(value)).stdout).not.toContain("opencode");
+    if (roster.includes("sol="))
+      expect((await arms(value)).stdout).toContain("opencode cli=no sol=vendor/main#high");
   },
   30_000,
 );
 
-test.each([false, true])(
-  "PTY catalog failure carries only a saved OpenCode roster %j",
-  async (saved) => {
+test.each(["opencode:gpt", "opencode sol=vendor/main#high"])(
+  "PTY failed pin lookup preserves %s and authorizes no substitute",
+  async (roster) => {
     const value = fixture(false);
     opencodeCatalog(value, "exit 1");
-    const roster = "ARMS_ROSTER=claude opencode sol=vendor/main#high\n";
-    if (saved) {
-      mkdirSync(dirname(value.conf));
-      writeFileSync(value.conf, roster);
-    }
+    mkdirSync(dirname(value.conf));
+    const saved = "ARMS_ROSTER=" + roster + "\n";
+    writeFileSync(value.conf, saved);
 
     const running = terminal(value);
     running.answer("Delivery mode", "\r");
-    if (!saved) running.answer("Arms for delegated work", "\u001b[B\u001b[B \r");
+    running.answer("OpenCode selection", "\u001b[A\r");
 
     const result = await running.result;
-    expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 0, timedOut: false });
+    expect(result.code).toBe(1);
     expect(result.stdout).toContain("opencode models failed");
-    expect(result.stdout).not.toContain("OpenCode sol model");
-
-    if (saved)
-      expect(readFileSync(value.conf, "utf8")).toBe(
-        `${roster}DELIVERY=hands-off\nWITH=\nAUTO_UPDATE=notify\n`,
-      );
-    else expect((await arms(value)).stdout).not.toContain("opencode");
+    expect(readFileSync(value.conf, "utf8")).toBe(saved);
   },
   30_000,
 );
 
-test("PTY rerun keeps a saved model without a variant unpinned", async () => {
+test("PTY a revocation made during preview wins over the earlier prompt", async () => {
+  const value = fixture(false);
+  mkdirSync(dirname(value.conf));
+  writeFileSync(value.conf, "ARMS_ROSTER=claude codex\n");
+  const revoked = "ARMS_ROSTER=\n";
+
+  const running = terminal(value);
+  running.answer("Delivery mode", "\r");
+  running.answer("Arms for delegated work", " \r");
+  running.answer("Apply delegation changes?", "\r", () => writeFileSync(value.conf, revoked));
+
+  const result = await running.result;
+  expect(result.code).toBe(1);
+  expect(result.stdout).toContain("ARMS_ROSTER changed");
+  expect(readFileSync(value.conf, "utf8")).toBe(revoked);
+}, 30_000);
+
+test("PTY removing the last provider saves an empty roster", async () => {
+  const value = fixture(false);
+  mkdirSync(dirname(value.conf));
+  writeFileSync(value.conf, "ARMS_ROSTER=claude\n");
+
+  const running = terminal(value);
+  running.answer("Delivery mode", "\r");
+  running.answer("Arms for delegated work", " \r");
+
+  const result = await running.result;
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain("No delegated work");
+  expect(readFileSync(value.conf, "utf8")).toContain("ARMS_ROSTER=\n");
+  expect((await arms(value)).stdout).toBe("implementation=lead\n");
+}, 30_000);
+
+test("PTY editing pins never substitutes a missing model, variant or automatic effort", async () => {
   const value = fixture(false);
   opencodeCatalog(value);
   mkdirSync(dirname(value.conf));
-
-  const saved = "ARMS_ROSTER=claude codex opencode sol=vendor/first\n";
+  const saved = "ARMS_ROSTER=opencode luna=vendor/first terra=gone/old sol=other/second#gone\n";
   writeFileSync(value.conf, saved);
 
   const running = terminal(value);
   running.answer("Delivery mode", "\r");
+  running.answer("OpenCode selection", "\u001b[A\r");
 
   for (const tier of ["sol", "terra", "luna", "astra"]) {
-    running.answer(`OpenCode ${tier} model`, "\r");
-    running.answer(`OpenCode ${tier} variant`, "\r");
+    running.answer("OpenCode " + tier + " model", "\r");
+    running.answer("OpenCode " + tier + " variant", "\r");
   }
 
   const result = await running.result;
-
-  expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 0, timedOut: false });
-  expect(readFileSync(value.conf, "utf8")).toBe(
-    `${saved}DELIVERY=hands-off\nWITH=\nAUTO_UPDATE=notify\n`,
-  );
-}, 30_000);
-
-test("PTY catalog failure with only OpenCode ticked keeps the saved roster", async () => {
-  const value = fixture(false);
-  opencodeCatalog(value, "exit 1");
-
-  const running = terminal(value);
-  running.answer("Delivery mode", "\r");
-  running.answer("Arms for delegated work", " \u001b[B \u001b[B \r");
-  const result = await running.result;
-
-  expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 0, timedOut: false });
-  expect(result.stdout).toContain("OpenCode not added");
-  expect(existsSync(value.conf) ? readFileSync(value.conf, "utf8") : "").not.toContain(
-    "ARMS_ROSTER",
-  );
-
-  expect((await arms(value)).stdout).toMatch(
-    /^claude cli=\w+\ncodex cli=\w+\nimplementation=lead\n$/,
-  );
-}, 30_000);
-
-test("PTY stale models start at the first option and models without variants skip that prompt", async () => {
-  const value = fixture(false);
-  opencodeCatalog(value);
-  mkdirSync(dirname(value.conf));
-  writeFileSync(value.conf, "ARMS_ROSTER=opencode terra=gone/old sol=gone/main\n");
-
-  const running = terminal(value);
-  const afterStaleNote = 40;
-  running.answer("Delivery mode", "\r");
-  running.answer("OpenCode sol model", "\u001b[B\u001b[B\r", undefined, afterStaleNote);
-
-  for (const tier of ["terra", "luna", "astra"])
-    running.answer(`OpenCode ${tier} model`, "\r", undefined, afterStaleNote);
-
-  const result = await running.result;
-
-  expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 0, timedOut: false });
-  expect(result.stdout).toContain("gone/main is no longer in the catalog");
-  expect(result.stdout).toContain("gone/old is no longer in the catalog");
-  expect(result.stdout).not.toContain("OpenCode sol variant");
-  expect(readFileSync(value.conf, "utf8")).toContain("ARMS_ROSTER=opencode sol=other/plain\n");
+  expect(result.code).toBe(0);
+  expect(screen(result.stdout)).toContain("gone/old (saved, unavailable)");
+  expect(screen(result.stdout)).toContain("gone (saved, unavailable)");
+  expect(readFileSync(value.conf, "utf8")).toContain(saved);
 }, 30_000);
 
 test("PTY prs and greptile match --with prs --with greptile byte for byte", async () => {

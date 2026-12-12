@@ -1,9 +1,14 @@
 import { semver } from "bun";
+import { inactiveGrants } from "../arm-profiles.ts";
+import { withDirectoryLockSync } from "../lock.ts";
 import {
+  armTiers,
   parseRoster,
   readOpencodeCatalog,
   rewriteRoster,
   rosterChange,
+  rosterFrom,
+  rosterKey,
   validateRoster,
   type Roster,
 } from "../arms.ts";
@@ -27,6 +32,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import packageInfo from "../../../../package.json";
 import {
+  confValues,
   extensionVerdict,
   deliveryFrom,
   readDeliveryConfig,
@@ -311,7 +317,11 @@ export function writeConf(path: string, content: string, expected: string): void
   };
 
   try {
-    if (writeAtomic(target, content, mode, target, unchanged)) return;
+    const written = withDirectoryLockSync(dirname(target), () =>
+      writeAtomic(target, content, mode, target, unchanged),
+    );
+
+    if (written) return;
   } catch (error) {
     if (unchanged()) throw error;
   }
@@ -638,12 +648,17 @@ async function install(
       );
 
     try {
-      if (roster.families.includes("opencode"))
-        validateRoster(roster, await readOpencodeCatalog(process.env));
+      const saved = rosterFrom(config).roster.opencode;
+      const changed = armTiers.filter(
+        (tier) => roster.opencode[tier] && !isDeepStrictEqual(saved[tier], roster.opencode[tier]),
+      );
+
+      if (changed.length) validateRoster(roster, await readOpencodeCatalog(process.env), changed);
     } catch (error) {
       throw new Error(`install.sh: ${(error as Error).message}`);
     }
 
+    for (const note of inactiveGrants(roster)) process.stderr.write(`install.sh: ${note}\n`);
     choices.arms = roster;
   }
 
@@ -857,6 +872,16 @@ async function install(
 
   const fresh = readDeliveryConfig(confEnv);
   refuseInvalid(fresh);
+
+  if (
+    choices.arms &&
+    !isDeepStrictEqual(
+      confValues(lines(config.content), rosterKey),
+      confValues(lines(fresh.content), rosterKey),
+    )
+  )
+    throw new Error("install.sh: ARMS_ROSTER changed during setup, rerun to review the new roster");
+
   const wanted = interactive ? next : nextConfig(root, fresh, choices);
   let rewritten = setConfigValues(
     setRuleOverrides(
