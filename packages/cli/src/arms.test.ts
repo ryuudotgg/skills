@@ -774,3 +774,31 @@ test("known authors still establish a same-family match and resolved Claude alia
     opus.model,
   );
 });
+
+test("a model-only pin can select an advertised OpenCode variant at the exact effort", () => {
+  writeFileSync(conf, "ARMS_ROSTER=opencode sol=openai/gpt-6.2-sol\n");
+  const c: Candidate = {
+    ...candidate({ provider: "opencode", instance: "oc", model: "openai/gpt-6.2-sol" }),
+    enforcement: "permissions",
+    options: { variant: ["low", "high"] },
+  };
+
+  expect(decide("review", { candidates: [c] })).toMatchObject({
+    target: { model: c.model },
+    options: { variant: "high" },
+  });
+
+  expect(
+    decide("review", { candidates: [{ ...c, options: { variant: ["low"] } }] }).target,
+  ).toBeNull();
+});
+
+test("scoped work prefers its requested tier before switching family", () => {
+  const candidates = [candidate(opus), ...pool];
+  expect(decide("explore", { candidates }).target?.model).toBe(luna.model);
+  expect(decide("comments", { candidates }).target?.model).toBe(terra.model);
+
+  const workers: Candidate[] = candidates.map((c) => ({ ...c, access: "scoped-write" }));
+  expect(decide("implement", { candidates: workers }).target?.model).toBe(terra.model);
+  expect(decide("review", { candidates, critical: true }).target?.model).toBe(opus.model);
+});

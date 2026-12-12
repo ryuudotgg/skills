@@ -120,7 +120,7 @@ function launchOptions(
     ? ["variant"]
     : ["reasoningEffort", "effort", "model_reasoning_effort", "thinkingLevel"];
 
-  if (!pin && provider(c) === "opencode") keys.push("variant");
+  if (!pin?.variant && provider(c) === "opencode") keys.push("variant");
 
   const key = keys.find((key) => c.options[key]?.includes(effort));
   if (!key) return "required effort or variant unavailable";
@@ -189,6 +189,7 @@ function qualify(
 
 function rank(
   choice: Choice,
+  role: Role,
   authors: Identity[],
   lead: Identity | null,
   selected: Route[],
@@ -199,7 +200,10 @@ function rank(
     family !== "unknown" && !authors.some((author) => lineage(author.model) === family);
 
   const model = modelName(target.model);
+  const scoped = role === "explore" || role === "comments" || role === "implement";
+  const distance = Math.abs(armTiers.indexOf(tier) - armTiers.indexOf(requested));
   return [
+    scoped ? distance : 0,
     Number(family === "unknown"),
     Number(selected.some((seat) => lineage(seat.model) === family)),
     Number(selected.some((seat) => modelName(seat.model) === model)),
@@ -207,7 +211,7 @@ function rank(
     Number(outside && authors.some((author) => provider(author) === provider(target))),
     Number(!outside && authors.some((author) => modelName(author.model) === model)),
     Number(lead && lineage(lead.model) === family),
-    Math.abs(armTiers.indexOf(tier) - armTiers.indexOf(requested)),
+    scoped ? 0 : distance,
     family === "claude" ? 0 : family === "gpt" ? 1 : 2,
     family,
     Number(model === "claude-fable-5-2"),
@@ -251,7 +255,7 @@ export function resolveArm(role: Role, facts: Facts, settings: Settings): Decisi
   excluded.sort((a, b) => codePointOrder(JSON.stringify(a), JSON.stringify(b)));
   const ranked = choices.map((choice) => ({
     choice,
-    order: rank(choice, authors, facts.lead, selected, requested),
+    order: rank(choice, role, authors, facts.lead, selected, requested),
   }));
 
   const best = ranked.sort((a, b) => compare(a.order, b.order))[0]?.choice;
