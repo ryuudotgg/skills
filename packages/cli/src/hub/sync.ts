@@ -4,7 +4,6 @@ import {
   CHUNK_SIZE,
   envelopeEpoch,
   fromHex,
-  generationOf,
   hex,
   MAX_FILE_SIZE,
   seal,
@@ -83,7 +82,6 @@ import {
   labelOf,
   sentence,
   settle,
-  switchVault,
   type Deps,
   type Enrolled,
 } from "./enroll.ts";
@@ -238,7 +236,7 @@ async function sealBatch(run: Run): Promise<number> {
   for (const { seq, record } of batch) {
     const envelope = await seal(key, new TextEncoder().encode(JSON.stringify(record)), record.id);
     const previous = tail && { sequence: tail.sequence, hash: fromHex(tail.hash) };
-    const signed = await signEvent(key.generation, author, record.id, envelope, previous);
+    const signed = await signEvent(author, record.id, envelope, previous);
 
     sealed.push({
       seq,
@@ -638,7 +636,6 @@ export async function syncOnce(deps: Deps, url: string, options: SyncOptions): P
 async function exchange(run: Run, options: SyncOptions): Promise<void> {
   const { deps } = run;
   const restored = await diverged(run);
-  if (!restored) run.current = await switchVault(deps, run.current);
 
   await refoldCutoffs(run);
   await regate(run);
@@ -871,7 +868,6 @@ export async function statusVerb(
     `device ${label} ${local.device}`,
     `devices ${enrolledCount}`,
     `epoch ${checkpoint.epoch}`,
-    `generation ${generationOf(membership)}`,
     `chain ${checkpoint.length} ${checkpoint.length === 1 ? "entry" : "entries"}`,
     `head ${hex(checkpoint.head)}`,
     `incarnation ${incarnation}`,

@@ -21,7 +21,6 @@ import {
   type AuthorTail,
   type Bytes,
   type EpochKey,
-  type Generation,
   type Id,
   type LaterDraft,
   type Membership,
@@ -77,8 +76,7 @@ export type SignOptions = {
   readonly time?: number;
   readonly incarnation?: Id;
   readonly protocol?: string;
-  readonly wire?: Generation;
-  readonly domain?: Generation;
+  readonly wire?: 1 | 2;
   readonly headers?: Record<string, string>;
 };
 
@@ -119,7 +117,7 @@ export async function newDevice(name: string): Promise<Device> {
 }
 
 export async function sealedLabel(key: EpochKey, device: Id, name: string): Promise<Bytes> {
-  return seal(await subkey(1, key, "labels"), new TextEncoder().encode(name), `label/${device}`);
+  return seal(await subkey(key, "labels"), new TextEncoder().encode(name), `label/${device}`);
 }
 
 export async function card(key: EpochKey, device: Device) {
@@ -141,7 +139,7 @@ export async function prepare(
 ): Promise<Prepared> {
   const text = body === undefined ? "" : JSON.stringify(body);
   const wire = options.wire ?? 2;
-  const prefix = NAMES[wire].header;
+  const prefix = wire === 1 ? "x-skills-" : NAMES.header;
   const protocol = options.protocol ?? String(wire);
   const headers: Record<string, string> = {
     "content-type": "application/json",
@@ -171,9 +169,7 @@ export async function prepare(
       [`${prefix}protocol`]: protocol,
       [`${prefix}device`]: device,
       [`${prefix}time`]: String(time),
-      [`${prefix}signature`]: toBase64(
-        await sign(options.domain ?? wire, "request", signer.sign, message),
-      ),
+      [`${prefix}signature`]: toBase64(await sign("request", signer.sign, message)),
     },
   };
 }
@@ -217,11 +213,10 @@ export async function send(
 export async function foundingEntry() {
   const founder = await newDevice("founder");
   const secret = recoverySecret();
-  const recoveryPair = await recoveryKeys(1, secret);
+  const recoveryPair = await recoveryKeys(secret);
   const recovery = { sign: recoveryPair.signing, wrap: recoveryPair.wrapping };
   const key = epochKey(1);
   const founding = await signEntry(
-    1,
     { kind: "device", id: founder.id, keys: founder.sign },
     {
       kind: "founding",
@@ -257,12 +252,7 @@ export function currentKey(vault: Vault): EpochKey {
 }
 
 export async function draftEntry(vault: Vault, signer: Device, draft: LaterDraft): Promise<Bytes> {
-  return signEntry(
-    1,
-    { kind: "device", id: signer.id, keys: signer.sign },
-    draft,
-    vault.membership,
-  );
+  return signEntry({ kind: "device", id: signer.id, keys: signer.sign }, draft, vault.membership);
 }
 
 export async function adopt(vault: Vault, entry: Bytes): Promise<void> {
@@ -330,13 +320,12 @@ export async function authored(
   id: string = Bun.randomUUIDv7("hex"),
 ): Promise<AuthoredEvent> {
   const envelope = await seal(
-    await subkey(1, key, "events"),
+    await subkey(key, "events"),
     new TextEncoder().encode(JSON.stringify(plaintext)),
     id,
   );
 
   const { event, tail } = await signEvent(
-    1,
     { id: author.id, keys: author.sign },
     id,
     envelope,
@@ -371,21 +360,16 @@ export async function push(
 }
 
 export async function sealBlob(key: EpochKey, id: Id, content: string): Promise<string> {
-  return toBase64(await seal(await subkey(1, key, "blobs"), new TextEncoder().encode(content), id));
+  return toBase64(await seal(await subkey(key, "blobs"), new TextEncoder().encode(content), id));
 }
 
 export async function leaseOf(vault: Vault, project: string, plan: string): Promise<string> {
   const first = vault.keys[0];
   if (first === undefined) throw new Error("a vault holds epoch 1");
-  return leaseKey(await subkey(1, first, "leases"), project, plan);
+  return leaseKey(await subkey(first, "leases"), project, plan);
 }
 
-export async function joinBody(
-  device: Device,
-  invite: Id,
-  expires = Date.now() + 60 * 60 * 1000,
-  domain: Generation = 2,
-) {
+export async function joinBody(device: Device, invite: Id, expires = Date.now() + 60 * 60 * 1000) {
   const request = {
     invite,
     device: device.id,
@@ -394,7 +378,7 @@ export async function joinBody(
     nonce: randomId(),
   };
 
-  const signature = await sign(domain, "join", device.sign, canonicalJoin(request));
+  const signature = await sign("join", device.sign, canonicalJoin(request));
   return {
     request: {
       ...request,

@@ -1,7 +1,6 @@
 import {
   envelopeEpoch,
   fromHex,
-  generationOf,
   hex,
   open,
   subkey,
@@ -347,7 +346,7 @@ export function sealKey<P extends "events" | "blobs">(
 ): Promise<Subkey<P>> {
   const key = current.epochKeys.get(current.membership.checkpoint.epoch);
   if (key === undefined) throw new EnrollRefusal("this device holds no key for the current epoch");
-  return subkey(generationOf(current.membership), key, purpose);
+  return subkey(key, purpose);
 }
 
 // reasonFor in plans/sync.ts quarantines these as malformed or revoked, never as signature.

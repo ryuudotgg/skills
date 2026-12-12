@@ -1,16 +1,23 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { randomId } from "@renga/core";
+import { epochKey, randomId } from "@renga/core";
 import type { HubFixture } from "../../../packages/cli/src/test/hub-fixture.ts";
 import { toBase64 } from "../src/wire.ts";
 import {
   adopt,
+  authored,
+  count,
+  currentKey,
+  draftEntry,
+  extend,
   deviceEntry,
   hubLog,
   hubPool,
   joinBody,
   newDevice,
+  push,
+  sealBlob,
   send,
   writable,
 } from "./harness.ts";
@@ -30,7 +37,7 @@ function pendingProtocols(hub: HubFixture): Record<string, number> {
   }
 }
 
-test("a hub whose vault never switched answers x-skills-protocol 1 with the 426 under x-renga-", async () => {
+test("the hub answers x-skills-protocol 1 with 426 and the current incarnation header", async () => {
   const { hub, founder } = await vault();
 
   const signed = await send(hub, founder, "GET", "/v1/leases", undefined, { wire: 1 });
@@ -77,7 +84,7 @@ test("a join completes over protocol 2 and keeps the protocol it spoke", async (
   const v = await vault();
   const joiner = await newDevice("joiner");
   const invite = randomId();
-  const body = await joinBody(joiner, invite, undefined, 2);
+  const body = await joinBody(joiner, invite);
 
   const posted = await send(v.hub, undefined, "POST", "/v1/pair", body, { wire: 2 });
   const again = await send(v.hub, undefined, "POST", "/v1/pair", body, { wire: 2 });
@@ -117,26 +124,6 @@ test("a join completes over protocol 2 and keeps the protocol it spoke", async (
   expect(member.status).toBe(200);
 });
 
-test("a join signed under generation 1 is refused over protocol 2", async () => {
-  const { hub } = await vault();
-  const body = await joinBody(await newDevice("joiner"), randomId(), undefined, 1);
-
-  const refused = await send(hub, undefined, "POST", "/v1/pair", body, { wire: 2 });
-
-  expect([refused.status, refused.json.reason]).toEqual([401, "join-signature"]);
-});
-
-test("a request signed under the other generation's domain is refused", async () => {
-  const { hub, founder } = await vault();
-
-  const twoUnderOne = await send(hub, founder, "GET", "/v1/leases", undefined, {
-    wire: 2,
-    domain: 1,
-  });
-
-  expect([twoUnderOne.status, twoUnderOne.json.reason]).toEqual([401, "signature"]);
-});
-
 test("a request carrying both prefixes is malformed and answered under x-renga-", async () => {
   const { hub, founder } = await vault();
   const mixed = { headers: { "x-skills-protocol": "1" }, wire: 2 } as const;
@@ -147,7 +134,7 @@ test("a request carrying both prefixes is malformed and answered under x-renga-"
     undefined,
     "POST",
     "/v1/pair",
-    await joinBody(await newDevice("joiner"), randomId(), undefined, 2),
+    await joinBody(await newDevice("joiner"), randomId()),
     mixed,
   );
 
@@ -239,3 +226,32 @@ test("a protocol 2 request ignores a stray x-skills- header other than the proto
   expect(reply.status).toBe(200);
   expect(hubLog(hub)).toContain(`GET /v1/leases 200 ${founder.id} 2\n`);
 });
+
+for (const marker of [1, 3])
+  test(`marker ${marker} is refused on events, blobs and membership entries before any insert`, async () => {
+    const v = await vault();
+    const key = currentKey(v);
+
+    const event = await authored(v.founder, key, { kind: "note" });
+    const id = randomId();
+    const blob = Buffer.from(await sealBlob(key, id, "plan text"), "base64");
+    const entry = await draftEntry(v, v.founder, { kind: "epoch", key: epochKey(2) });
+
+    event.envelope[0] = marker;
+    blob[0] = marker;
+    entry[0] = marker;
+
+    const pushed = await push(v, v.founder, [event]);
+    const stored = await send(v.hub, v.founder, "PUT", `/v1/blobs/${id}`, {
+      envelope: toBase64(blob),
+    });
+
+    const extended = await extend(v, entry);
+
+    expect([pushed.status, pushed.json.reason]).toEqual([400, "envelope-version"]);
+    expect([stored.status, stored.json.reason]).toEqual([400, "envelope-version"]);
+    expect([extended.status, extended.json.reason]).toEqual([400, "malformed"]);
+    expect([count(v.hub, "events"), count(v.hub, "blobs"), count(v.hub, "membership")]).toEqual([
+      0, 0, 1,
+    ]);
+  });

@@ -12,7 +12,7 @@ import {
 import { join } from "node:path";
 import { withLock } from "../lock.ts";
 import {
-  equal,
+  NAMES,
   exportPrivate,
   fromHex,
   hex,
@@ -50,10 +50,6 @@ type Backend = {
   readonly find: (device: Id, slot: Slot) => Promise<Bytes | undefined>;
   readonly remove: (device: Id, slot: Slot) => Promise<void>;
 };
-
-const SERVICE = "renga";
-
-const FORMER_SERVICE = "skills-hub";
 
 const ITEM_NOT_FOUND = 44;
 
@@ -107,7 +103,11 @@ async function loginKeychain(env: NodeJS.ProcessEnv): Promise<string> {
   return path;
 }
 
-function keychain(env: NodeJS.ProcessEnv, service: string, target: () => Promise<string>): Backend {
+function keychain(env: NodeJS.ProcessEnv): Backend {
+  const service = NAMES.keychain;
+  let login: Promise<string> | undefined;
+  const target = () => (login ??= loginKeychain(env));
+
   return {
     name: `keychain:${service}`,
     async add(device, slot, pkcs8) {
@@ -228,103 +228,14 @@ function files(root: string): Backend {
   };
 }
 
-type Stores = { readonly current: Backend; readonly former?: Backend };
+type Pair = { readonly [slot in Slot]: Bytes };
 
-function stores(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, root: string): Stores {
-  const mode = env.HUB_KEYS ?? "";
-  if (mode !== "" && mode !== "file") throw new KeyStoreError(`HUB_KEYS takes file, not ${mode}`);
-  if (mode !== "" || platform !== "darwin") return { current: files(root) };
-
-  let login: Promise<string> | undefined;
-  const target = () => (login ??= loginKeychain(env));
-  return {
-    current: keychain(env, SERVICE, target),
-    former: keychain(env, FORMER_SERVICE, target),
-  };
-}
-
-type Pair = { readonly [slot in Slot]?: Bytes };
-
-type Complete = { readonly [slot in Slot]: Bytes };
-
-type Found = { readonly current: Pair; readonly former: Pair };
-
-type Move = {
-  readonly keys: Complete | undefined;
-  readonly add: readonly Slot[];
-  readonly remove: readonly Slot[];
-};
-
-async function find(store: Backend | undefined, device: Id): Promise<Pair> {
-  if (store === undefined) return {};
+async function find(store: Backend, device: Id): Promise<Pair | undefined> {
   const [sign, wrap] = await Promise.all(SLOTS.map((slot) => store.find(device, slot)));
-  return { sign, wrap };
-}
-
-async function look(stores: Stores, device: Id): Promise<Found> {
-  const current = await find(stores.current, device);
-  if (!complete(current)) return { current, former: await find(stores.former, device) };
-
-  const former = await find(stores.former, device).catch(() => ({}));
-  return { current, former };
-}
-
-function complete(pair: Pair): Complete | undefined {
-  const { sign, wrap } = pair;
   return sign && wrap ? { sign, wrap } : undefined;
 }
 
-function matches(left: Bytes | undefined, right: Bytes | undefined): boolean {
-  return left !== undefined && right !== undefined && equal(left, right);
-}
-
-function plan({ current, former }: Found, device: Id): Move {
-  const kept = complete(current);
-  if (kept) {
-    const left = SLOTS.filter((slot) => former[slot]);
-    const copies = left.every((slot) => matches(former[slot], kept[slot]));
-    return { keys: kept, add: [], remove: copies ? left : [] };
-  }
-
-  const moving = complete(former);
-  if (!moving) return { keys: undefined, add: [], remove: [] };
-
-  if (SLOTS.some((slot) => current[slot] && !matches(current[slot], moving[slot])))
-    throw new KeyStoreError(
-      `device ${device} holds a half pair under ${SERVICE} that differs from its ${FORMER_SERVICE} keys`,
-    );
-
-  return { keys: moving, add: SLOTS.filter((slot) => !current[slot]), remove: SLOTS };
-}
-
-async function carry(stores: Stores, device: Id): Promise<Complete | undefined> {
-  const { current, former } = stores;
-  const move = plan(await look(stores, device), device);
-  const { keys } = move;
-  if (keys === undefined || former === undefined) return keys;
-
-  const added: Slot[] = [];
-  try {
-    for (const slot of move.add)
-      if ((await current.add(device, slot, keys[slot])) === "added") added.push(slot);
-
-    const written = await find(current, device);
-
-    if (SLOTS.some((slot) => !matches(written[slot], keys[slot])))
-      throw new KeyStoreError(
-        `device ${device} keys did not read back from ${SERVICE}, so ${FORMER_SERVICE} keeps them`,
-      );
-  } catch (error) {
-    await Promise.allSettled(added.map((slot) => current.remove(device, slot)));
-    throw error;
-  }
-
-  for (const slot of move.remove) await former.remove(device, slot);
-
-  return keys;
-}
-
-async function parse(store: Backend, device: Id, keys: Complete): Promise<DeviceKeys> {
+async function parse(store: Backend, device: Id, keys: Pair): Promise<DeviceKeys> {
   try {
     return { sign: await importSigning(keys.sign), wrap: await importWrapping(keys.wrap) };
   } catch {
@@ -353,9 +264,12 @@ export function keyStore(
 ): KeyStore {
   if (!env.HOME) throw new KeyStoreError("HOME is not set");
 
+  const mode = env.HUB_KEYS ?? "";
+  if (mode !== "" && mode !== "file") throw new KeyStoreError(`HUB_KEYS takes file, not ${mode}`);
+
   const root = join(env.HOME, ".agents", "hub");
-  const both = stores(env, platform, root);
-  const store = both.current;
+  const useKeychain = mode === "" && platform === "darwin";
+  const store = useKeychain ? keychain(env) : files(root);
   const cached = (device: Id) => `${store.name}\n${device}`;
   async function exclusive<T>(device: Id, run: () => Promise<T>): Promise<T> {
     mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -371,11 +285,8 @@ export function keyStore(
   }
 
   async function enrolled(device: Id): Promise<Enrollment> {
-    const found = await look(both, device);
-    const kept = complete(found.current);
-    const settled = !both.former || (kept !== undefined && plan(found, device).remove.length === 0);
-
-    const keys = settled ? kept : await exclusive(device, () => carry(both, device));
+    const found = await find(store, device);
+    const keys = useKeychain && !found ? await exclusive(device, () => find(store, device)) : found;
     if (keys === undefined) return "not enrolled";
 
     return parse(store, device, keys);
@@ -384,12 +295,7 @@ export function keyStore(
   return {
     async create(device) {
       const keys: DeviceKeys = { sign: await signingKeys(), wrap: await wrappingKeys() };
-      await locked(device, async () => {
-        const former = await find(both.former, device);
-        if (SLOTS.some((slot) => former[slot])) throw new KeyStoreError("device keys exist");
-        await write(store, device, keys);
-      });
-
+      await locked(device, () => write(store, device, keys));
       return keys;
     },
     read(device) {
@@ -407,8 +313,7 @@ export function keyStore(
     },
     delete(device) {
       return locked(device, async () => {
-        for (const backend of [both.former, both.current])
-          if (backend) for (const slot of SLOTS) await backend.remove(device, slot);
+        for (const slot of SLOTS) await store.remove(device, slot);
       });
     },
   };

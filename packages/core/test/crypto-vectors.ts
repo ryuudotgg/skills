@@ -28,7 +28,7 @@ import {
   wrappingKeysWith,
 } from "../src/crypto/keys.ts";
 import { rootFingerprint, signEntryWith, verifyChain } from "../src/crypto/membership.ts";
-import { NAMES, type Generation } from "../src/crypto/protocol.ts";
+import { NAMES } from "../src/crypto/protocol.ts";
 
 export type EntropySource = { entropy: Entropy; chunks: string[] };
 
@@ -102,7 +102,7 @@ function hexKeys(keys: readonly EpochKey[]): { epoch: number; secret: string }[]
   return keys.map((key) => ({ epoch: key.epoch, secret: hex(key.secret) }));
 }
 
-function hexEvent(event: AuthoredEvent): Record<string, string | number> {
+function hexEvent(event: AuthoredEvent) {
   return {
     id: event.id,
     author: event.author,
@@ -124,8 +124,7 @@ async function sharedSecret(privateKey: CryptoKey, peer: Uint8Array): Promise<Ui
   return new Uint8Array(bits);
 }
 
-async function deriveNames(sources: Sources) {
-  const source = sources("names", 9);
+export async function deriveNames(source: EntropySource, message: string) {
   const secret = source.entropy(32);
 
   const signer = await signingKeysWith(source.entropy);
@@ -134,11 +133,16 @@ async function deriveNames(sources: Sources) {
 
   const shared = await sharedSecret(ephemeral.privateKey, recipient.publicKey);
   const salt = concat(ephemeral.publicKey, recipient.publicKey);
-  const message = text("the names one generation signs under");
-
-  const labelsOf = async (generation: Generation) => {
-    const { labels } = NAMES[generation];
-    return {
+  const { labels } = NAMES;
+  const bytes = text(message);
+  return {
+    entropy: source.chunks,
+    secret: hex(secret),
+    signingPublic: hex(signer.publicKey),
+    wrappingPublic: hex(recipient.publicKey),
+    ephemeral: hex(ephemeral.publicKey),
+    message,
+    labels: {
       events: await hkdfBits(secret, labels.events),
       blobs: await hkdfBits(secret, labels.blobs),
       labels: await hkdfBits(secret, labels.labels),
@@ -146,43 +150,29 @@ async function deriveNames(sources: Sources) {
       wrap: await hkdfBits(shared, labels.wrap, salt),
       recoverSign: await hkdfBits(secret, labels.recoverSign),
       recoverWrap: await hkdfBits(secret, labels.recoverWrap),
-    };
-  };
-
-  const signaturesOf = async (generation: Generation) => ({
-    request: hex(await sign(generation, "request", signer, message)),
-    join: hex(await sign(generation, "join", signer, message)),
-    event: hex(await signAs(generation, "event", signer, message)),
-    entry: hex(await signAs(generation, "entry", signer, message)),
-  });
-
-  return {
-    entropy: source.chunks,
-    secret: hex(secret),
-    signingPublic: hex(signer.publicKey),
-    wrappingPublic: hex(recipient.publicKey),
-    ephemeral: hex(ephemeral.publicKey),
-    message: new TextDecoder().decode(message),
-    labels: { 1: await labelsOf(1), 2: await labelsOf(2) },
-    signatures: { 1: await signaturesOf(1), 2: await signaturesOf(2) },
+    },
+    signatures: {
+      request: hex(await sign("request", signer, bytes)),
+      join: hex(await sign("join", signer, bytes)),
+      event: hex(await signAs("event", signer, bytes)),
+      entry: hex(await signAs("entry", signer, bytes)),
+    },
   };
 }
 
-async function deriveGeneration2(sources: Sources) {
-  const source = sources("generation2", 10);
+export async function deriveFounding(source: EntropySource) {
   const founderKeys = await signingKeysWith(source.entropy);
   const founderBox = await wrappingKeysWith(source.entropy);
   const founder = randomIdWith(source.entropy);
 
   const recoverySecret = recoverySecretWith(source.entropy);
-  const recovery = await recoveryKeys(2, recoverySecret);
+  const recovery = await recoveryKeys(recoverySecret);
   const epoch = epochKeyWith(source.entropy, 1);
 
-  const labelKey = await subkey(2, epoch, "labels");
-  const label = await sealWith(source.entropy, 2, labelKey.key, 1, text("MacBook"), founder);
+  const labelKey = await subkey(epoch, "labels");
+  const label = await sealWith(source.entropy, labelKey.key, 1, text("MacBook"), founder);
   const entry = await signEntryWith(
     source.entropy,
-    2,
     { kind: "device", id: founder, keys: founderKeys },
     {
       kind: "founding",
@@ -198,19 +188,11 @@ async function deriveGeneration2(sources: Sources) {
     undefined,
   );
 
-  const eventKey = await subkey(2, epoch, "events");
+  const eventKey = await subkey(epoch, "events");
   const plaintext = "row event-0001";
-  const envelope = await sealWith(
-    source.entropy,
-    2,
-    eventKey.key,
-    1,
-    text(plaintext),
-    "event-0001",
-  );
+  const envelope = await sealWith(source.entropy, eventKey.key, 1, text(plaintext), "event-0001");
 
   const { event } = await signEvent(
-    2,
     { id: founder, keys: founderKeys },
     "event-0001",
     envelope,
@@ -233,15 +215,12 @@ async function deriveGeneration2(sources: Sources) {
 }
 
 export async function deriveVectors(sources: Sources) {
-  const names = await deriveNames(sources);
-
   const envelopeSource = sources("envelope", 1);
   const envelopeKey = epochKeyWith(envelopeSource.entropy, 3);
-  const events = await subkey(1, envelopeKey, "events");
+  const events = await subkey(envelopeKey, "events");
   const plaintext = "the plans history of one operator";
   const sealed = await sealWith(
     envelopeSource.entropy,
-    1,
     events.key,
     3,
     text(plaintext),
@@ -260,14 +239,14 @@ export async function deriveVectors(sources: Sources) {
 
   const subkeySource = sources("subkeys", 2);
   const subkeySecret = epochKeyWith(subkeySource.entropy, 1);
-  const leases = await subkey(1, subkeySecret, "leases");
+  const leases = await subkey(subkeySecret, "leases");
   const subkeys = {
     entropy: subkeySource.chunks,
     secret: hex(subkeySecret.secret),
-    events: await hkdfBits(subkeySecret.secret, NAMES[1].labels.events),
-    blobs: await hkdfBits(subkeySecret.secret, NAMES[1].labels.blobs),
-    labels: await hkdfBits(subkeySecret.secret, NAMES[1].labels.labels),
-    leases: await hkdfBits(subkeySecret.secret, NAMES[1].labels.leases),
+    events: await hkdfBits(subkeySecret.secret, NAMES.labels.events),
+    blobs: await hkdfBits(subkeySecret.secret, NAMES.labels.blobs),
+    labels: await hkdfBits(subkeySecret.secret, NAMES.labels.labels),
+    leases: await hkdfBits(subkeySecret.secret, NAMES.labels.leases),
     lease: { project: "Skills", plan: "229", key: await leaseKey(leases, "Skills", "229") },
   };
 
@@ -277,7 +256,6 @@ export async function deriveVectors(sources: Sources) {
   const bundleKeys = [epochKeyWith(wrapSource.entropy, 1), epochKeyWith(wrapSource.entropy, 2)];
   const wrapped = await wrapBundleWith(
     wrapSource.entropy,
-    1,
     { id: recipientId, wrapping: recipient.publicKey },
     bundleKeys,
   );
@@ -295,7 +273,7 @@ export async function deriveVectors(sources: Sources) {
   const recoverySource = sources("recovery", 4);
   const secret = recoverySecretWith(recoverySource.entropy);
   const fingerprint = recoverySource.entropy(16);
-  const identity = await recoveryKeys(1, secret);
+  const identity = await recoveryKeys(secret);
   const code = await encodeRecovery(secret, fingerprint);
   const recovery = {
     entropy: recoverySource.chunks,
@@ -381,7 +359,7 @@ export async function deriveVectors(sources: Sources) {
     device: parts.device,
     incarnation: parts.incarnation,
     canonical: new TextDecoder().decode(canonical),
-    signature: hex(await sign(1, "request", caller, canonical)),
+    signature: hex(await sign("request", caller, canonical)),
   };
 
   const chainSource = sources("chain", 8);
@@ -390,20 +368,19 @@ export async function deriveVectors(sources: Sources) {
   const founderId = randomIdWith(chainSource.entropy);
 
   const recoverySecretBytes = recoverySecretWith(chainSource.entropy);
-  const recoveryIdentity = await recoveryKeys(1, recoverySecretBytes);
+  const recoveryIdentity = await recoveryKeys(recoverySecretBytes);
 
   const epoch1 = epochKeyWith(chainSource.entropy, 1);
-  const labelKey = await subkey(1, epoch1, "labels");
+  const labelKey = await subkey(epoch1, "labels");
   const founderCard = {
     id: founderId,
     signing: founderKeys.publicKey,
     wrapping: founderBox.publicKey,
-    label: await sealWith(chainSource.entropy, 1, labelKey.key, 1, text("MacBook"), founderId),
+    label: await sealWith(chainSource.entropy, labelKey.key, 1, text("MacBook"), founderId),
   };
 
   const founding = await signEntryWith(
     chainSource.entropy,
-    1,
     { kind: "device", id: founderId, keys: founderKeys },
     {
       kind: "founding",
@@ -425,12 +402,11 @@ export async function deriveVectors(sources: Sources) {
     id: memberId,
     signing: memberKeys.publicKey,
     wrapping: memberBox.publicKey,
-    label: await sealWith(chainSource.entropy, 1, labelKey.key, 1, text("Mac mini"), memberId),
+    label: await sealWith(chainSource.entropy, labelKey.key, 1, text("Mac mini"), memberId),
   };
 
   const enrolment = await signEntryWith(
     chainSource.entropy,
-    1,
     { kind: "device", id: founderId, keys: founderKeys },
     { kind: "device", device: memberCard, invite: memberInvite, keys: [epoch1] },
     afterFounding,
@@ -438,21 +414,14 @@ export async function deriveVectors(sources: Sources) {
 
   const afterEnrolment = await verifyChain([founding, enrolment], afterFounding.checkpoint);
 
-  const eventKey = await subkey(1, epoch1, "events");
+  const eventKey = await subkey(epoch1, "events");
   const authored: AuthoredEvent[] = [];
 
   let tail: { sequence: number; hash: Bytes } | undefined;
   for (const id of ["event-0001", "event-0002", "event-0003"]) {
-    const sealedEvent = await sealWith(
-      chainSource.entropy,
-      1,
-      eventKey.key,
-      1,
-      text(`row ${id}`),
-      id,
-    );
+    const sealedEvent = await sealWith(chainSource.entropy, eventKey.key, 1, text(`row ${id}`), id);
 
-    const signed = await signEvent(1, { id: memberId, keys: memberKeys }, id, sealedEvent, tail);
+    const signed = await signEvent({ id: memberId, keys: memberKeys }, id, sealedEvent, tail);
     authored.push(signed.event);
     tail = signed.tail;
   }
@@ -463,7 +432,6 @@ export async function deriveVectors(sources: Sources) {
   const cutoff = { sequence: committed.sequence, hash: await eventHash(committed) };
   const revocation = await signEntryWith(
     chainSource.entropy,
-    1,
     { kind: "device", id: founderId, keys: founderKeys },
     { kind: "revocation", revoked: memberId, cutoff, key: epochKeyWith(chainSource.entropy, 2) },
     afterEnrolment,
@@ -494,10 +462,7 @@ export async function deriveVectors(sources: Sources) {
     cutoff: { sequence: cutoff.sequence, hash: hex(cutoff.hash) },
   };
 
-  const generation2 = await deriveGeneration2(sources);
   return {
-    names,
-    generation2,
     envelope,
     subkeys,
     wrap,

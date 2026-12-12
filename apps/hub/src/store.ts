@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { parseId, randomId, type Id } from "@renga/core";
+import { CryptoRefusal, PROTOCOL, parseId, randomId, type Id } from "@renga/core";
 
 export type Tx = Database;
 
@@ -16,7 +16,9 @@ const HEX32 = (column: string) =>
 
 const BYTES = (column: string, length: number) => `CHECK (length(${column}) = ${length})`;
 
-const ENVELOPE = `CHECK (length(envelope) >= 31 AND hex(substr(envelope, 1, 1)) IN ('01', '02') AND hex(substr(envelope, 2, 2)) = printf('%04X', epoch))`;
+const MARKER = `x'${PROTOCOL.toString(16).padStart(2, "0")}'`;
+
+const ENVELOPE = `CHECK (length(envelope) >= 31 AND substr(envelope, 1, 1) = ${MARKER} AND hex(substr(envelope, 2, 2)) = printf('%04X', epoch))`;
 
 const EPOCH = "CHECK (epoch BETWEEN 1 AND 65535)";
 
@@ -145,6 +147,24 @@ export function openStore(
   return { db, incarnations };
 }
 
+function checkMarkers(db: Database): void {
+  const unsupported = db
+    .query<{ position: number }, []>(
+      `SELECT position FROM membership WHERE substr(entry, 1, 1) <> ${MARKER} ORDER BY position LIMIT 1`,
+    )
+    .get();
+
+  if (unsupported) throw new CryptoRefusal("malformed", unsupported.position);
+
+  const unknown = `substr(envelope, 1, 1) <> ${MARKER}`;
+  for (const table of ["events", "blobs"]) {
+    db.exec(`CREATE INDEX IF NOT EXISTS ${table}_unknown_marker ON ${table}(id) WHERE ${unknown}`);
+
+    if (db.query(`SELECT 1 FROM ${table} WHERE ${unknown} LIMIT 1`).get())
+      throw new CryptoRefusal("envelope-version");
+  }
+}
+
 const MIGRATIONS: readonly ((db: Database) => void)[] = [
   (db) => {
     addPendingProtocol(db);
@@ -181,12 +201,14 @@ function migrate(db: Database, log: (line: string) => void): void {
   if (found > STORE_VERSION)
     throw new Error(`hub.db is store version ${found}, this hub reads up to ${STORE_VERSION}`);
 
-  if (found === STORE_VERSION) return;
+  if (found === STORE_VERSION) return checkMarkers(db);
 
   const held = db.query("SELECT name FROM sqlite_schema LIMIT 1").get() !== null;
   if (held) log(`upgrading hub.db from store version ${found} to ${STORE_VERSION}`);
 
   db.exec(SCHEMA);
+  checkMarkers(db);
+
   for (const step of MIGRATIONS.slice(found)) step(db);
 
   const broken = db.query("PRAGMA foreign_key_check").all();

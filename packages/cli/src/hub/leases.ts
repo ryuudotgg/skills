@@ -1,6 +1,5 @@
 import {
   CryptoRefusal,
-  generationOf,
   isClosed,
   leaseKey,
   leasePlan,
@@ -226,7 +225,7 @@ export async function leaserOf(
   return {
     device: current.device,
     call,
-    leases: await subkey(generationOf(current.membership, 1), founding, "leases"),
+    leases: await subkey(founding, "leases"),
     label: (device) => labelOf(current.membership, current.epochKeys, device as Id),
   };
 }

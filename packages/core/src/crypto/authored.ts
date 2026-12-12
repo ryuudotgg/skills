@@ -1,8 +1,8 @@
 import { concat, equal, hex, own, parseId, sha256, utf8, type Bytes, type Id } from "./bytes.ts";
-import { envelopeHeader } from "./envelope.ts";
+import { envelopeEpoch } from "./envelope.ts";
 import { signAs, verifies, type SigningKeys } from "./keys.ts";
 import type { Membership } from "./membership.ts";
-import { LAYOUT, refuse, type Generation } from "./protocol.ts";
+import { LAYOUT, refuse } from "./protocol.ts";
 
 export type AuthorTail = { readonly sequence: number; readonly hash: Bytes };
 
@@ -30,7 +30,6 @@ export function eventHash(event: AuthoredEvent): Promise<Bytes> {
 }
 
 export async function signEvent(
-  generation: Generation,
   author: { readonly id: Id; readonly keys: SigningKeys },
   id: string,
   envelope: Uint8Array,
@@ -45,11 +44,10 @@ export async function signEvent(
     envelope: own(envelope),
   };
 
-  if (envelopeHeader(envelope).generation !== generation)
-    throw new TypeError("an event signs under the generation its envelope was sealed under");
+  envelopeEpoch(unsigned.envelope);
 
   const body = eventBody(unsigned);
-  const signature = await signAs(generation, "event", author.keys, body);
+  const signature = await signAs("event", author.keys, body);
   return { event: { ...unsigned, signature }, tail: { sequence, hash: await sha256(body) } };
 }
 
@@ -57,16 +55,13 @@ export async function verifyEvent(membership: Membership, event: AuthoredEvent):
   const member = membership.devices.get(event.author);
   if (member === undefined) return refuse("event-author");
 
-  const { generation, epoch } = envelopeHeader(event.envelope);
-  if (membership.generations.get(epoch) !== generation) refuse("event-epoch");
-
+  const epoch = envelopeEpoch(event.envelope);
   const { revoked } = member;
   if (epoch < member.joined.epoch || epoch > membership.checkpoint.epoch) refuse("event-epoch");
   if (revoked !== undefined && epoch >= revoked.epoch) refuse("event-epoch");
 
   const body = eventBody(event);
-  if (!(await verifies(generation, "event", member.signing, body, event.signature)))
-    refuse("event-signature");
+  if (!(await verifies("event", member.signing, body, event.signature))) refuse("event-signature");
 
   const { sequence, previous } = event;
   if (!Number.isSafeInteger(sequence) || sequence < 1) refuse("event-chain");

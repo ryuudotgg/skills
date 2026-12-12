@@ -1,4 +1,4 @@
-export const PROTOCOL: Generation = 2;
+export const PROTOCOL = 2;
 
 export const MAX_EPOCH = 65535;
 
@@ -45,51 +45,24 @@ export type Names = {
 };
 
 export const NAMES = {
-  1: {
-    labels: {
-      events: "skills-hub/events/v1",
-      blobs: "skills-hub/blobs/v1",
-      labels: "skills-hub/labels/v1",
-      leases: "skills-hub/leases/v1",
-      wrap: "skills-hub/wrap/v1",
-      recoverSign: "skills-hub/recover/sign/v1",
-      recoverWrap: "skills-hub/recover/wrap/v1",
-    },
-    domains: {
-      request: "skills-hub/request/v1",
-      join: "skills-hub/join/v1",
-      event: "skills-hub/event/v1",
-      entry: "skills-hub/entry/v1",
-    },
-    header: "x-skills-",
-    keychain: "skills-hub",
+  labels: {
+    events: "renga/events/v2",
+    blobs: "renga/blobs/v2",
+    labels: "renga/labels/v2",
+    leases: "renga/leases/v2",
+    wrap: "renga/wrap/v2",
+    recoverSign: "renga/recover/sign/v2",
+    recoverWrap: "renga/recover/wrap/v2",
   },
-  2: {
-    labels: {
-      events: "renga/events/v2",
-      blobs: "renga/blobs/v2",
-      labels: "renga/labels/v2",
-      leases: "renga/leases/v2",
-      wrap: "renga/wrap/v2",
-      recoverSign: "renga/recover/sign/v2",
-      recoverWrap: "renga/recover/wrap/v2",
-    },
-    domains: {
-      request: "renga/request/v2",
-      join: "renga/join/v2",
-      event: "renga/event/v2",
-      entry: "renga/entry/v2",
-    },
-    header: "x-renga-",
-    keychain: "renga",
+  domains: {
+    request: "renga/request/v2",
+    join: "renga/join/v2",
+    event: "renga/event/v2",
+    entry: "renga/entry/v2",
   },
-} as const satisfies Record<number, Names>;
-
-export type Generation = keyof typeof NAMES;
-
-export function isGeneration(marker: number): marker is Generation {
-  return Object.hasOwn(NAMES, marker);
-}
+  header: "x-renga-",
+  keychain: "renga",
+} as const satisfies Names;
 
 export const ENTRY_KINDS = ["founding", "device", "revocation", "epoch", "recovery"] as const;
 
@@ -119,6 +92,7 @@ export const REFUSALS = [
   "entry-signer",
   "entry-signature",
   "entry-rule",
+  "label-not-sealed",
 ] as const;
 
 export type RefusalReason = (typeof REFUSALS)[number];
@@ -137,7 +111,7 @@ const MESSAGES: Record<RefusalReason, string> = {
   signature: "the signature does not verify",
   "bundle-malformed": "the wrapped bundle holds no valid epoch keys",
   "event-author": "the event author is not a member",
-  "event-epoch": "the event epoch is outside its author's membership or of another generation",
+  "event-epoch": "the event epoch is outside its author's membership",
   "event-signature": "the event signature does not verify",
   "event-chain": "the event does not extend its author's chain",
   "event-cutoff": "the event is past its revoked author's committed cutoff",
@@ -147,6 +121,7 @@ const MESSAGES: Record<RefusalReason, string> = {
   "entry-signer": "an entry is signed by a non member",
   "entry-signature": "an entry signature does not verify",
   "entry-rule": "an entry breaks a membership rule",
+  "label-not-sealed": "a device label is not an envelope",
 };
 
 export class CryptoRefusal extends Error {

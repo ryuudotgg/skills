@@ -41,11 +41,6 @@ if (forced) {
 }
 
 const words = argv[0] === "-i" ? stdin.trim().split(/\\s+/) : argv;
-if (process.env.STUB_FAIL && new RegExp(process.env.STUB_FAIL).test(words.join(" "))) {
-  console.error("security: stub failure");
-  process.exit(36);
-}
-
 if (words.at(-1).replace(/^"(.*)"$/, "$1") !== login) {
   console.error("security: no keychain named");
   process.exit(50);
@@ -62,7 +57,7 @@ if (words[0] === "add-generic-password") {
     process.exit(45);
   }
 
-  writeFileSync(item, process.env.STUB_ADD_AS ?? flag("-w"));
+  writeFileSync(item, flag("-w"));
   process.exit(0);
 }
 
@@ -177,12 +172,10 @@ describe("keychain", () => {
     expect(finds.map((call) => call.argv).sort()).toEqual([
       ["find-generic-password", "-s", "renga", "-a", `${device}/sign`, "-w", login()],
       ["find-generic-password", "-s", "renga", "-a", `${device}/wrap`, "-w", login()],
-      ["find-generic-password", "-s", "skills-hub", "-a", `${device}/sign`, "-w", login()],
-      ["find-generic-password", "-s", "skills-hub", "-a", `${device}/wrap`, "-w", login()],
     ]);
 
     expect(same(await keyStore(env, "darwin").read(device), keys)).toBe(true);
-    expect(calls().length).toBe(before + 4);
+    expect(calls().length).toBe(before + 2);
   });
 
   test("reads at once share one lookup", async () => {
@@ -194,7 +187,7 @@ describe("keychain", () => {
     const before = calls().length;
     const [left, right] = await Promise.all([store.read(device), store.read(device)]);
     expect(same(left, keys) && same(right, keys)).toBe(true);
-    expect(calls().length).toBe(before + 4);
+    expect(calls().length).toBe(before + 2);
   });
 
   test("a read started before a delete does not bring the keys back", async () => {
@@ -239,12 +232,8 @@ describe("keychain", () => {
     );
 
     await expect(locked.create(randomId())).rejects.toThrow(
-      /^security find-generic-password failed with exit 36/,
+      /^security add-generic-password failed with exit 36/,
     );
-
-    await expect(
-      keyStore({ ...env, STUB_FAIL: "^add-generic-password" }, "darwin").create(randomId()),
-    ).rejects.toThrow(/^security add-generic-password failed with exit 36/);
 
     await expect(locked.delete(randomId())).rejects.toThrow(
       /^security delete-generic-password failed with exit 36/,
@@ -261,244 +250,10 @@ describe("keychain", () => {
     expect(same(await store.read(device), keys)).toBe(true);
   });
 
-  async function fresh(): Promise<DeviceKeys> {
-    const keys = { sign: await signingKeys(), wrap: await wrappingKeys() };
-    made.push(keys);
-    return keys;
-  }
-
-  function seed(
-    service: string,
-    device: string,
-    keys: DeviceKeys,
-    slots: readonly ("sign" | "wrap")[] = ["sign", "wrap"],
-  ) {
-    mkdirSync(join(env.STUB_ITEMS ?? "", service), { recursive: true });
-
-    for (const slot of slots)
-      writeFileSync(
-        join(env.STUB_ITEMS ?? "", service, `${device}.${slot}`),
-        hex(exportPrivate(keys[slot])),
-      );
-  }
-
-  function held(service: string, device: string): Record<string, string> {
-    const items: Record<string, string> = {};
-    for (const slot of ["sign", "wrap"]) {
-      const item = join(env.STUB_ITEMS ?? "", service, `${device}.${slot}`);
-      if (existsSync(item)) items[slot] = digest(readFileSync(item, "utf8"));
-    }
-
-    return items;
-  }
-
-  const bytes = (keys: DeviceKeys) => ({
-    sign: digest(hex(exportPrivate(keys.sign))),
-    wrap: digest(hex(exportPrivate(keys.wrap))),
-  });
-
-  test("a read moves keys found only under skills-hub to renga", async () => {
-    const device = randomId();
-    const keys = await fresh();
-    seed("skills-hub", device, keys);
-
-    expect(same(await keyStore(env, "darwin").read(device), keys)).toBe(true);
-
-    expect(held("renga", device)).toEqual(bytes(keys));
-    expect(held("skills-hub", device)).toEqual({});
-  });
-
-  test("a move stopped before any remove finishes on the next read", async () => {
-    const device = randomId();
-    const keys = await fresh();
-    seed("skills-hub", device, keys);
-
-    const stopped = keyStore(
-      { ...env, STUB_FAIL: "^delete-generic-password -s skills-hub" },
-      "darwin",
-    );
-
-    await expect(stopped.read(device)).rejects.toThrow(/delete-generic-password failed/);
-    expect(held("renga", device)).toEqual(bytes(keys));
-    expect(held("skills-hub", device)).toEqual(bytes(keys));
-
-    expect(same(await keyStore(env, "darwin").read(device), keys)).toBe(true);
-    expect(held("renga", device)).toEqual(bytes(keys));
-    expect(held("skills-hub", device)).toEqual({});
-  });
-
-  test("a move stopped after one skills-hub key was removed finishes on the next read", async () => {
-    const device = randomId();
-    const keys = await fresh();
-    seed("skills-hub", device, keys);
-
-    const stopped = keyStore(
-      { ...env, STUB_FAIL: "^delete-generic-password -s skills-hub -a \\S+/wrap" },
-      "darwin",
-    );
-
-    await expect(stopped.read(device)).rejects.toThrow(/delete-generic-password failed/);
-    expect(held("skills-hub", device)).toEqual({ wrap: bytes(keys).wrap });
-
-    expect(same(await keyStore(env, "darwin").read(device), keys)).toBe(true);
-    expect(held("renga", device)).toEqual(bytes(keys));
-    expect(held("skills-hub", device)).toEqual({});
-  });
-
-  test("a move stopped after only the sign key was added finishes on the next read", async () => {
-    const device = randomId();
-    const keys = await fresh();
-    seed("skills-hub", device, keys);
-
-    const stopped = keyStore(
-      {
-        ...env,
-        STUB_FAIL: "^(add-generic-password -s renga -a \\S+/wrap|delete-generic-password -s renga)",
-      },
-      "darwin",
-    );
-
-    await expect(stopped.read(device)).rejects.toThrow(/add-generic-password failed/);
-    expect(held("renga", device)).toEqual({ sign: bytes(keys).sign });
-    expect(held("skills-hub", device)).toEqual(bytes(keys));
-
-    expect(same(await keyStore(env, "darwin").read(device), keys)).toBe(true);
-    expect(held("renga", device)).toEqual(bytes(keys));
-    expect(held("skills-hub", device)).toEqual({});
-  });
-
-  test("a new device writes only under renga", async () => {
-    const device = randomId();
-    const before = calls().length;
-    made.push(await keyStore(env, "darwin").create(device));
-
-    const adds = calls()
-      .slice(before)
-      .filter((call) => call.argv[0] === "-i")
-      .map((call) => call.stdin.split(" ").slice(0, 3).join(" "));
-
-    expect(adds).toEqual(["add-generic-password -s renga", "add-generic-password -s renga"]);
-    expect(Object.keys(held("renga", device)).sort()).toEqual(["sign", "wrap"]);
-    expect(held("skills-hub", device)).toEqual({});
-  });
-
-  test("different keys under both services read the renga copy and keep skills-hub", async () => {
-    const device = randomId();
-    const kept = await fresh();
-    const former = await fresh();
-    seed("renga", device, kept);
-    seed("skills-hub", device, former);
-
-    expect(same(await keyStore(env, "darwin").read(device), kept)).toBe(true);
-    expect(held("renga", device)).toEqual(bytes(kept));
-    expect(held("skills-hub", device)).toEqual(bytes(former));
-  });
-
-  test("an unreadable skills-hub item does not block a complete renga pair", async () => {
-    const device = randomId();
-    const kept = await fresh();
-    seed("renga", device, kept);
-    mkdirSync(join(env.STUB_ITEMS ?? "", "skills-hub"), { recursive: true });
-    writeFileSync(join(env.STUB_ITEMS ?? "", "skills-hub", `${device}.sign`), "zz");
-
-    expect(same(await keyStore(env, "darwin").read(device), kept)).toBe(true);
-    expect(held("renga", device)).toEqual(bytes(kept));
-    expect(held("skills-hub", device)).toEqual({ sign: digest("zz") });
-  });
-
-  test("a renga half pair that differs from skills-hub is refused, not replaced", async () => {
-    const device = randomId();
-    const half = await fresh();
-    const former = await fresh();
-    seed("renga", device, half, ["sign"]);
-    seed("skills-hub", device, former);
-
-    await expect(keyStore(env, "darwin").read(device)).rejects.toThrow(
-      new KeyStoreError(
-        `device ${device} holds a half pair under renga that differs from its skills-hub keys`,
-      ),
-    );
-
-    expect(held("renga", device)).toEqual({ sign: bytes(half).sign });
-    expect(held("skills-hub", device)).toEqual(bytes(former));
-  });
-
-  test("a locked keychain leaves the skills-hub keys where they are", async () => {
-    const device = randomId();
-    const keys = await fresh();
-    seed("skills-hub", device, keys);
-
-    await expect(keyStore({ ...env, STUB_EXIT: "36" }, "darwin").read(device)).rejects.toThrow(
-      /^security find-generic-password failed with exit 36/,
-    );
-
-    expect(held("renga", device)).toEqual({});
-    expect(held("skills-hub", device)).toEqual(bytes(keys));
-  });
-
-  test("delete removes keys under both services", async () => {
-    const device = randomId();
-    seed("skills-hub", device, await fresh());
-    seed("renga", device, await fresh());
-
-    await keyStore(env, "darwin").delete(device);
-
-    expect(held("renga", device)).toEqual({});
-    expect(held("skills-hub", device)).toEqual({});
-    expect(await keyStore(env, "darwin").read(device)).toBe("not enrolled");
-  });
-
-  test.each([
-    ["other bytes", "00", /did not read back from renga, so skills-hub keeps them/],
-    ["no hex", "zz", /do not parse/],
-  ])(
-    "a key that reads back as %s is taken out of renga and skills-hub keeps both",
-    async (_, written, error) => {
-      const device = randomId();
-      const keys = await fresh();
-      seed("skills-hub", device, keys);
-
-      await expect(
-        keyStore({ ...env, STUB_ADD_AS: written }, "darwin").read(device),
-      ).rejects.toThrow(error);
-
-      expect(held("renga", device)).toEqual({});
-      expect(held("skills-hub", device)).toEqual(bytes(keys));
-      expect(same(await keyStore(env, "darwin").read(device), keys)).toBe(true);
-    },
-  );
-
-  test("a rollback that cannot remove one key still removes the other", async () => {
-    const device = randomId();
-    const keys = await fresh();
-    seed("skills-hub", device, keys);
-
-    const stopped = keyStore(
-      { ...env, STUB_ADD_AS: "00", STUB_FAIL: "^delete-generic-password -s renga -a \\S+/sign" },
-      "darwin",
-    );
-
-    await expect(stopped.read(device)).rejects.toThrow(/did not read back from renga/);
-    expect(Object.keys(held("renga", device))).toEqual(["sign"]);
-    expect(held("skills-hub", device)).toEqual(bytes(keys));
-  });
-
-  test("a skills-hub pair that matches renga in one slot only stays whole", async () => {
-    const device = randomId();
-    const kept = await fresh();
-    const other = await fresh();
-
-    seed("renga", device, kept);
-    seed("skills-hub", device, kept, ["sign"]);
-    seed("skills-hub", device, other, ["wrap"]);
-
-    expect(same(await keyStore(env, "darwin").read(device), kept)).toBe(true);
-    expect(held("skills-hub", device)).toEqual({ sign: bytes(kept).sign, wrap: bytes(other).wrap });
-  });
-
   test("a read that finds no keys looks again under the device lock", async () => {
     const device = randomId();
-    const keys = await fresh();
+    const keys = { sign: await signingKeys(), wrap: await wrappingKeys() };
+    made.push(keys);
     const hub = join(env.HOME ?? "", ".agents", "hub");
     mkdirSync(hub, { recursive: true, mode: 0o700 });
 
@@ -518,38 +273,19 @@ describe("keychain", () => {
       reading = keyStore({ ...env, STUB_DONE: finished }, "darwin").read(device);
       void reading.then(() => (done = true));
 
-      while (looked() < 4) await Bun.sleep(10);
+      while (looked() < 2) await Bun.sleep(10);
       await Bun.sleep(100);
 
       expect(done).toBe(false);
-      seed("renga", device, keys);
+
+      for (const slot of ["sign", "wrap"] as const)
+        writeFileSync(
+          join(env.STUB_ITEMS ?? "", "renga", `${device}.${slot}`),
+          hex(exportPrivate(keys[slot])),
+        );
     });
 
     expect(same(await reading!, keys)).toBe(true);
-  });
-
-  test("create refuses a device whose keys are still under skills-hub", async () => {
-    const device = randomId();
-    seed("skills-hub", device, await fresh());
-
-    await expect(keyStore(env, "darwin").create(device)).rejects.toThrow(
-      new KeyStoreError("device keys exist"),
-    );
-
-    expect(held("renga", device)).toEqual({});
-  });
-
-  test("a delete stopped between the services keeps the renga keys", async () => {
-    const device = randomId();
-    const kept = await fresh();
-    seed("renga", device, kept);
-    seed("skills-hub", device, await fresh());
-
-    const stopped = keyStore({ ...env, STUB_FAIL: "^delete-generic-password -s renga" }, "darwin");
-    await expect(stopped.delete(device)).rejects.toThrow(/delete-generic-password failed/);
-
-    expect(held("skills-hub", device)).toEqual({});
-    expect(same(await keyStore(env, "darwin").read(device), kept)).toBe(true);
   });
 
   test("delete removes both items and the cached read", async () => {

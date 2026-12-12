@@ -1,4 +1,4 @@
-import { BLOB_MAX, ENVELOPE, envelopeHeader, type Id } from "@renga/core";
+import { BLOB_MAX, ENVELOPE, envelopeEpoch, type Id } from "@renga/core";
 import { eventById, eventOfRow } from "./events.ts";
 import { Refusal } from "./refusal.ts";
 import { MEMBER, member, type Context, type Effect, type Route } from "./route.ts";
@@ -40,15 +40,13 @@ async function putBlob(context: Context): Promise<Effect> {
   const id = idOf(context.params.id, "id");
   const body = parseBody(context.body, ["envelope"]);
   const envelope = envelopeOf(body.envelope, "envelope", BLOB_ENVELOPE_MAX);
-  const { generation, epoch } = envelopeHeader(envelope);
+  const epoch = envelopeEpoch(envelope);
 
   const { chain } = context;
   if (chain.kind === "empty") throw new Refusal("no-vault");
 
   const current = chain.membership.checkpoint.epoch;
   if (epoch > current) throw new Refusal("epoch-ahead", { epoch });
-  if (chain.membership.generations.get(epoch) !== generation)
-    throw new Refusal("envelope-generation", { epoch });
 
   return (tx) => {
     const tombstone = tombstoneOf(tx, id);

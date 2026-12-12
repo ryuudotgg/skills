@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { COLUMNS, envelopeHeader, HEARTBEAT, hex, signEvent, type Id } from "@renga/core";
+import { COLUMNS, HEARTBEAT, hex, signEvent, type Id } from "@renga/core";
 import { appendLog, recordWorkingCopies, updateIndex } from "../plans/commit.ts";
 import { walkFiles } from "../plans/files.ts";
 import {
@@ -109,8 +109,10 @@ async function edit(m: Machine, path: string, line: string): Promise<void> {
 
 test("a second machine pulls every event, blob, view and plan file", async () => {
   const fixture = await hub();
-  const { a, b } = await enrolledPair(fixture);
+  const version = await fetch(`${fixture.url}/v1/version`);
+  expect(await version.json()).toMatchObject({ min: 2, max: 2 });
 
+  const { a, b } = await enrolledPair(fixture);
   const pushed = await sync(a, fixture.url);
   const events = eventCount(a);
   expect(pushed.at(-1)).toBe(
@@ -1053,8 +1055,7 @@ test("a signed sequence 2 event with a zero previous hash is stored malformed", 
 
   const zero = { sequence: 1, hash: new Uint8Array(32) };
   const signer = { id: author.device as Id, keys: author.keys.sign };
-  const { generation } = envelopeHeader(first.envelope);
-  const { event } = await signEvent(generation, signer, first.id, first.envelope, zero);
+  const { event } = await signEvent(signer, first.id, first.envelope, zero);
   const forged = { ...event, previous: hex(event.previous) };
 
   const reader = await enrolled(b.deps, fixture.url, false);

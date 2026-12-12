@@ -24,9 +24,9 @@ import {
   wrappingKeys,
 } from "@renga/core";
 import { NO_HASH } from "../src/crypto/authored.ts";
-import { fromHex, hex, systemEntropy } from "../src/crypto/bytes.ts";
+import { concat, fromHex, hex, systemEntropy } from "../src/crypto/bytes.ts";
 import { sealWith } from "../src/crypto/envelope.ts";
-import { seeded, unwrapBundle } from "../src/crypto/keys.ts";
+import { seeded, signAs, unwrapBundle } from "../src/crypto/keys.ts";
 import vectors from "../src/crypto/vectors.json";
 import { deriveVectors, replaying } from "./crypto-vectors.ts";
 import {
@@ -43,7 +43,6 @@ import {
 } from "./crypto-fixtures.ts";
 
 const recorded: Record<string, readonly string[]> = {
-  names: vectors.names.entropy,
   envelope: vectors.envelope.entropy,
   subkeys: vectors.subkeys.entropy,
   wrap: vectors.wrap.entropy,
@@ -52,7 +51,6 @@ const recorded: Record<string, readonly string[]> = {
   join: vectors.join.entropy,
   request: vectors.request.entropy,
   chain: vectors.chain.entropy,
-  generation2: vectors.generation2.entropy,
 };
 
 const sources = (name: string) => replaying(recorded[name] ?? []);
@@ -76,7 +74,7 @@ test("each subkey label derives the HKDF output its vector records", async () =>
   const { subkeys } = vectors;
   const secret = new EpochKey(1, fromHex(subkeys.secret));
   for (const purpose of ["events", "blobs", "labels"] as const)
-    expect(await opensUnder(subkeys[purpose], await subkey(1, secret, purpose))).toEqual([1, 2, 3]);
+    expect(await opensUnder(subkeys[purpose], await subkey(secret, purpose))).toEqual([1, 2, 3]);
 
   const leaseRaw = await crypto.subtle.importKey(
     "raw",
@@ -118,7 +116,7 @@ test("the recovery vector decodes typed from paper and names its vault", async (
     .replace(/-/g, " ");
 
   const decoded = await decodeRecovery(typed);
-  const keys = await core.recoveryKeys(1, decoded.secret);
+  const keys = await core.recoveryKeys(decoded.secret);
 
   expect(hex(decoded.secret)).toBe(recovery.secret);
   expect(hex(decoded.fingerprint)).toBe(recovery.fingerprint);
@@ -194,11 +192,9 @@ test("the request vector's canonical form signs under the request domain only", 
   const publicKey = fromHex(request.signingPublic);
 
   expect(new TextDecoder().decode(canonical)).toBe(request.canonical);
-  expect(await refusal(() => core.verify(1, "request", publicKey, canonical, signature))).toBe(
-    "none",
-  );
+  expect(await refusal(() => core.verify("request", publicKey, canonical, signature))).toBe("none");
 
-  expect(await refusal(() => core.verify(1, "join", publicKey, canonical, signature))).toBe(
+  expect(await refusal(() => core.verify("join", publicKey, canonical, signature))).toBe(
     "signature",
   );
 });
@@ -241,16 +237,36 @@ test("refuses changed associated data", async () => {
   );
 });
 
-test("refuses marker 3 as an unknown envelope version", async () => {
+test.each([1, 3])("refuses marker %i on envelopes and membership entries", async (marker) => {
   const { envelope } = vectors;
   const changed = fromHex(envelope.envelope);
-  changed[0] = 3;
+  changed[0] = marker;
 
   expect(await refusal(() => open(envelopeKey(), "events", changed, envelope.associated))).toBe(
     "envelope-version",
   );
 
   expect(await refusal(() => core.envelopeEpoch(changed))).toBe("envelope-version");
+
+  const entry = chainWires()[0]!;
+  entry[0] = marker;
+  const fingerprint = await rootFingerprint(entry);
+  expect(await refusal(() => verifyChain([entry], { fingerprint }))).toBe("malformed");
+});
+
+test.each([1, 3])("refuses marker %i inside a signed key wrap", async (marker) => {
+  const { membership, signer } = await founderSigner();
+  const wraps = membership.wraps.get(signer.id)!;
+
+  const original = chainWires()[0]!;
+  const unsigned = original.slice(0, -core.LAYOUT.signature);
+  const offset = Buffer.from(unsigned).indexOf(wraps[0]!.envelope);
+  expect(offset).toBeGreaterThan(0);
+
+  unsigned[offset] = marker;
+  const entry = concat(unsigned, await signAs("entry", signer.keys, unsigned));
+  const fingerprint = await rootFingerprint(entry);
+  expect(await refusal(() => verifyChain([entry], { fingerprint }))).toBe("entry-rule");
 });
 
 test("refuses a truncated envelope", async () => {
@@ -267,8 +283,8 @@ test("refuses a truncated envelope", async () => {
 });
 
 test("refuses epoch 65536", async () => {
-  const key = await subkey(1, epochKey(1), "events");
-  const seal65536 = () => sealWith(systemEntropy, 1, key.key, 65536, new Uint8Array(), "ad");
+  const key = await subkey(epochKey(1), "events");
+  const seal65536 = () => sealWith(systemEntropy, key.key, 65536, new Uint8Array(), "ad");
 
   expect(await refusal(() => epochKey(65536))).toBe("epoch-range");
   expect(await refusal(seal65536)).toBe("epoch-range");
@@ -287,7 +303,7 @@ test("refuses an entry signed by a non member", async () => {
   const outsider = { kind: "device" as const, id: core.randomId(), keys: await signingKeys() };
   const draft = { kind: "epoch" as const, key: epochKey(3) };
 
-  expect(await refusal(() => signEntry(1, outsider, draft, membership))).toBe("entry-signer");
+  expect(await refusal(() => signEntry(outsider, draft, membership))).toBe("entry-signer");
 });
 
 test("refuses a chain that does not extend the checkpoint head", async () => {
@@ -341,9 +357,9 @@ test("the header rule ties a zero previous hash to sequence 1 alone", async () =
   const author = { id: parseId(vectors.chain.member), keys };
 
   const { envelope } = authored[0]!;
-  const zero = await signEvent(1, author, "event-zero", envelope, { sequence: 1, hash: NO_HASH });
+  const zero = await signEvent(author, "event-zero", envelope, { sequence: 1, hash: NO_HASH });
   const linked = { sequence: 0, hash: fromHex(vectors.authorChain.hashes[0]!) };
-  const first = await signEvent(1, author, "event-first", envelope, linked);
+  const first = await signEvent(author, "event-first", envelope, linked);
 
   for (const event of authored)
     expect(await refusal(() => verifyEvent(membership, event))).toBe("none");
@@ -358,7 +374,7 @@ test("refuses a revoked author's event past the committed hash", async () => {
   const keys = await founderOrMemberKeys(vectors.authorChain.signingPublic);
   const author = { id: parseId(vectors.chain.member), keys };
   const tail = { sequence: 1, hash: fromHex(vectors.authorChain.hashes[0]!) };
-  const rival = await signEvent(1, author, "event-rival", authored[1]!.envelope, tail);
+  const rival = await signEvent(author, "event-rival", authored[1]!.envelope, tail);
 
   expect(await refusal(() => verifyEvent(membership, authored[2]!))).toBe("event-cutoff");
   expect(await refusal(() => verifyEvent(membership, rival.event))).toBe("event-cutoff");
@@ -369,7 +385,6 @@ test("a forged run below a revoked author's cutoff is left out of the committed 
   const author = parseId(vectors.chain.member);
   const keys = await founderOrMemberKeys(vectors.authorChain.signingPublic);
   const forged = await signEvent(
-    1,
     { id: author, keys },
     authored[0]!.id,
     authored[2]!.envelope,
@@ -401,21 +416,15 @@ test("a device or recovery bundle missing an earlier epoch breaks a membership r
   const recoveryCard = {
     signing: (await signingKeys()).publicKey,
     wrapping: (await wrappingKeys()).publicKey,
-    generation: 1 as const,
   };
 
   const recovery = { kind: "recovery" as const, recovery: recoveryCard, keys: [epochKey(3)] };
 
-  expect(await refusal(() => signEntry(1, signer, device, membership))).toBe("entry-rule");
-  expect(await refusal(() => signEntry(1, signer, recovery, membership))).toBe("entry-rule");
+  expect(await refusal(() => signEntry(signer, device, membership))).toBe("entry-rule");
+  expect(await refusal(() => signEntry(signer, recovery, membership))).toBe("entry-rule");
   expect(
     await refusal(() =>
-      signEntry(
-        1,
-        signer,
-        { ...recovery, keys: [epochKey(1), epochKey(2), epochKey(3)] },
-        membership,
-      ),
+      signEntry(signer, { ...recovery, keys: [epochKey(1), epochKey(2), epochKey(3)] }, membership),
     ),
   ).toBe("none");
 });
@@ -423,7 +432,7 @@ test("a device or recovery bundle missing an earlier epoch breaks a membership r
 test("a full bundle of two thousand epochs wraps past 64 KiB and unwraps whole", async () => {
   const box = await wrappingKeys();
   const keys = Array.from({ length: 2000 }, (_, index) => epochKey(index + 1));
-  const wrap = await core.wrapBundle(1, { id: core.randomId(), wrapping: box.publicKey }, keys);
+  const wrap = await core.wrapBundle({ id: core.randomId(), wrapping: box.publicKey }, keys);
 
   expect(wrap.envelope.length).toBeGreaterThan(65535);
   expect((await unwrapBundle(box, wrap)).map((key) => key.epoch)).toEqual(
@@ -432,7 +441,7 @@ test("a full bundle of two thousand epochs wraps past 64 KiB and unwraps whole",
 });
 
 test("ten thousand seals under one key never repeat a nonce", async () => {
-  const key = await subkey(1, epochKey(1), "events");
+  const key = await subkey(epochKey(1), "events");
   const nonces = new Set<string>();
   for (let index = 0; index < 10_000; index++)
     nonces.add(hex((await seal(key, new Uint8Array(), "ad")).slice(3, 15)));
@@ -470,7 +479,7 @@ test("private keys leave only as pkcs8 through exportPrivate", async () => {
 });
 
 test("the lease subkey derives from the founding epoch only", async () => {
-  expect(await refusal(() => subkey(1, epochKey(2), "leases"))).toBe("epoch-mismatch");
+  expect(await refusal(() => subkey(epochKey(2), "leases"))).toBe("epoch-mismatch");
 });
 
 test("a device card reusing an earlier device's key breaks a membership rule", async () => {
@@ -488,10 +497,10 @@ test("a device card reusing an earlier device's key breaks a membership rule", a
   const freshCard = { ...card, signing: (await signingKeys()).publicKey };
 
   expect(hex(signer.keys.publicKey)).toBe(hex(founder.signing));
-  expect(await refusal(() => signEntry(1, signer, draft, membership))).toBe("entry-rule");
-  expect(
-    await refusal(() => signEntry(1, signer, { ...draft, device: freshCard }, membership)),
-  ).toBe("none");
+  expect(await refusal(() => signEntry(signer, draft, membership))).toBe("entry-rule");
+  expect(await refusal(() => signEntry(signer, { ...draft, device: freshCard }, membership))).toBe(
+    "none",
+  );
 });
 
 test("a revoked device can sign no entry", async () => {
@@ -500,7 +509,7 @@ test("a revoked device can sign no entry", async () => {
   const signer = { kind: "device" as const, id: parseId(vectors.chain.member), keys };
 
   expect(
-    await refusal(() => signEntry(1, signer, { kind: "epoch", key: epochKey(3) }, membership)),
+    await refusal(() => signEntry(signer, { kind: "epoch", key: epochKey(3) }, membership)),
   ).toBe("entry-signer");
 });
 
@@ -523,9 +532,9 @@ test("verifyChain refuses a hub that reorders, tampers with or misdates entries"
 
 test("an epoch entry and a recovery enrolment extend the chain", async () => {
   const { membership, signer } = await founderSigner();
-  const epoch = await signEntry(1, signer, { kind: "epoch", key: epochKey(3) }, membership);
+  const epoch = await signEntry(signer, { kind: "epoch", key: epochKey(3) }, membership);
   const afterEpoch = await verifyChain([...chainWires(), epoch], membership.checkpoint);
-  const recovery = await core.recoveryKeys(1, fromHex(vectors.chain.entropy[3]!));
+  const recovery = await core.recoveryKeys(fromHex(vectors.chain.entropy[3]!));
   const recoverySigner = { kind: "recovery" as const, keys: recovery.signing };
   const draft = {
     kind: "device" as const,
@@ -534,7 +543,7 @@ test("an epoch entry and a recovery enrolment extend the chain", async () => {
     keys: [epochKey(1), epochKey(2), epochKey(3)],
   };
 
-  const enrolment = await signEntry(1, recoverySigner, draft, afterEpoch);
+  const enrolment = await signEntry(recoverySigner, draft, afterEpoch);
   const final = await verifyChain([...chainWires(), epoch, enrolment], afterEpoch.checkpoint);
 
   expect(hex(recovery.signing.publicKey)).toBe(hex(membership.recovery.signing));
@@ -549,16 +558,16 @@ test("an invite enrols once, and the recovery identity enrols only without one",
 
   const keys = [epochKey(1), epochKey(2)];
   const reuse = { kind: "device" as const, device: await newCard(), invite: used.invite, keys };
-  const recovery = await core.recoveryKeys(1, fromHex(vectors.chain.entropy[3]!));
+  const recovery = await core.recoveryKeys(fromHex(vectors.chain.entropy[3]!));
   const recoverySigner = { kind: "recovery" as const, keys: recovery.signing };
   const withInvite = { ...reuse, device: await newCard(), invite: core.randomId() };
 
-  expect(await refusal(() => signEntry(1, signer, reuse, membership))).toBe("entry-rule");
-  expect(await refusal(() => signEntry(1, recoverySigner, withInvite, membership))).toBe(
+  expect(await refusal(() => signEntry(signer, reuse, membership))).toBe("entry-rule");
+  expect(await refusal(() => signEntry(recoverySigner, withInvite, membership))).toBe(
     "entry-signer",
   );
 
-  expect(await refusal(() => signEntry(1, signer, { ...withInvite }, membership))).toBe("none");
+  expect(await refusal(() => signEntry(signer, { ...withInvite }, membership))).toBe("none");
 });
 
 test("verifyJoin refuses to judge expiry against a time that is not a number", async () => {
@@ -573,4 +582,35 @@ test("@renga/core exposes no deterministic core that takes a nonce or entropy", 
   expect(names.filter((name) => name.endsWith("With"))).toEqual([]);
   expect(names).toContain("PROTOCOL");
   expect(core.PROTOCOL).toBe(2);
+});
+
+test("a device label needs a known marker and an epoch the chain has reached", async () => {
+  const { membership, signer } = await founderSigner();
+  const card = await newCard();
+  const keys = [epochKey(1), epochKey(2)];
+  const join = (label: core.Bytes) =>
+    signEntry(
+      signer,
+      {
+        kind: "device",
+        device: { ...card, label },
+        invite: core.randomId(),
+        keys,
+      },
+      membership,
+    );
+
+  const labelAt = async (epoch: number) =>
+    seal(await subkey(epochKey(epoch), "labels"), new TextEncoder().encode("Mac"), card.id);
+
+  const label = await labelAt(1);
+  expect(await refusal(() => join(label))).toBe("none");
+
+  for (const marker of [1, 3]) {
+    label[0] = marker;
+    expect(await refusal(() => join(label))).toBe("label-not-sealed");
+  }
+
+  const ahead = await labelAt(3);
+  expect(await refusal(() => join(ahead))).toBe("entry-rule");
 });
