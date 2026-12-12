@@ -120,6 +120,10 @@ if (args.includes("--version")) {
 } else {
   const input = fs.readFileSync(0, "utf8");
   fs.appendFileSync(HOME + "/runs", JSON.stringify({ args, input, cwd: process.cwd(), AGENT_HOOKS, OPENCODE_CONFIG_CONTENT }) + "\\n");
+  if (FAILURE === "auth") {
+    fs.writeSync(2, input + "x".repeat(8192) + " Authentication failed for private-account");
+    process.exit(1);
+  }
   if (FAILURE === "parent") {
     process.kill(process.ppid, "SIGTERM");
     await Bun.sleep(1500);
@@ -383,4 +387,14 @@ test("an interrupted owner stops its CLI before accepting a reply", async () => 
   expect(result.code).toBe(1);
   expect(JSON.parse(result.stdout).reason).toContain("interrupted");
   expect(existsSync(join(root, "survived"))).toBe(false);
+});
+
+test("failed launches preserve the diagnostic without echoing private stderr", async () => {
+  install("claude");
+  env.FAILURE = "auth";
+
+  const result = await invoke(request("claude"), "launch", "review");
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.stdout).reason).toBe("claude exited 1: Authentication failed");
+  expect(result.stdout + result.stderr).not.toMatch(/private-account|untracked contents/);
 });

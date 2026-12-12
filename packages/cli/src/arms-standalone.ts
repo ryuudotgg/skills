@@ -219,13 +219,33 @@ function opencodeResult(
   );
 }
 
+async function diagnosticTail(stream: ReadableStream<Uint8Array>) {
+  const decoder = new TextDecoder();
+
+  let tail = "";
+  for await (const chunk of stream)
+    tail = (tail + decoder.decode(chunk, { stream: true })).slice(-4096);
+
+  return tail + decoder.decode();
+}
+
+function failureDetail(stderr: string, output: string) {
+  const known = stderr.match(
+    /\b(?:not logged in|authentication (?:failed|required)|invalid api key|permission denied|unauthorized|forbidden|rate limit(?:ed| exceeded)?|quota exceeded|request rejected|model not found|connection refused|network error|request timed out|unsupported (?:flag|option)|unknown (?:flag|option))\b/iu,
+  );
+
+  if (known) return ": " + known[0];
+  if (/"api_error"\s*:\s*"no_credential"/u.test(output)) return ": sign-in required";
+  return "";
+}
+
 async function execute(argv: string[], prompt: string, options: ReadOptions) {
   const child = Bun.spawn(argv, {
     cwd: options.cwd,
     env: options.env,
     stdin: new TextEncoder().encode(prompt),
     stdout: "pipe",
-    stderr: "ignore",
+    stderr: "pipe",
     timeout: 30 * 60_000,
     killSignal: "SIGKILL",
   });
@@ -240,9 +260,14 @@ async function execute(argv: string[], prompt: string, options: ReadOptions) {
   process.on("SIGTERM", stop);
 
   try {
-    const [code, output] = await Promise.all([child.exited, new Response(child.stdout).text()]);
+    const [code, output, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      diagnosticTail(child.stderr),
+    ]);
+
     if (interrupted || child.signalCode) throw new Error(argv[0] + " interrupted");
-    if (code !== 0) throw new Error(argv[0] + " exited " + code);
+    if (code !== 0) throw new Error(argv[0] + " exited " + code + failureDetail(stderr, output));
 
     return records(required(output, "reader output"));
   } finally {
