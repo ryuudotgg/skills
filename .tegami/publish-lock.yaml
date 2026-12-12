@@ -1,42 +1,58 @@
 core:changelogs:
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### 🚨 Update every device to read new transcript chunks\n\nA device on an earlier release refuses transcript chunks sent compressed, new ones and any a rebuilt hub receives again, and shows them as missing in `renga sessions` until it updates. Updated devices read old and new chunks alike.\n\n### 🎨 Long syncs drain transcripts faster\n\n`renga hub sync` compresses transcript chunks and their digests before sealing them, and sizes each run by the bytes that go on the wire, so a slow link moves about two and a half times the transcript text per run.\n\n### 🎨 Transcript redaction runs faster\n\nRedaction finds which secret rules apply to a line in one pass over it, so cutting transcripts during a sync takes about 40 percent less CPU.\n"
-    filename: 2026-12-12-compressed-transcript-chunks.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Choose a reviewer for the current author\n\n`renga arms resolve <role> --facts` reads session facts from standard input and reports which model can take the role and why. Run it again after a model switch without changing your roster or starting a child.\n"
+    filename: 2026-12-12-resolve-arm-roles.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 OpenCode eval leads read skill markdown clear of the checkout's AGENTS.md\n\nA `renga eval --host opencode` trial now reads its skills' markdown from copies in the run directory, so reading a skill's markdown no longer makes OpenCode load the Renga checkout's `AGENTS.md`, in a full run or a paired one. Other skill files, such as scripts, still resolve into the checkout.\n"
-    filename: 2026-12-12-opencode-eval-skips-checkout-rules.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Check interrogate proofs on three hosts\n\nThe `interrogate-proves` case runs on Claude Code, Codex and OpenCode. It checks that the lead runs the proof after reading the reviews and explains which findings remain unproven.\n"
+    filename: 2026-12-12-interrogate-proof-evals.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 A stalled upload ends `renga hub sync` partial\n\nWhen one upload times out after the hub answered other uploads or pulls in the same run, `renga hub sync` now ends Partial with exit 75 and counts that upload in its `left` line, and the next run sends it or finds the hub already holds it. A run in which no upload or pull got an answer still exits 1 with `the hub did not answer in time`.\n"
-    filename: 2026-12-12-slow-upload-ends-run-partial.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Codex eval runs record managed Codex preferences\n\nOn macOS a Codex eval run lists each `com.openai.codex` preference file under `/Library/Managed Preferences` in `system-config.txt` beside `/etc/codex`, one it cannot read marked unreadable, and sets the system config mark on its event.\n"
+    filename: 2026-12-12-codex-eval-records-managed-preferences.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 OpenCode eval runs wait for the reply guard\n\nA `renga eval --host opencode` trial now keeps its private OpenCode server up until the reply guard has checked the lead's last reply, so a reply the guard blocks gets its rewrite before the transcript is saved, and a guard that has not settled 120 seconds after the session went idle fails the trial with one line.\n"
-    filename: 2026-12-11-opencode-eval-reply-guard.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Check how architect weighs design constraints\n\nThe `architect-refresh` eval checks whether a design keeps the last complete price list available during a refresh and explains why another design would fail. It runs on Claude Code, Codex, and OpenCode.\n"
+    filename: 2026-12-12-architect-refresh.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/dashboard\":\n    type: patch\n---\n\n### 🎨 Eval history marks Codex runs that read machine config\n\nIn the evals view of `renga dash`, a Codex run that read a machine wide Codex config shows `machine config` beside its host.\n"
-    filename: 2026-12-11-evals-view-shows-system-config.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n  \"@renga/hub\":\n    type: minor\n---\n\n### 🚨 Hub vaults require generation 2\n\nRenga refuses a store or hub that still holds generation 1 data. Stay on 2.3.0 until the entire vault history, including older entries and files, uses generation 2.\n\n### 🚨 Move macOS device keys before upgrading\n\nIf your device keys still use the `skills-hub` keychain service, run `renga hub status` on 2.3.0 first. It moves the keys to `renga`, the only service the new CLI reads.\n"
+    filename: 2026-12-12-hub-protocol-two.md
+    v: 0.0.0
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n  \"@renga/hub\":\n    type: patch\n---\n\n### 🐛 Hub docs match protocol 2\n\nThe hub guide shows the current `renga hub status` output. The security page lists the key derivation labels, signature domains, header prefix, and macOS keychain service.\n"
+    filename: 2026-12-13-hub-protocol-docs.md
+    v: 0.0.0
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 Reviewer rounds skip null check suites\n\nWhen GitHub returns null entries in a commit's check suites, `renga round` and `renga round drive` use the remaining suites to assess reviews and human activity.\n"
+    filename: 2026-12-12-null-check-suites.md
+    v: 0.0.0
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Choose model families per provider\n\nIn `renga install`, choose which model families each provider can use for delegated work. Renga picks the model and effort within those limits, or keeps your exact OpenCode pins.\n"
+    filename: 2026-12-13-delegation-providers.md
+    v: 0.0.0
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Standalone review launches\n\nStandalone Codex, Claude Code and OpenCode can request a fresh reader with `renga arms launch`. A CLI review counts only when the selected model returns a reply for that run.\n"
+    filename: 2026-12-13-standalone-readers.md
     v: 0.0.0
 core:packages:
   - id: npm:renga
     updated: false
-  - id: npm:@renga/hub
-    updated: true
   - id: npm:@renga/docs
     updated: false
+  - id: npm:@renga/core
+    updated: false
+  - id: npm:@renga/hub
+    updated: true
+  - id: npm:@renga/dashboard
+    updated: true
   - changelogIds:
-      - 2026-12-12-compressed-transcript-chunks.md
-      - 2026-12-12-opencode-eval-skips-checkout-rules.md
-      - 2026-12-12-slow-upload-ends-run-partial.md
-      - 2026-12-11-opencode-eval-reply-guard.md
-      - 2026-12-11-evals-view-shows-system-config.md
+      - 2026-12-12-resolve-arm-roles.md
+      - 2026-12-12-interrogate-proof-evals.md
+      - 2026-12-12-codex-eval-records-managed-preferences.md
+      - 2026-12-12-architect-refresh.md
+      - 2026-12-12-hub-protocol-two.md
+      - 2026-12-13-hub-protocol-docs.md
+      - 2026-12-12-null-check-suites.md
+      - 2026-12-13-delegation-providers.md
+      - 2026-12-13-standalone-readers.md
     id: npm:@renga/cli
     updated: true
-  - id: npm:@renga/dashboard
-    updated: true
-  - id: npm:@renga/core
-    updated: false
 npm:packages:
   - id: npm:renga
-  - id: npm:@renga/hub
   - id: npm:@renga/docs
-  - id: npm:@renga/cli
-  - id: npm:@renga/dashboard
   - id: npm:@renga/core
+  - id: npm:@renga/hub
+  - id: npm:@renga/dashboard
+  - id: npm:@renga/cli
