@@ -102,7 +102,11 @@ Then `renga hub sync` pushes this machine's history, and `renga hub invite` brin
 
 ## Updating
 
-Stop the hub and [back up](/hub/recovery#backups) `hub.db` before you update it. Update the hub and each enrolled machine together. The hub and the CLI both use protocol 2.
+Stop the hub and [back up](/hub/recovery#backups) `hub.db` before you update it.
+
+If `hub.db` has no schema version, allow three times the file's size in free disk space before you restart the hub. The hub upgrades the database in place on first startup, leaving the file about twice as large.
+
+Update the hub and each enrolled machine together. The hub and the CLI both use protocol 2.
 
 While the hub is down, you can keep working [offline](/hub#everything-keeps-working-offline). Once the hub restarts, run `renga hub sync` on each machine to catch up. Check `renga hub status` for queued changes or conflicts.
 
