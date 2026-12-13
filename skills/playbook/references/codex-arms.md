@@ -33,32 +33,19 @@ For panels follow [Panels](roles.md#panels).
 
 ### Single seats
 
-A single seat is any tier seat outside a panel. Its Claude fallback, for rule 1:
-
-- The implementation delegate: a `playbook-agent` spawn. The lead writes the code, and this seat writes it only in the cases under **Implementation**.
-- Any other single seat: none.
+Outside role decisions, a tier seat outside a panel has no Claude fallback.
 
 ### Implementation
 
-The lead writes the code on every route. The implementation delegate writes it in three cases only, each `-s workspace-write` under its own slug, scoped to file paths, the named data shape and success criteria, with the lead reviewing its diff:
-
-1. `renga arms` prints `implementation=codex` or `implementation=opencode`. Every implementation edit, its tests included, goes to that family alone. A repro, debug instrumentation and design sketches stay the lead's.
-2. The operator names Codex for a seat in the request or the plan. That seat goes to Codex.
-3. On an M or L route, the throughput checkpoint names independent slices with disjoint files. With no case 1 family, the lead writes one slice and each other slice goes to a `playbook-agent` spawn. With one, every slice goes to that family and the lead integrates and reviews them.
-
-The family in cases 1 and 2 is settled before **Transport** runs and never by **Roster** rule 1, so `opencode` wins over a chosen Codex. When no transport reaches that family, the lead writes the code and the reply says so.
-
-Tier it by difficulty: luna for trivial mechanical edits, terra by default, sol for a hard change, astra in its place only on critical work. For a delegated plan without session facts, use luna only for a mechanical XS, terra for other XS and S work, terra or sol by difficulty for M, and sol for L or astra for a critical L.
-
-Report every implementation substitution and record who actually wrote each part of the change.
+Follow [Implementation](roles.md#implementation) for every writer, including unavailable and interrupted assignments. The Codex CLI invocation and the required closing instructions for its prompt are below.
 
 ## Transport
 
-For role decisions use [T3](t3.md) or [Standalone readers](roles.md#standalone-readers). Otherwise pick once per task. The first two transports run Codex.
+For role decisions use [T3](t3.md) or the [worker](roles.md#implementation) and [reader](roles.md#standalone-readers) instructions. Otherwise pick once per task. The first two transports run Codex.
 
 1. Harness delegation. Some harnesses run a Codex model as a child task of this thread through their own tool, and that comes first. It qualifies when it can run the tier's model at the tier's effort, starts the child in this checkout on its branch, runs it without sending approvals to the operator, and reports when the child finishes. Fire each exec arm through it, per **Through a harness**. An arm whose model it cannot run takes the CLI.
 2. The Codex CLI. Otherwise run `command -v codex` and fire arms per **Through the Codex CLI**.
-3. Neither. The seat follows **Roster** rule 1, except an **Implementation** case 1 or case 2 seat, which goes back to the lead.
+3. Neither. Outside role decisions follow **Roster** rule 1.
 
 For a legacy OpenCode seat use the model from **Roster** or **Implementation** and follow [OpenCode arms](opencode-arms.md).
 
@@ -108,12 +95,11 @@ PROMPT
 
 - Pin effort per tier, `high` for review. A brief may name a higher value for one run. Never default to `xhigh`.
 - Use a single-use kebab-case `<task>-<role>` slug with a plan id or short task name. Give parallel arms separate slugs.
-- On a failed task, a nonzero exit, or missing or empty output, read the failure from the harness task's result or the `.log` under the CLI. Report the error and the last lines of it. Fix the call and retry a read-only arm once with a fresh slug. Never rerun a `workspace-write` arm that died mid-edit. Review the tree, then brief a fresh arm against it. Never quietly do the arm's work yourself.
-- When an arm finishes but its output misses the brief's criteria, fire one fresh arm a tier up with a new slug, briefed against the tree as it stands. Luna steps up to terra and terra to sol. A miss at the top tier the work allows goes into the handback as an open item.
+- For an incomplete writer follow [Implementation](roles.md#implementation). For a failed reader report the error and follow the calling skill's retry limits. Outside role decisions retry a failed read once with a fresh slug. For an inadequate read outside role decisions, try one fresh reader a tier up within the allowed tiers, then report any remaining gap.
 - A seat whose family is not chosen or not reachable follows **Single seats** outside role decisions. Report the substitution.
 - Give sol or astra the filled reviewer template and a read only seat for a review with instructions.
 - Make the prompt stand alone. Codex sees none of this conversation. Restate every constraint, file path and acceptance criterion. Use absolute paths. For mechanical work, specify the exact transformation and file set.
-- End every implementation prompt with the verbatim block below. Otherwise Codex would follow the operator's branching rule, and the sandbox keeps `.git` read-only.
+- Tell the writer to start no children. End every implementation prompt with the block below, verbatim. Audit identifies writers by this exact suffix.
 
 ```
 The branch is already the right one: work on it as checked out and create none.
@@ -127,4 +113,4 @@ Where it is unclear where something lands (which surface, which tab, public or p
 Never write to production data.
 ```
 
-Own every arm's and subagent's work. Read the output, review the diff and write your own summary. Interrupt-chained resumes drop directives. Fire a fresh arm with consolidated scope. Agreement across families is the high signal. The playbook skill's **Subagents and Codex arms** section owns what a second opinion is.
+Read each result, review the diff and write your own summary.

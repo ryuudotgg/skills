@@ -18,7 +18,7 @@ Other explorers are investigating different slices of the same subsystem in para
 
 ## Exploration Instructions
 
-Trace the supplied source. When file tools are available, look up symbols within your slice.
+Use the supplied evidence and, when permitted, search and read within the assigned paths. Trace the code itself.
 
 Follow this pattern:
 1. **Find the entry point.** What triggers this behavior? A user action, an API call, a scheduled job? Find where it starts.

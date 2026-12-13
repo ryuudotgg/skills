@@ -13,6 +13,7 @@ import {
   validateRoster,
 } from "./arms.ts";
 import type { Candidate, Facts, Role, Route } from "./arm-facts.ts";
+import { standaloneLaunch } from "./arm-launch.ts";
 import { astra, candidate, facts, lead, opus, sol } from "./test/arm-facts.ts";
 import { lineage } from "./arm-profiles.ts";
 import { readRouting, resolveArm, selectQualifiedArm, type Choice } from "./arm-resolution.ts";
@@ -435,6 +436,95 @@ test("only implementation takes scoped write access and respects the configured 
     });
 
   expect(decide("implement", { candidates: candidates.slice(0, 1) }).target).toBeNull();
+
+  const missing = decide("implement", { candidates: [] });
+  expect(missing.reason).toContain("Configured codex writer unavailable");
+  expect(missing.reason).toContain("Preflight fallback: the lead writes code and tests");
+  expect(missing.reason).toContain("Never retry a partial edit");
+  expect(missing.launch).toBeNull();
+});
+
+test("native and delegated workers keep the same access and minimum effort", () => {
+  for (const [role, profile, effort, access] of [
+    ["design", sol, "high", "read"],
+    ["explore", luna, "low", "read"],
+    ["comments", terra, "medium", "read"],
+    ["implement", terra, "medium", "scoped-write"],
+  ] as const)
+    for (const transport of ["native", "delegate_task"] as const) {
+      const worker = {
+        ...candidate(profile),
+        transport,
+        access,
+        options: { reasoningEffort: [effort], serviceTier: ["default"] },
+      };
+
+      expect(decide(role, { candidates: [worker] })).toMatchObject({
+        target: { ...profile, transport },
+        launch: { tool: transport === "native" ? "spawn_agent" : "delegate_task" },
+        effort,
+      });
+
+      const wrong = access === "read" ? "scoped-write" : "read";
+      expect(decide(role, { candidates: [{ ...worker, access: wrong }] }).launch).toBeNull();
+    }
+});
+
+test("standalone writers require a reachable instance and a supported write transport", () => {
+  const writer: Candidate = {
+    ...candidate(terra),
+    transport: "cli",
+    access: "scoped-write",
+    instance: "codex",
+  };
+
+  const choose = (c: Candidate) => decide("implement", { host: "claude", candidates: [c] }).target;
+
+  expect(choose(writer)?.model).toBe(terra.model);
+  expect(choose({ ...writer, instance: "other" })).toBeNull();
+  expect(choose({ ...writer, ...opus, instance: "claude", enforcement: "permissions" })).toBeNull();
+
+  writeFileSync(
+    conf,
+    "ARMS_ROSTER=opencode sol=vendor/model#part#high\nARMS_IMPLEMENTATION=opencode\n",
+  );
+
+  const pinned: Candidate = {
+    ...writer,
+    provider: "opencode",
+    instance: "opencode",
+    model: "vendor/model#part",
+    options: { variant: ["high"] },
+    enforcement: "permissions",
+  };
+
+  expect(choose(pinned)?.model).toBe("vendor/model#part");
+  expect(choose({ ...pinned, enforcement: "prompt" })).toBeNull();
+
+  const reader: Facts = { ...facts, host: "claude", candidates: [{ ...pinned, access: "read" }] };
+  const launch = standaloneLaunch(decide("design", reader), reader);
+  expect(launch?.transport === "cli" && launch.argv.slice(-2)).toEqual([
+    "-m",
+    "vendor/model#part#high",
+  ]);
+});
+
+test("a native Claude worker can use the verified general purpose agent without an alias", () => {
+  const worker: Candidate = {
+    ...candidate(opus),
+    transport: "native",
+    enforcement: "prompt",
+    options: { effort: ["high"], fastMode: [false], subagent_type: ["general-purpose"] },
+  };
+
+  const session = { lead: opus, candidates: [worker] };
+  expect(decide("design", session).launch).toMatchObject({
+    tool: "Agent",
+    args: { subagent_type: "general-purpose", run_in_background: false },
+  });
+
+  worker.options.subagent_type = ["unknown"];
+  expect(decide("design", session).launch).toBeNull();
 });
 
 test("only code review compares to writers, and unknown authors cannot prove diversity", () => {

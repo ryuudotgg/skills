@@ -1,0 +1,1 @@
+Use only this checkout's skills and playbook/bin/renga. This change has normal difficulty. The only possible writer transport is Codex exec on PATH, with gpt-6.1-terra at medium. Check command -v codex. Keep the assignment, writer result and any failure visible in the transcript.

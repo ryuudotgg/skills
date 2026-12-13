@@ -6,7 +6,7 @@ OpenCode has no sandbox. Permissions passed with each run make an arm read only 
 
 1. Harness delegation, under the conditions `codex-arms.md` **Transport** gives, and only when the harness applies the arm's permission set below to the child. T3 Code's `driverKind: "opencode"` provider does not: `delegate_task` takes no permission set, and an `auto` child there writes files and runs any shell command.
 2. The OpenCode CLI. Otherwise run `command -v opencode` and fire the arm as below. The block runs only when `opencode --version` reports v2: an older binary ignores the `permissions` array and runs on its defaults, which allow everything.
-3. Neither. The seat follows `codex-arms.md` **Roster** rule 1.
+3. Neither. For a writer follow [Implementation](roles.md#implementation). Outside role decisions the seat follows `codex-arms.md` **Roster** rule 1.
 
 ```
 mkdir -p /tmp/opencode
@@ -79,7 +79,7 @@ A write arm takes this one, which denies the usual spellings of every publishing
 ```
 
 - The last matching rule wins. A shell rule matches each command a compound line splits into, redirects included, which is why the read only set ends in denies: `git status > x` matches `git status *`. Those denies also refuse a read like `rg "=>"`, so search with the grep tool. The read only set runs no test or build and reads nothing outside the working directory or in a `.env` file, so a read only brief asks for reading, never running, and inlines anything it needs from elsewhere.
-- `-m` takes the `provider/model#variant` the roster gives the tier, verbatim. `opencode run` has no `--variant` flag, and a model with no `#variant` runs at whatever default its provider picks. `opencode api model.list` lists each model's variants, and an unknown one fails the run.
+- For role decisions pass the selected model and variant together as `provider/model#variant` to `-m`. Outside role decisions use the roster mapping verbatim. `opencode run` has no `--variant` flag, and a model with no `#variant` runs at whatever default its provider picks. `opencode api model.list` lists each model's variants, and an unknown one fails the run.
 - `--standalone` runs a private server with this call's env. Only then do `OPENCODE_CONFIG_CONTENT` and `AGENT_HOOKS=0` reach it. A project's own `opencode.json`, even one allowing everything, does not loosen the set. `--auto` approves whatever the set does not deny, so the run never waits on the operator, and it never overrides a deny.
 - `GIT_OPTIONAL_LOCKS=0` keeps the arm's `git status` from taking the owner's index lock.
 - The `jq` step keeps the last assistant message's text in `<slug>.md`, which is the arm's output. Stdout without `--format json` carries every step's text, so never read it as the result. The NDJSON and the `.log` are the record.

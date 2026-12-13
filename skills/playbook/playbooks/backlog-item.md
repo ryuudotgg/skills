@@ -19,7 +19,7 @@
    | M | run | run unless the shape is settled | 1 | 1 | 2 | 1 | skip |
    | L | run | run | 1 | 1 | 2 | 1 | if contested |
 
-   Request only the assignments the row counts. Request the design opinion before implementation. Run `../bin/renga arms` by absolute path before the first edit, test files included. The lead writes by default. Follow **Implementation** in `../references/codex-arms.md` for delegated work. After the last edit, use [Role decisions](../references/roles.md) with the actual writers. Give each reader a fresh context. A design opinion never counts as a diff review.
+   Request only the assignments the row counts. Use the [worker brief](../references/roles.md#worker-brief) for the design opinion before implementation. Follow [Implementation](../references/roles.md#implementation) before any edit, including tests. After the last edit, use [Role decisions](../references/roles.md) with the actual writers. Give each reader a fresh context. A design opinion never counts as a diff review.
 
    The table sizes Bug fix, Feature, Refactoring and Perf issue. Where a cell and the routed playbook disagree on a count or on whether `architect` or `interrogate` fires, the cell wins. Investigation and Prototype run as written. On XS and S the two comment hooks are the whole sweep, so `/no-comments` does not fire either.
 

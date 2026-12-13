@@ -106,7 +106,7 @@ function blocked(role: Role, facts: Facts, c: Candidate) {
   if (c.transport === "cli" && provider(c) === "codex" && c.enforcement !== "sandbox")
     return "Codex CLI requires a sandbox";
 
-  if (c.transport === "cli" && role !== "implement") return unsupportedCli(c);
+  if (c.transport === "cli") return unsupportedCli(c);
   return undefined;
 }
 
@@ -203,13 +203,18 @@ function qualify(
 
   const options = launchOptions(c, effort, pin, settings.fast);
   if (typeof options === "string") return options;
-  if (
-    facts.host === "t3" &&
-    c.transport === "native" &&
-    name === "claude" &&
-    (effort !== "high" || options.effort !== effort)
-  )
-    return "playbook-agent requires high effort";
+  if (facts.host === "t3" && c.transport === "native" && name === "claude") {
+    if (effort !== "high" || options.effort !== effort)
+      return "native Claude Agent requires high effort";
+
+    if (c.options.subagent_type) {
+      const [agent, ...others] = c.options.subagent_type;
+      if (others.length || (agent !== "playbook-agent" && agent !== "general-purpose"))
+        return "unverified native Claude agent";
+
+      options.subagent_type = agent;
+    }
+  }
 
   return {
     target: { ...routeOf(c), model: c.model },
@@ -330,7 +335,13 @@ export function resolveArm(role: Role, facts: Facts, settings: Settings): Decisi
       ? [...new Set(excluded.map((item) => item.reason))].join(", ")
       : "empty catalog";
 
-    return noTarget(role, facts, reason, excluded);
+    const writer = role === "implement" && settings.implementation;
+    const fallback =
+      writer && writer !== "lead"
+        ? `. Configured ${writer} writer unavailable. Preflight fallback: the lead writes code and tests only if no writer started and direct work is allowed. Report the decision before editing. Never retry a partial edit.`
+        : "";
+
+    return noTarget(role, facts, reason + fallback, excluded);
   }
 
   const { target, family, effort, options } = best;

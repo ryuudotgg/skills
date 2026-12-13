@@ -111,7 +111,10 @@ describe("brief", () => {
 
     expect(text).toContain("fast path: effort XS (`how`)\n1. `how` over the affected subsystem.");
     expect(text).toContain("fast path: effort XS (`architect`)\n2. `architect` for parallel");
-    expect(text).toContain("fast path: effort XS (`architect`)\n4. Write the code yourself.");
+    expect(text).toContain(
+      "fast path: effort XS (`architect`)\n4. Follow [Implementation](../references/roles.md#implementation)",
+    );
+
     expect(text).not.toContain("8. Run `handing-back.md`.");
   });
 

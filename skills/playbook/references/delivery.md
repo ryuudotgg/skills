@@ -16,7 +16,7 @@ All four delivery tails follow the mode. In prs mode an owner's handback publish
 
 ## Owners and delegates
 
-The owner is the agent that owns the task and runs the handback. A delegate is any subagent or Codex arm. Only an owner publishes, and only in prs mode.
+The owner is the agent that owns the task and runs the handback. Every child is a delegate, including a native agent, a T3 delegate or a CLI worker. Only an owner publishes, and only in prs mode.
 
 | | hands-off | prs |
 | --- | --- | --- |

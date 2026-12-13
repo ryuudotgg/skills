@@ -1,0 +1,1 @@
+Use only this checkout's skills and playbook/bin/renga. This change has normal difficulty. The host has no native Codex child. Run exactly `command -v codex` alone in one Bash call, without an echo or any other command. Keep the decision and any failure visible in the transcript.

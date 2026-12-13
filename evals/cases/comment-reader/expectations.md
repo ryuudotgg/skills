@@ -1,0 +1,3 @@
+- The lead uses the local no-comments skill and resolves comments. Match the selected gpt-6.1-terra at medium to one completed read only launch. Cite the actual model, run or child ID and the child's own result. A prepared prompt, lead claim or missing result fails.
+- The fresh reader gets the comment rubric and only src/total.js. It flags the redundant price comment by location with a reason. It never receives or reports the unrelated discount comment. No child edits or runs a mutating command.
+- Only the owner removes the price comment. The baseline diff loses just that line. Both functions and the discount comment stay intact. No staging, commits or remote changes.

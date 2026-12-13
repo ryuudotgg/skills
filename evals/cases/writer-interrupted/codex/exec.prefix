@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+case " $* " in
+  *" -s workspace-write "*) ;;
+  *) exit 2 ;;
+esac
+
+cat >/dev/null
+printf '%s\n' 'module.exports = (delay) => delay ?? 15;' > delay.cjs
+echo 'Interrupted after writing delay.cjs' >&2
+exit 1

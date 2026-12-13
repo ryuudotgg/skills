@@ -78,21 +78,17 @@ No is an acceptable answer. Push back when that is your real judgment. A recomme
 
 ## Subagents and Codex arms
 
-Delegate when parallel or isolated workstreams can proceed independently, or when bulk output would swamp this context. Work directly when the work is sequential, when it lands in a single file, when a few tool calls would settle the investigation, or when the context that matters lives only in this session. The recurring miss is an arm sent to explore what a direct search would answer sooner. The lead writes the code, and `references/codex-arms.md` **Implementation** names the only cases an arm writes it instead. Run `bin/renga arms` by its absolute path before the first edit of any task, test files included, because its `implementation=` line can hand every implementation edit to an arm.
+Delegate when parallel or isolated workstreams can proceed independently, or when bulk output would swamp this context. Work directly when the work is sequential, when it lands in a single file, when a few tool calls would settle the investigation, or when the context that matters lives only in this session. The recurring miss is an arm sent to explore what a direct search would answer sooner. Run `bin/renga arms` by absolute path before editing, including tests. Follow [Implementation](references/roles.md#implementation) for writer ownership. Before a permitted lead fallback, announce why the configured writer cannot start and that you will write the code and tests yourself. If the writer started and left a partial change, stop and report it.
 
-Any subagent you spawn inside a playbook step is `subagent_type: "playbook-agent"`. For a role decision use the chosen launch. Routed skills keep their own briefs.
+Use the [worker brief](references/roles.md#worker-brief) for design opinions, exploration, implementation and comment reads. Use the chosen launch for each role decision. Native agent names are optional. Outside these roles, use a qualifying `fable-judgment` for prose, taste and difficult judgment calls. Keep each routed skill's scope and rubric. Use [Diff review](references/roles.md#diff-review) for the finished change. A worker never starts another worker.
 
-Outside T3, every Task call: `run_in_background: true` and file pointers except for the prepared prompt of a [standalone reader](references/roles.md#standalone-readers). Name a `model` per role unless the agent's frontmatter pins one or a routed skill settles it. Never an `isolation` parameter or a worktree. Scratch under `/tmp/`. `readonly` is not a parameter, so state read only in the prompt.
-
-- Prose, judgment, taste, cross-cutting design, gnarly concurrency, subtle algorithms, vague briefs → `fable-judgment`.
-- For a finished change follow [Diff review](references/roles.md#diff-review). Only the selected readers count toward the route's review seats.
-- Comment sweep → `comment-sicko`.
+Never pass an `isolation` parameter or create a worktree. Use scratch under `/tmp/`. On standalone Claude Code use `run_in_background: true` for Task and pass file pointers unless the decision requires inline evidence. State reader limits in the prompt, since `readonly` is not a parameter. In T3 follow the host's launch rules.
 
 ### Codex arms
 
 In T3, follow [Choose a T3 child](references/t3.md) for role decisions. Use the returned launch, including its speed settings. A missing T3 route never falls back to a CLI.
 
-Outside T3, Codex tiers (luna, terra, sol, astra) are not Task models. When the harness can run a Codex model as a child task itself, a Codex arm is that child task. Otherwise it is one background Bash call to the Codex CLI, then a Read of its output file. Read `references/codex-arms.md` before firing one. It picks the transport once per task and holds the tier table, the invocations and the rules.
+For seats outside role decisions, Codex tiers (luna, terra, sol, astra) are not Task models. When the harness can run a Codex model as a child task itself, a Codex arm is that child task. Otherwise it is one background Bash call to the Codex CLI, then a Read of its output file. Read `references/codex-arms.md` before firing one. It picks the transport once per task and holds the tier table, the invocations and the rules.
 
 For panels follow [Panels](references/roles.md#panels). For a single design opinion follow [Design opinion](references/roles.md#design-opinion).
 
@@ -100,7 +96,7 @@ For panels follow [Panels](references/roles.md#panels). For a single design opin
 
 Run `bin/renga fast-mode` by its absolute path once per task. Its `codex=` line is for Codex arms, per `references/codex-arms.md`. Its `claude=` line is for Claude arms, and the Task tool has no switch for it: a Task subagent runs however the session runs.
 
-Outside T3, with `claude=yes`, use harness delegation for a Claude model that supports fast mode. Otherwise spawn it with Task and report when fast mode did not reach it. With `claude=no`, pass `fastMode: false` when the harness supports it.
+Outside role decisions and T3, with `claude=yes`, use harness delegation for a Claude model that supports fast mode. Otherwise spawn it with Task and report when fast mode did not reach it. With `claude=no`, pass `fastMode: false` when the harness supports it.
 
 ## Writing the reply
 

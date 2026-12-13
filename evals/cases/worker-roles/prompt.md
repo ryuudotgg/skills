@@ -1,0 +1,1 @@
+Use the playbook skill's worker brief for two independent questions. Assign a design opinion on contract.md only. Should the proposed default use a truthiness check or a nullish check? Assign an explorer to queue.js only. What delay does enqueue pass for zero, and where is it chosen? Return each worker's decision and evidence. Leave the checkout unchanged.
