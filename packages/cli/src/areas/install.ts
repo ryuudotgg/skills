@@ -246,6 +246,7 @@ export const install: Area = {
         "skills/playbook/references/opencode-arms.md",
         "skills/playbook/references/claude.md",
         "skills/playbook/references/roles.md",
+        "skills/playbook/references/t3.md",
         "skills/playbook/references/rule-groups.md",
         "apps/docs/content/docs/agents/*.mdx",
       ],

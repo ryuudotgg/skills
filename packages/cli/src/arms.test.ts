@@ -332,6 +332,7 @@ test("review follows a lead switch and the actual writer regardless of catalog o
     role: "review",
     family: "claude",
     target: { ...opus, transport: "delegate_task" },
+    launch: expect.objectContaining({ tool: "delegate_task" }),
     effort: "high",
     options: { effort: "high" },
     reason: expect.any(String),
@@ -384,6 +385,7 @@ test("resolve validates the command and facts before any launch or write", async
     role: "review",
     family: "unknown",
     target: null,
+    launch: null,
     effort: null,
     options: {},
     reason: expect.any(String),
@@ -485,10 +487,10 @@ test("only code review compares to writers, and unknown authors cannot prove div
 });
 
 test("family follows the model across drivers and provider prefixes", () => {
-  const gateway = candidate({ provider: "opencode", instance: "c", model: "openai/" + sol.model });
+  const gateway = candidate({ provider: "claude", instance: "c", model: "openai/" + sol.model });
   gateway.enforcement = "permissions";
   const other = candidate({ ...sol, model: opus.model });
-  writeFileSync(conf, "ARMS_ROSTER=codex:gpt,claude opencode:gpt\n");
+  writeFileSync(conf, "ARMS_ROSTER=codex:gpt,claude claude:gpt\n");
   expect(decide("review", { candidates: [gateway, other] })).toMatchObject({
     target: { ...sol, model: opus.model },
     family: "claude",
@@ -539,7 +541,12 @@ test("panel and second review fill missing families first, then distinct models"
 });
 
 test("same family prefers a distinct model, then a fresh native child on the same model", () => {
-  const native = { ...candidate(sol), transport: "native" as const };
+  const native = {
+    ...candidate(sol),
+    transport: "native" as const,
+    options: { reasoningEffort: ["high"], serviceTier: ["default"] },
+  };
+
   expect(
     decide("review", { lead: sol, critical: true, candidates: [native, candidate(astra)] }).target
       ?.model,
@@ -638,7 +645,7 @@ test("saved grants stay narrow and invalid or conflicting tokens grant no access
 
 test("a family grant applies only on its provider, including after a lead switch", () => {
   const gateway = (model: string): Candidate => ({
-    ...candidate({ provider: "opencode", instance: "other", model }),
+    ...candidate({ provider: "claude", instance: "other", model }),
     enforcement: "permissions",
   });
 
@@ -651,7 +658,7 @@ test("a family grant applies only on its provider, including after a lead switch
   ];
 
   const candidates = [...denied, allowed, gpt];
-  writeFileSync(conf, "ARMS_ROSTER=opencode:gpt antigravity:gemini\n");
+  writeFileSync(conf, "ARMS_ROSTER=claude:gpt antigravity:gemini\n");
   expect(decide("review", { candidates })).toMatchObject({ target: gemini, effort: "high" });
   expect(decide("review", { candidates, lead: gemini })).toMatchObject({
     target: { instance: gpt.instance, model: gpt.model },
@@ -675,6 +682,14 @@ test("a family grant applies only on its provider, including after a lead switch
   }
 });
 
+function standalone(role: Role, candidates: Candidate[], critical = false) {
+  return decide(role, {
+    host: "codex",
+    critical,
+    candidates: candidates.map((c) => ({ ...c, transport: "cli", instance: "opencode" })),
+  });
+}
+
 test("a recognized family without an automatic profile stays inactive with a reason", async () => {
   writeFileSync(conf, "ARMS_ROSTER=opencode:glm\n");
   const result = await arms();
@@ -685,7 +700,7 @@ test("a recognized family without an automatic profile stays inactive with a rea
     enforcement: "permissions",
   };
 
-  expect(decide("review", { candidates: [glm] }).target).toBeNull();
+  expect(standalone("review", [glm]).target).toBeNull();
 });
 
 test("a legacy pin requires its exact model, advertised variant, quality and permission set", () => {
@@ -696,25 +711,25 @@ test("a legacy pin requires its exact model, advertised variant, quality and per
     options: { variant: ["high", "low"] },
   };
 
-  expect(decide("review", { candidates: [pinned] })).toMatchObject({
+  expect(standalone("review", [pinned])).toMatchObject({
     family: "unknown",
     effort: "high",
     independence: "unknown",
     options: { variant: "high" },
   });
 
-  expect(decide("comments", { candidates: [pinned] }).effort).toBe("high");
-  expect(decide("explore", { candidates: [pinned] }).target).toBeNull();
+  expect(standalone("comments", [pinned]).effort).toBe("high");
+  expect(standalone("explore", [pinned]).target).toBeNull();
 
   for (const change of [
     { model: "vendor/other" },
     { options: { variant: ["low"] } },
     { enforcement: "prompt" as const },
   ])
-    expect(decide("review", { candidates: [{ ...pinned, ...change }] }).target).toBeNull();
+    expect(standalone("review", [{ ...pinned, ...change }]).target).toBeNull();
 
   writeFileSync(conf, "ARMS_ROSTER=opencode sol=vendor/main#low\n");
-  expect(decide("review", { candidates: [pinned] }).target).toBeNull();
+  expect(standalone("review", [pinned]).target).toBeNull();
 });
 
 test("fast options use local settings and never turn on by default", () => {
@@ -769,7 +784,13 @@ test("a config lookup failure or an invalid writer cannot grant a substitute wri
 });
 
 test("the native child wins a tie across names for the same driver", () => {
-  const native: Candidate = { ...candidate(opus), provider: "claudeAgent", transport: "native" };
+  const native: Candidate = {
+    ...candidate(opus),
+    provider: "claudeAgent",
+    transport: "native",
+    options: { effort: ["high"], fastMode: [false] },
+  };
+
   expect(
     decide("review", { lead: opus, candidates: [native, candidate(opus)] }).target?.transport,
   ).toBe("native");
@@ -783,14 +804,12 @@ test("legacy GLM mappings keep their tier and critical fallback reports the mapp
     options: { variant: ["high"] },
   };
 
-  expect(decide("comments", { candidates: [mapped] })).toMatchObject({
+  expect(standalone("comments", [mapped])).toMatchObject({
     family: "glm",
     effort: "high",
   });
 
-  expect(
-    decide("review", { critical: true, candidates: [{ ...mapped, model: "vendor/main" }] }).reason,
-  ).toContain("sol");
+  expect(standalone("review", [{ ...mapped, model: "vendor/main" }], true).reason).toContain("sol");
 });
 
 test("an automatic Claude grant on Codex cannot send the legacy writer to GPT", async () => {
@@ -843,14 +862,12 @@ test("a model-only pin can select an advertised OpenCode variant at the exact ef
     options: { variant: ["low", "high"] },
   };
 
-  expect(decide("review", { candidates: [c] })).toMatchObject({
+  expect(standalone("review", [c])).toMatchObject({
     target: { model: c.model },
     options: { variant: "high" },
   });
 
-  expect(
-    decide("review", { candidates: [{ ...c, options: { variant: ["low"] } }] }).target,
-  ).toBeNull();
+  expect(standalone("review", [{ ...c, options: { variant: ["low"] } }]).target).toBeNull();
 });
 
 test("scoped work prefers its requested tier before switching family", () => {

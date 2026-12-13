@@ -10,6 +10,7 @@ import {
 } from "./arms.ts";
 import type { Candidate, Facts, Identity, Role, Route } from "./arm-facts.ts";
 import { codexProfiles, lineage, modelName, requestedTier, supportedTier } from "./arm-profiles.ts";
+import { delegateMode, t3Launch, t3Restriction, type T3Launch } from "./arms-t3.ts";
 import { unsupportedCli } from "./arm-launch.ts";
 import { readDeliveryConfig } from "./delivery.ts";
 import { fastModesFrom } from "./fast-mode.ts";
@@ -25,7 +26,8 @@ export function readRouting(env: NodeJS.ProcessEnv) {
 
 type Settings = ReturnType<typeof readRouting>;
 type Options = Record<string, string | boolean>;
-type Choice = {
+export type Choice = {
+  mode: ReturnType<typeof delegateMode>;
   target: Route & { model: string };
   family: Lineage;
   effort: string;
@@ -34,7 +36,13 @@ type Choice = {
 };
 
 type Exclusion = { route: Route; reason: string };
-type Decision = { role: Role; reason: string; excluded: Exclusion[]; options: Options } & (
+type Decision = {
+  launch?: T3Launch | null;
+  role: Role;
+  reason: string;
+  excluded: Exclusion[];
+  options: Options;
+} & (
   | {
       target: Choice["target"];
       family: Lineage;
@@ -70,7 +78,13 @@ function blocked(role: Role, facts: Facts, c: Candidate) {
   if (provider(c) === "opencode" && c.enforcement !== "permissions")
     return "OpenCode permissions unavailable";
 
-  if (!c.runtimeModes.includes(facts.runtime) || !c.interactionModes.includes(facts.interaction))
+  if (facts.host === "t3") {
+    const restriction = t3Restriction(facts, c);
+    if (restriction) return restriction;
+  }
+
+  const runtime = c.transport === "delegate_task" ? delegateMode(facts, c) : facts.runtime;
+  if (!c.runtimeModes.includes(runtime) || !c.interactionModes.includes(facts.interaction))
     return "unsupported runtime or interaction mode";
 
   if (facts.unavailable.some((route) => sameRoute(route, c))) return "route unavailable";
@@ -189,8 +203,22 @@ function qualify(
 
   const options = launchOptions(c, effort, pin, settings.fast);
   if (typeof options === "string") return options;
+  if (
+    facts.host === "t3" &&
+    c.transport === "native" &&
+    name === "claude" &&
+    (effort !== "high" || options.effort !== effort)
+  )
+    return "playbook-agent requires high effort";
 
-  return { target: { ...routeOf(c), model: c.model }, family, effort, options, tier };
+  return {
+    target: { ...routeOf(c), model: c.model },
+    family,
+    effort,
+    options,
+    tier,
+    mode: delegateMode(facts, c),
+  };
 }
 
 function rank(
@@ -228,6 +256,7 @@ function rank(
     target.provider,
     target.model,
     target.transport,
+    Number(choice.mode !== "auto"),
     JSON.stringify(choice.options),
   ];
 }
@@ -272,6 +301,7 @@ export function resolveArm(role: Role, facts: Facts, settings: Settings): Decisi
 
     return {
       role,
+      ...(facts.host === "t3" ? { launch: null } : {}),
       target: null,
       family: "unknown",
       effort: null,
@@ -319,5 +349,15 @@ export function resolveArm(role: Role, facts: Facts, settings: Settings): Decisi
   )
     reason += ", critical seat ran at sol";
 
-  return { role, target, family, effort, options, reason, independence, excluded };
+  return {
+    role,
+    target,
+    family,
+    effort,
+    options,
+    reason,
+    independence,
+    excluded,
+    ...(facts.host === "t3" ? { launch: t3Launch(best) } : {}),
+  };
 }
