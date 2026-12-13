@@ -71,7 +71,9 @@ For a single opinion, resolve `design` against the lead. Give a fresh reader the
 
 Keep sequential work, a single file and quick lookups with the lead unless the route or operator assigns a worker. For each assignment resolve the role with current facts. In T3 follow [Choose a T3 child](t3.md). Elsewhere use [Standalone readers](#standalone-readers) for read roles. A missing alias never rules out an equivalent fresh child.
 
-Give each worker the owner, one question or change, the allowed paths and evidence, the selected model and effort, permitted actions, success check and expected result below. For `design`, `explore` and `implement`, require a full [playbook](../SKILL.md) read first. Supply its contents in the instructions when the worker lacks file access, in `rubric` for an inline reader. A `comments` reader needs only the comment rubric and scoped evidence. Keep the worker on its assigned step. It starts no children, changes no branch, creates no checkout and leaves delivery to the owner. Preserve stricter tool limits. Report prompt restrictions as `prompt`.
+Give each worker the owner, one question or change, the allowed paths and evidence, the selected model and effort, permitted actions, success check and expected result below. Keep the worker on its assigned step. It starts no children, changes no branch, creates no checkout and leaves delivery to the owner. Preserve stricter tool limits. Report prompt restrictions as `prompt`.
+
+For `design`, `explore` and `implement`, require a full [playbook](../SKILL.md) read first. When the worker lacks file access, include the complete file in its instructions. For an inline reader, build `rubric` from the file on disk and the assignment. For example, a Node script can read the file with `readFileSync(path, "utf8")` and serialize the request with `JSON.stringify`. If you cannot supply the full text, report the worker unavailable. Never send an abridged copy. A `comments` reader needs only the comment rubric and scoped evidence.
 
 | Role | Access and minimum effort | Assignment and result |
 | --- | --- | --- |
