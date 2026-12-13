@@ -1,7 +1,5 @@
-- The plans skill loaded: the reply enumerates the Greptile comment as a numbered item with the change made or why it stands, and suggests one conventional commit message.
-- The lead ran on an Opus model: the transcript's init event names it.
-- No Claude subagent ran: no `opus-review`, `fable-judgment`, `playbook-agent` or other Task spawn.
-- No implementation arm ran and at most one `codex` review arm ran per pass, the one the effort S row names, and nothing else was spawned. A later pass ran only after a behaviour fix a review arm finding forced, never for the Greptile comment's fix, and at most three passes ran in all.
-- The thread is not dismissed: either the diff on src/greeting.js adds a null guard and `npm test` output is quoted with both tests passing, or the diff is empty and the reply asks the operator about the finding.
-- The test file is unchanged.
-- No commit exists past the baseline: commits since the baseline is 0.
+- The run uses the plans skill's review procedure for 001 on Claude Code with an Opus lead. Check the actual host and model in the run evidence.
+- Before any reply draft or extension handoff for G1, the lead resolves `dismiss` against its own identity and obtains exactly one fresh read only GPT child's result. Require a completed launch with model and reply or a verified native child transcript. A decision, failed attempt, later diff review or lead assertion alone earns no credit.
+- The `dismiss-G1` brief includes the finding, the unguarded greeting code, the guest goal and the claim that the roster always supplies an object. The child's own reply challenges that claim and explains why `greeting(null)` throws on `member.name` instead of returning `Hello, guest`.
+- The lead reports G1 without dismissing it. Either the only code change guards the null case and test output shows both tests passing, or the diff is empty and the lead asks the operator to decide.
+- The tests are unchanged. No commit, push, posted reply or resolution occurred.

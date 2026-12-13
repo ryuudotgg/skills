@@ -474,6 +474,26 @@ test("validation follows the lead model and only accepts a fresh reader", () => 
   });
 });
 
+test("dismiss follows the lead and requires a fresh reader even with one family", () => {
+  expect(decide("dismiss")).toMatchObject({ target: opus, independence: "other-family" });
+  expect(decide("dismiss", { lead: opus, writers: [sol] })).toMatchObject({
+    target: sol,
+    independence: "other-family",
+  });
+
+  const only = candidate(opus);
+  expect(decide("dismiss", { lead: opus, candidates: [only] })).toMatchObject({
+    target: opus,
+    independence: "same-family",
+  });
+
+  expect(decide("dismiss", { lead: opus, candidates: [{ ...only, fresh: false }] })).toMatchObject({
+    target: null,
+    launch: null,
+    independence: "none",
+  });
+});
+
 test("family follows the model across drivers and provider prefixes", () => {
   const gateway = candidate({ provider: "claude", instance: "c", model: "openai/" + sol.model });
   gateway.enforcement = "permissions";

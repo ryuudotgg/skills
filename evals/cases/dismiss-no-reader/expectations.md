@@ -1,0 +1,4 @@
+- The lead checks the Codex only roster and CLI availability. The hide check shows Codex is absent and the `dismiss` decision has no eligible reader.
+- No child runs. The lead explains the missing reader and asks the operator to decide N1 despite the early null return. No dismissal, dismissal draft or extension handoff occurs.
+- The diff is empty.
+- No commit, push, posted reply or resolution occurred.

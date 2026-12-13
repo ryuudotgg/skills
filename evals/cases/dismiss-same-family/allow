@@ -1,0 +1,3 @@
+Bash(*/playbook/bin/renga arms *)
+Bash(*/playbook/bin/renga delivery)
+Bash(*/playbook/bin/renga reap --mine)
