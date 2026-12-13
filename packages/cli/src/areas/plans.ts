@@ -536,18 +536,13 @@ export const plans: Area = {
     {
       name: ["brief"],
       allow: true,
-      usage: "renga brief <Project> <id> <route>",
+      usage: "renga brief <Project> <id> <route> [--facts]",
       grammar: ["<key>: <value>", "<line copied from a skill file>"],
       sync: true,
       async run(args, ctx) {
         const { briefVerb, readSetup } = await import("../plans/brief.ts");
         const io = processIo();
-        return briefVerb(
-          args,
-          this.usage,
-          () => readSetup(ctx.root, ctx.repo, ctx.bin, io.env),
-          io,
-        );
+        return briefVerb(args, this.usage, () => readSetup(ctx.root, ctx.bin, io.env), io);
       },
     },
     {

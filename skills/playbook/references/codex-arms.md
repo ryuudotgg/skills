@@ -60,7 +60,7 @@ The lead writes the code on every route. The implementation delegate writes it i
 
 The family in cases 1 and 2 is settled before **Transport** runs and never by **Roster** rule 1, so `opencode` wins over a chosen Codex. When no transport reaches that family, the lead writes the code and the reply says so.
 
-Tier it by difficulty: luna for trivial mechanical edits, terra by default, sol for a hard change, astra in its place only on critical work. A fast path row in the backlog item playbook names the tier for its effort.
+Tier it by difficulty: luna for trivial mechanical edits, terra by default, sol for a hard change, astra in its place only on critical work. For a delegated plan without session facts, use luna only for a mechanical XS, terra for other XS and S work, terra or sol by difficulty for M, and sol for L or astra for a critical L.
 
 A fallback brings a clean context window and an adversarial brief, never a second family. When the review arm lands on its Claude fallback under a Claude lead, the reply says the diff had no reader from another family. With no spawn either, a review is one read only pass of your own and an implementation is yours, and the reply says the diff had no second reader. Report every substitution.
 

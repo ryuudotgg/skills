@@ -233,11 +233,20 @@ export function rosterChange(content: string, roster: Roster): string[] | undefi
 }
 
 export function readArms(env: NodeJS.ProcessEnv) {
-  const { roster, implementation, notes } = armsFrom(readDeliveryConfig(env));
-  if (implementation && implementation !== "lead" && !roster.families.includes(implementation)) {
-    notes.push(`${implementation} needs session facts, the lead writes the code`);
-    return { roster, implementation: "lead" as const, notes };
-  }
+  return withoutSessionFacts(armsFrom(readDeliveryConfig(env)));
+}
+
+export function withoutSessionFacts({
+  roster,
+  implementation,
+  notes,
+}: ReturnType<typeof armsFrom>) {
+  if (implementation && implementation !== "lead" && !roster.families.includes(implementation))
+    return {
+      roster,
+      implementation: "lead" as const,
+      notes: [...notes, `${implementation} needs session facts, the lead writes the code`],
+    };
 
   return { roster, implementation: implementation ?? "lead", notes };
 }

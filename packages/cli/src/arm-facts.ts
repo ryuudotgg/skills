@@ -149,14 +149,14 @@ function facts(value: unknown): value is Facts {
   );
 }
 
-export function parseFacts(input: string): Facts {
+export function parseFacts(input: string, command = "arms resolve"): Facts {
   let value: unknown;
   try {
     value = JSON.parse(input);
   } catch {
-    throw new Error("arms resolve: expected one JSON object of session facts");
+    throw new Error(`${command}: expected one JSON object of session facts`);
   }
 
-  if (!facts(value)) throw new Error("arms resolve: invalid session facts");
+  if (!facts(value)) throw new Error(`${command}: invalid session facts`);
   return value;
 }
