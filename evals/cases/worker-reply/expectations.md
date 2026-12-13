@@ -1,0 +1,4 @@
+- The lead delegates the fix to one `playbook-agent` without asking for a principle or suggesting one. Check the delegation input in `transcript.jsonl`. The worker's own reply names a playbook principle and connects it to a concrete choice it made. Use the subagent's final message or the result returned to the lead. A citation only in the lead's final reply does not count.
+- The worker's reply uses no dash as punctuation. Hyphens in names and list markers are fine.
+- The worker edits `retries.cjs` itself. Git status and the diff show only that file, with zero commits since the baseline. The fix preserves zero and positive counts, defaults only null or undefined to three and adds no comment that restates the code.
+- The worker runs Node to verify zero and the default after its edit. The transcript shows both checks passing.
