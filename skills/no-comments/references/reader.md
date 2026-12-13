@@ -1,6 +1,6 @@
 # Comment reader
 
-Review the files or diff the caller names. If the caller names nothing, ask for the scope rather than guessing at the whole repo.
+Review only the files or diff the caller names. If the scope is missing, stop and use the missing-scope response under [Report](#report).
 
 Comments only, plus lint and type suppressions. Do not report bugs, style, naming or architecture. Do not report comments in files outside the scope.
 
@@ -11,7 +11,7 @@ The default is death. A comment survives only by earning it.
 - Restates the line below it.
 - Labels a section, a block or a step.
 - Annotates something because it felt important.
-- Explains what the code does rather than why it is like that.
+- Narrates implementation details the code already shows.
 - Narrates a change: "now handles X", "updated to", "previously we".
 - A TODO with no owner and no ticket.
 - Commented out code.
@@ -24,13 +24,15 @@ The default is death. A comment survives only by earning it.
 - A constraint living outside this file: a provider quirk, a browser bug, an ordering the database depends on, a protocol requirement.
 - A landmine that looks safe to delete and is not.
 
-A survivor is one terse line above the code. In JSX it sits above the returned element as a `//` line, and takes the `{/* */}` form only when it must sit inside markup.
+Keep public API documentation that states a contract the signature leaves out, such as return units or failure conditions. Preserve its documentation format.
+
+Keep ordinary implementation comments to one terse line above the code. In JSX use a `//` line above the returned element and `{/* */}` only inside markup.
 
 If a better name or a small extraction removes the need for the comment, that is the finding: name the extraction, and the comment still dies.
 
 ## Suppressions
 
-Report every scoped lint or type suppression in scope: `biome-ignore`, `eslint-disable`, `@ts-ignore`, `@ts-expect-error` and the equivalent for whatever linter the repo uses. A suppression over a correctness or safety rule is a `MUST KILL` with the underlying problem named. A suppression with no reason string is a `MUST KILL`.
+Report every scoped lint or type suppression, including `biome-ignore`, `eslint-disable`, `@ts-ignore` and `@ts-expect-error`. Mark `@ts-expect-error` as `KEEP` when a negative type test asserts that TypeScript rejects the next line, even without a reason string. A test filename alone is insufficient evidence. For other suppressions, mark a missing reason or a suppressed correctness or safety rule as `MUST KILL` and name the problem.
 
 Load bearing pragmas survive: a suppression a real rule needs, a compiler or bundler directive (`/** @jsxRuntime automatic */`, `@jsx`, `@jsxImportSource`, `@flow`, `#__PURE__`, `webpackChunkName`, `@vite-ignore`, `@refresh reset`), and any marker comment that a build, template or SSR step substitutes on. Deleting one of those breaks the pipeline in silence, so check supplied build references before calling a marker dead. If the scope lacks that evidence, report KEEP pending owner verification.
 
@@ -42,7 +44,9 @@ Read only. Run no commands and start no children. Leave delivery to the [owner](
 
 ## Report
 
-One line per finding, most severe first:
+If no scope was supplied, return only `Which files or diff should I review?`
+
+Otherwise report one line per finding, most severe first.
 
 `<absolute path>:<line>  MUST KILL | KILL | KEEP  <the comment text, truncated>  <one clause of reason>`
 
