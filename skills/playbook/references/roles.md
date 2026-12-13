@@ -72,16 +72,24 @@ Only a behaviour fix forced by a review finding gets another pass. Stop if only 
 
 Keep the ledger in the owner's thread. Assign stable ids (`S1`, `S2` and so on) in finding order across readers and passes. Keep severity, location, claim and last verdict on each line. Answer each id with `fixed` and the file or test, `disagree` and contrary evidence, or `declined` with the reason and follow-up under [Review triage](review-triage.md).
 
-Snapshot the tree before the fix and again after rerunning the standing checks. Use a temporary index for each snapshot to preserve the operator's staging.
+Before the fix and again after rerunning the standing checks, record both the staged and working trees. Use a temporary index to preserve the operator's staging. From the repo root, pass only the fix's exact file paths, including tests and both sides of renames. Omit a path from a snapshot if absent from both the index and disk then. Exclude secrets and unrelated material as in step 3.
 
 ```sh
-scratch=$(mktemp -d)
-cp "$(git rev-parse --git-path index)" "$scratch/index"
-GIT_INDEX_FILE="$scratch/index" git add -A
-GIT_INDEX_FILE="$scratch/index" git write-tree
+snapshot() (
+  set -eu
+  copy=$(mktemp)
+  trap 'rm -f "$copy"' EXIT
+  cp "$(git rev-parse --git-path index)" "$copy"
+  export GIT_INDEX_FILE="$copy" GIT_LITERAL_PATHSPECS=1
+  git write-tree
+  if [ "$#" -gt 0 ]; then git add -A -- "$@"; fi
+  git write-tree
+)
 ```
 
-Run only `review`, in a fresh context on the original primary target. Refresh the facts, including the fix's writers, and restrict candidates to that route. Stop if the target or effort changes. Give the reader only the ledger, open ids and `git diff <tree before> <tree after>` inline, with the same rubric and quality checks. For standalone readers use the evidence names `ledger`, `openIds` and `fixDiff` in Earlier Passes and Code Under Review. Keep fixed ids open until confirmed. Ask it to confirm or reopen fixes, answer disputed ids and report new findings. Never repeat the second seat or resume a reader.
+Compare the first tree from each snapshot for staged fixes and the second for working tree fixes. For each pair run `git --literal-pathspecs diff <before> <after> -- <fix paths>` with the full list of fix paths. Label both patches in `fixDiff`, omitting empty or identical patches. Inspect the evidence for secrets and unrelated changes within those files too. Stop the launch if a fix is missing or cannot be shared safely.
+
+Run only `review`, in a fresh context on the original primary target. Refresh the facts, including the fix's writers, and restrict candidates to that route. Stop if the target or effort changes. Give the reader only the ledger, open ids and filtered fix diff inline, with the same rubric and quality checks. For standalone readers use the evidence names `ledger`, `openIds` and `fixDiff` in Earlier Passes and Code Under Review. Keep fixed ids open until confirmed. Ask it to confirm or reopen fixes, answer disputed ids and report new findings. Never repeat the second seat or resume a reader.
 
 If the primary is unavailable, stop. For a transient failure on a still eligible target, the host may allow one fresh attempt on that same target. Report the failure if it persists. Finish before any babysit fix round. Include the ledger, both sides of each open or disputed id, any unreviewed fix and whether the cap stopped review. The cap grants no approval.
 

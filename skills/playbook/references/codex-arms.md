@@ -110,7 +110,7 @@ AGENT_HOOKS=0 codex exec -m <model> -c model_reasoning_effort=<effort> -c servic
 PROMPT
 ```
 
-For interrogate only, the whole change cold read takes no `-m`, `-o` or `-s`. Put global `-C` and the sandbox override before `review`. Keep stdout (finished review) separate from stderr (session stream). Pin the sandbox read only: an unpinned cold read runs the repo's install and test commands in the working tree, and a failed install there leaves `node_modules` half pruned for the owner.
+For interrogate only, the default uncommitted cold read takes no `-m`, `-o` or `-s`. Put global `-C` and the sandbox override before `review`. Keep stdout (finished review) separate from stderr (session stream). Pin the sandbox read only: an unpinned cold read runs the repo's install and test commands in the working tree, and a failed install there leaves `node_modules` half pruned for the owner.
 
 ```
 mkdir -p /tmp/codex
