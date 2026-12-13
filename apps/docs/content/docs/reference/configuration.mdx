@@ -123,7 +123,7 @@ Reruns keep saved choices. Only editing pins needs the local OpenCode catalog. M
 
 ## Implementation Arm
 
-The lead agent writes the code, and the review arm reads the diff before it ships. `ARMS_IMPLEMENTATION` in `renga.conf` hands every implementation to an arm instead. The value is `lead`, the default, or a family the roster chooses, `codex` or `opencode`. The arm takes the tier the route names for the work.
+The lead agent writes the code, and a fresh reader reviews the diff before it ships. `ARMS_IMPLEMENTATION` in `renga.conf` hands every implementation to an arm instead. The value is `lead`, the default, or a family the roster chooses, `codex` or `opencode`. The arm takes the tier the route names for the work.
 
 ```
 ARMS_IMPLEMENTATION=codex

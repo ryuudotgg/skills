@@ -11,15 +11,15 @@ Codex tiers (luna, terra, sol, astra) are not models a Claude subagent can run. 
 
 <CodexTiers />
 
-The review arm reads staged, unstaged, and untracked changes together. Through harness delegation it is a read only delegate briefed with the reviewer template, so it gets the intent and rubric, except in a seat that asks for a cold read, which cuts the intent. Under the Codex CLI it runs `review --uncommitted`, which takes no instructions. It runs sol, or astra only on critical work. Critical means `critical: true` in the plan frontmatter or work you call critical.
+At handback, [Diff review](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/roles.md#diff-review) selects fresh readers against the models that wrote the change. Readers see staged, unstaged and untracked work together. The owner reports which readers completed, whether they came from another family and any missing results.
 
 ## Arm Roster
 
-Every seat that names a tier goes to Codex, then OpenCode at the roster's model for that tier or the nearest tier above it, then a Claude stand in, among the families chosen at install. The implementation seat is the exception: the lead writes the code, and an arm writes it only in the cases the [Implementation section of codex-arms.md](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/codex-arms.md#implementation) names. Those are a family set by [`ARMS_IMPLEMENTATION`](/reference/configuration#implementation-arm), a seat you route to Codex by name, and independent slices of M or L work. The [arm roster](/reference/configuration#arm-roster) records those choices, and the playbook's [Subagents and Codex arms section](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/SKILL.md#subagents-and-codex-arms) states the rules every seat follows.
+Outside role decisions, a seat that names a tier goes to Codex, then OpenCode at the roster's model for that tier or the nearest tier above it, then a Claude stand in, among the families chosen at install. The implementation seat is the exception: the lead writes the code, and an arm writes it only in the cases the [Implementation section of codex-arms.md](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/codex-arms.md#implementation) names. Those are a family set by [`ARMS_IMPLEMENTATION`](/reference/configuration#implementation-arm), a seat you route to Codex by name, and independent slices of M or L work. The [arm roster](/reference/configuration#arm-roster) records those choices, and the playbook's [Subagents and Codex arms section](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/SKILL.md#subagents-and-codex-arms) states the rules every seat follows.
 
 ## Claude Roles
 
-`agents/` holds the Claude agents only. Judgment, taste, prose, and vague intent go to `fable-judgment`. A second opinion is `opus-review` plus the review arm. The comment sweep is `comment-sicko`. See [Claude Code](/agents/claude-code) for the full agent list.
+`agents/` holds the Claude agents only. Judgment, taste, prose, and vague intent go to `fable-judgment`. An eligible `opus-review` agent can take a fresh review seat. The comment sweep is `comment-sicko`. See [Claude Code](/agents/claude-code) for the full agent list.
 
 ## Ad Hoc Routing
 

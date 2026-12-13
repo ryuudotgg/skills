@@ -235,6 +235,7 @@ export const install: Area = {
         "evals/cases/plans-do-adopted/fixture/**/*.md",
         "evals/cases/plans-do-adopted/fixture/**/*.mdx",
         "evals/cases/plans-do-adopted/plans/pack.tar",
+        "evals/cases/opencode-single-seats/arms",
         "evals/cases/opencode-single-seats/fixture/**",
         "evals/cases/opencode-single-seats/opencode/**",
         "install.sh",

@@ -8,7 +8,7 @@ Read this before firing a Codex arm. The playbook skill's Codex arms section poi
 | ----- | --------------- | -------- | ---------------------------------------------------------------------------------- |
 | luna  | `gpt-6-luna`    | `low`    | mechanical work, renames, boilerplate, lookups                                     |
 | terra | `gpt-6.1-terra` | `medium` | everyday implementation from a clear spec, the default                             |
-| sol   | `gpt-6.2-sol`   | `high`   | hard implementation, complex reasoning, long-context investigation, the review arm |
+| sol   | `gpt-6.2-sol`   | `high`   | hard implementation, complex reasoning, long-context investigation, GPT review     |
 | astra | `gpt-6.2-astra` | `high`   | critical work only, in a seat that names it                                        |
 
 ## Fast mode
@@ -23,7 +23,7 @@ If the host supplies session facts, use [Role decisions](roles.md) to request a 
 
 Run `../bin/renga arms`, relative to this file, by its absolute path once per task, beside the transport pick and before any code is written. It prints a line for each allowed legacy entry, `claude`, `codex` or `opencode`, each with `cli=yes|no`, the opencode line followed by its `<tier>=<provider/model#variant>` pairs. Explicit family lists appear as `grant=<provider>:<families>` and require [session facts](roles.md). The output ends with one `implementation=lead|codex|opencode` line that **Implementation** reads. The `claude` and `codex` lines choose those families. The `opencode` line chooses the vendor of each model it maps. `cli=no` says only that the CLI is absent: a harness under **Transport** can still reach the family. Never fire a family the roster does not choose, and never ask the operator to pick one at run time.
 
-A seat names a Claude agent or a tier, never a model. Fill it by these rules.
+For seats outside role decisions, fill a Claude agent or tier by these rules.
 
 1. A tier seat goes to the first of these that is chosen and reachable: Codex, meaning the `codex` line; OpenCode, at the model the roster maps to that tier; the seat's Claude fallback, when Claude is chosen. With none, the owner does the work directly and says so in the reply.
 2. A Claude agent seat runs when Claude is chosen and the agent is installed and spawnable, and otherwise drops.
@@ -45,7 +45,6 @@ The reply lists each arm with the family it counted as, then one line, `Families
 
 A single seat is any tier seat outside a panel. Its Claude fallback, for rule 1:
 
-- The review arm: `opus-review` on the diff, read only. When the same step already names `opus-review`, its other Claude pick is `fable-judgment`.
 - The implementation delegate: a `playbook-agent` spawn. The lead writes the code, and this seat writes it only in the cases under **Implementation**.
 - A `how` explorer: the harness's read only explore subagent, else a read only `playbook-agent` spawn.
 - Any other single seat: none.
@@ -62,7 +61,7 @@ The family in cases 1 and 2 is settled before **Transport** runs and never by **
 
 Tier it by difficulty: luna for trivial mechanical edits, terra by default, sol for a hard change, astra in its place only on critical work. For a delegated plan without session facts, use luna only for a mechanical XS, terra for other XS and S work, terra or sol by difficulty for M, and sol for L or astra for a critical L.
 
-A fallback brings a clean context window and an adversarial brief, never a second family. When the review arm lands on its Claude fallback under a Claude lead, the reply says the diff had no reader from another family. With no spawn either, a review is one read only pass of your own and an implementation is yours, and the reply says the diff had no second reader. Report every substitution.
+Report every implementation substitution and record who actually wrote each part of the change.
 
 ## Transport
 
@@ -74,38 +73,9 @@ For role decisions use [T3](t3.md) or [Standalone readers](roles.md#standalone-r
 
 An OpenCode transport serves a seat only when **Roster** sends it there, by rule 1 or a **Panels** takeover, or when **Implementation** case 1 names OpenCode, at the model **Roster** names for that seat, and `opencode-arms.md` picks how to fire it.
 
-The review arm takes the same transport as every other arm, per **The review arm**.
-
 ## The review arm
 
-It runs sol at `high`, astra on critical work, read only, with the slug `<task>-review`. It reviews the whole uncommitted change: staged, unstaged and untracked work together. Never substitute a base branch diff or stage to ease review.
-
-Through a harness or OpenCode it is a read only exec arm. Its prompt is `skills/interrogate/references/reviewer-prompt.md`, filled with the intent, `skills/interrogate/references/rubric.md`, `skills/interrogate/references/code-quality-review.md`, and this block in place of the code under review, with the repo root filled in. A seat that asks for a cold read, like interrogate's Reviewer C, cuts the Intent section.
-
-```
-Collect the change yourself from <abs repo root>: run git status --porcelain and git diff HEAD, and read every untracked file in full. Review all of it as one change. Read other code only where a finding needs its context.
-```
-
-An explicit scope, files or a diff the user named to interrogate, takes the block's place: the arm reads only that scope, whatever else is dirty, and through the Codex CLI it runs as an exec arm, since `review` cannot take one.
-
-Through the Codex CLI it is the `review` subcommand, which takes no instructions, per **Through the Codex CLI**.
-
-A later pass reads a behaviour fix a finding forced, under `../playbooks/handing-back.md` step 1. It runs on the fill the first pass got, the Claude fallback included and reported the same way, so it is never a second family or a second seat. A failed later pass follows **Rules for every arm** on that fill alone, and when the retry fails too its open ids go to the handback. Its slug is `<task>-review-<n>` for pass n.
-
-The owner keeps the ledger as text in its thread, never as a file, one line per finding id: `S1`, `S2` and so on in the order the first pass gave them, kept by every later pass, a new finding taking the next free id. Each line keeps the finding's severity, location and claim in a few words, so a later pass can judge it without the earlier transcript, and the reviewer's last verdict on it. Each id is answered `fixed` with the file or test, `disagree` with the file, test or output that refutes it, or `declined` with a one line reason and the follow-up it becomes, a `dismiss` under `review-triage.md`. Rerun the standing checks, then start the later pass with the ledger, the fix's diff and the open ids only.
-
-Before the fix, snapshot the tree through a throwaway index, which leaves the real index and the operator's staging untouched, and snapshot it the same way once the fix passes the standing checks. The fix's diff is `git diff <tree before> <tree after>`, pasted into the prompt, since the OpenCode read only set reads nothing outside the working directory.
-
-```
-mkdir -p /tmp/codex
-cp "$(git rev-parse --git-path index)" /tmp/codex/<task>-review.index
-GIT_INDEX_FILE=/tmp/codex/<task>-review.index git add -A
-GIT_INDEX_FILE=/tmp/codex/<task>-review.index git write-tree
-```
-
-The later pass prompt is the filled reviewer prompt with its Earlier Passes section holding the ledger and the open ids, and the fix's diff as the code under review in place of the block that collects the change. Through the Codex CLI that makes a later pass an exec arm, not the `review` subcommand.
-
-Another later pass needs another behaviour fix a finding forced, and a pass whose findings, open ids included, are all nits ends the tail, as does the cap `handing-back.md` gives. Under a babysit every pass ends before the fix reaches a fix round. The cap is not approval. The ledger goes in the reply, and the open items list each id still open or disputed with both sides in two or three lines, any fix made after the last pass as unreviewed, and whether the cap ended the tail.
+For handback on every host, use [Diff review](roles.md#diff-review) and [Later passes](roles.md#later-passes). Those roles use the selected launch. The tier fallback order, panel commands and retry rules here apply only outside role decisions.
 
 ## Through a harness
 
@@ -140,7 +110,7 @@ AGENT_HOOKS=0 codex exec -m <model> -c model_reasoning_effort=<effort> -c servic
 PROMPT
 ```
 
-The review arm takes no `-m`, `-o` or `-s`. Put global `-C` and the sandbox override before `review`. Keep stdout (finished review) separate from stderr (session stream). Pin the sandbox read only: an unpinned review arm runs the repo's install and test commands in the working tree, and a failed install there leaves `node_modules` half pruned for the owner.
+For interrogate only, the default uncommitted cold read takes no `-m`, `-o` or `-s`. Put global `-C` and the sandbox override before `review`. Keep stdout (finished review) separate from stderr (session stream). Pin the sandbox read only: an unpinned cold read runs the repo's install and test commands in the working tree, and a failed install there leaves `node_modules` half pruned for the owner.
 
 ```
 mkdir -p /tmp/codex
@@ -148,19 +118,9 @@ codex -C <abs working directory> -c sandbox_mode='"read-only"' review -c model="
   > /tmp/codex/<slug>.md 2> /tmp/codex/<slug>.log
 ```
 
-On critical work the review arm runs `gpt-6.2-astra` in place of `gpt-6.2-sol`, at the same effort.
+On critical work that cold read runs `gpt-6.2-astra` in place of `gpt-6.2-sol`, at the same effort.
 
 `--uncommitted` alone sees staged, unstaged and untracked work together. It rejects instructions, so open the synthesis saying the focus was not applied. The review file is the verbatim record. Carry every finding to the verdict, rejected findings under Dismissed.
-
-A later pass of the review arm carries the ledger and the open ids, so it is a read only exec arm at the review arm's model and effort, `gpt-6.2-astra` on critical work:
-
-```
-mkdir -p /tmp/codex
-AGENT_HOOKS=0 codex exec -m gpt-6.2-sol -c model_reasoning_effort=high -c service_tier=<tier> -s read-only -C <abs working directory> \
-  -o /tmp/codex/<task>-review-<n>.md - > /dev/null 2> /tmp/codex/<task>-review-<n>.log <<'PROMPT'
-<the filled reviewer prompt, its Earlier Passes section holding the ledger and the open ids, the fix's diff as the code under review, ending with the read only block>
-PROMPT
-```
 
 - Never `--json`.
 - Always pass `-o` to an exec arm. Stdout carries only the final message, stderr the whole session. Keep the redirects separate.

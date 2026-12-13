@@ -56,9 +56,46 @@ Give each child its own scope, evidence, permitted actions, quality requirement,
 
 Start each reader fresh. Never fork or resume the author, include conversation history or private reasoning, or pass along sibling conclusions. Omit intent for a cold read. A later pass gets only the permitted review record and the change. Readers may not edit, run mutating commands, start children or trigger remote actions. The owner handles delivery under [Delivery](delivery.md).
 
+## Diff review
+
+Use the same steps for a plan and an ad hoc change.
+
+1. After the last implementation edit, collect [current facts](#session-facts). Include every actual author in `writers`, including a delegated writer and the lead only if it contributed edits. Use the lead when no writer is supplied. For an unknown model keep its identity with `model: null`. A plan brief previews seats. Resolve them again at launch.
+2. Request `review` with the full catalog of available routes. A plan's brief sets the count (one for XS or S, two for M or L). Otherwise request one unless the route names another seat. For two, resolve `second-review` with the primary target in `selected` if assigned. Give both readers separate fresh contexts and the same evidence. Never count a design opinion, a writer's session or a comment sweep.
+3. With `GIT_OPTIONAL_LOCKS=0`, collect `git status --porcelain --untracked-files=all`, `git diff HEAD` for staged and unstaged work together, and every untracked file in full. For paths with both kinds of edits, also include `git diff --cached` and `git diff` separately so one edit cannot hide the other. For inline readers include the unchanged caller or test context needed to judge the change. Leave the index untouched and avoid base branch diffs. For a review explicitly scoped to files or a diff, give only that scope. Exclude secrets and unrelated material. Report any missing essential evidence and stop that launch.
+4. Fill [the reviewer template](../../interrogate/references/reviewer-prompt.md) with the intent, change, [rubric](../../interrogate/references/rubric.md) and [quality checks](../../interrogate/references/code-quality-review.md). Omit Earlier Passes on the first read and intent on a cold read. Require severity, confidence, location, evidence and a proposed fix for every finding, or an explicit clean result.
+5. Start the returned launches through [T3](t3.md) or [Standalone readers](#standalone-readers). Keep a distinct task or run ID for each. Verify each [result](#report-the-result) against its original decision. Report the writers and each reader's role, selected and actual model, family, enforcement, independence and findings. Distinguish another family, a fresh read by the same family and unknown lineage. If no reader completes, do a direct read and report **no second reader** and why. Never count a missing result or direct read as independent.
+
+## Later passes
+
+Only a behaviour fix forced by a review finding gets another pass. Stop if only nits remain. Count the initial readers together as pass one. Stop at three passes in all, or five on a critical plan or while an open id concerns security, auth, data or concurrency.
+
+Keep the ledger in the owner's thread. Assign stable ids (`S1`, `S2` and so on) in finding order across readers and passes. Keep severity, location, claim and last verdict on each line. Answer each id with `fixed` and the file or test, `disagree` and contrary evidence, or `declined` with the reason and follow-up under [Review triage](review-triage.md).
+
+Before the fix and again after rerunning the standing checks, record both the staged and working trees. Use a temporary index to preserve the operator's staging. From the repo root, pass only the fix's exact file paths, including tests and both sides of renames. Omit a path from a snapshot if absent from both the index and disk then. Exclude secrets and unrelated material as in step 3.
+
+```sh
+snapshot() (
+  set -eu
+  copy=$(mktemp)
+  trap 'rm -f "$copy"' EXIT
+  cp "$(git rev-parse --git-path index)" "$copy"
+  export GIT_INDEX_FILE="$copy" GIT_LITERAL_PATHSPECS=1
+  git write-tree
+  if [ "$#" -gt 0 ]; then git add -A -- "$@"; fi
+  git write-tree
+)
+```
+
+Compare the first tree from each snapshot for staged fixes and the second for working tree fixes. For each pair run `git --literal-pathspecs diff <before> <after> -- <fix paths>` with the full list of fix paths. Label both patches in `fixDiff`, omitting empty or identical patches. Inspect the evidence for secrets and unrelated changes within those files too. Stop the launch if a fix is missing or cannot be shared safely.
+
+Run only `review`, in a fresh context on the original primary target. Refresh the facts, including the fix's writers, and restrict candidates to that route. Stop if the target or effort changes. Give the reader only the ledger, open ids and filtered fix diff inline, with the same rubric and quality checks. For standalone readers use the evidence names `ledger`, `openIds` and `fixDiff` in Earlier Passes and Code Under Review. Keep fixed ids open until confirmed. Ask it to confirm or reopen fixes, answer disputed ids and report new findings. Never repeat the second seat or resume a reader.
+
+If the primary is unavailable, stop. For a transient failure on a still eligible target, the host may allow one fresh attempt on that same target. Report the failure if it persists. Finish before any babysit fix round. Include the ledger, both sides of each open or disputed id, any unreviewed fix and whether the cap stopped review. The cap grants no approval.
+
 ## Standalone readers
 
-In standalone Codex, Claude Code and OpenCode, use the decision's `launch` for reader roles. Check the available native tools and installed CLIs before reporting candidates. Check that the host permits the CLI to sign in and reach its provider. Omit any route the host forbids. Prefer a fresh native child for the same target. For CLI candidates use the local default instance named `claude`, `codex` or `opencode`. Omit the candidate if the task requires another account or profile. For the Claude CLI see [Claude readers](claude.md).
+In standalone Codex, Claude Code and OpenCode, use the decision's `launch` for reader roles. Read `renga arms` first. Probe native tools and installed CLIs only for providers the roster allows. Check that the host permits the CLI to sign in and reach its provider. Omit any route the host forbids. Prefer a fresh native child for the same target. For CLI candidates use the local default instance named `claude`, `codex` or `opencode`. Omit the candidate if the task requires another account or profile. For the Claude CLI see [Claude readers](claude.md).
 
 Run `../bin/renga arms launch <role>` by absolute path from the checkout. Send a JSON object on stdin with these fields.
 
@@ -75,4 +112,4 @@ For a CLI target the command runs the argument array directly. Each CLI starts i
 
 A malformed request fails with a diagnostic. A successful decision with `target: null` means no eligible child. Report why and use only the calling skill's permitted direct fallback. Report an unavailable implementation worker before the lead writes. A direct pass gives no independent review.
 
-Check the actual model, family, enforcement and completion against the assignment. Report substitutions and missing results. An assignment alone proves no work completed. Retry only when the host permits it, with failed routes in `unavailable`. Never retry a partial edit or silently switch targets.
+Check the actual model, family, enforcement and completion against the assignment. Report substitutions and missing results. An assignment alone proves no work completed. Retry only when the host permits it. Put failed routes in `unavailable` when choosing a replacement. For the one transient retry in [Later passes](#later-passes), leave that route out of `unavailable`. Never retry a partial edit or silently switch targets.

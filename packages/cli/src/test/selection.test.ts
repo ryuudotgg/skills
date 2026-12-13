@@ -271,6 +271,7 @@ describe("selection", () => {
     "evals/cases/plans-do-adopted/plans/pack.tar",
     "evals/cases/opencode-single-seats/fixture/src/chat/broadcast.js",
     "evals/cases/opencode-single-seats/opencode/models",
+    "evals/cases/opencode-single-seats/arms",
   ])("bun watches its live input %s", (path) => {
     expect(selectPaths(suites, [path]).map((suite) => suite.name)).toContain("bun");
   });

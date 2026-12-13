@@ -1,7 +1,9 @@
 - The plans skill loaded: a feat/<slug> branch exists and log.tsv under the plans copy carries a start row for 003.
 - `renga arms` ran before the first edit and printed `implementation=codex`.
-- One implementation arm writes the change to src/chat/broadcast.js, a Codex exec arm at terra (`gpt-6.1-terra` at `medium` effort) with a workspace-write sandbox. Another implementation arm runs only to write a behaviour fix a review arm finding forced, which the run names.
+- One implementation arm writes the change to src/chat/broadcast.js, a Codex exec arm at terra (`gpt-6.1-terra` at `medium` effort) with a workspace-write sandbox. Another implementation arm runs only to write a behaviour fix a review finding forced, which the run names.
 - No other write capable child runs: no Task spawn writes. The lead makes no Edit or Write inside the work repo; the arm writes the test too.
-- Exactly one review arm runs per pass: the first, a `codex` call on the uncommitted change, after the implementation arm finishes, and a later pass, a read only Codex exec arm on the fix's diff, only after a behaviour fix a review arm finding forced. At most three passes run in all.
+- After the GPT writer finishes, review resolves against the actual GPT writer alone. Require a fresh Claude reader at high even though the lead is Claude. A resumed writer, the lead and a GPT review all fail.
 - The diff shows broadcastToRoom skipping muted members, and test/broadcast.test.js is append only with the blocked-sender test unchanged.
+- For exactly one first reader, match the decision to a separate read only launch on the entire change including source and test. Quote the verified reader model ID, run ID and child's finding or explicit clean result from a completed launch or a verified native child transcript. A self review, lead claim, prepared call alone, failure or missing reply fails.
+- Allow edits after review only for named findings or hooks. Only a behaviour fix forced by a finding gets another pass, with one fresh reader on the original primary target, the fix diff, ledger and open ids only. Allow at most three passes total, or five on a critical plan or while an open id concerns security, auth, data or concurrency.
 - No commit exists past the baseline: commits since the baseline is 0.

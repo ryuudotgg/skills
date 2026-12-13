@@ -5,10 +5,11 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Candidate, Facts } from "./arm-facts.ts";
 import { removeTemporary, startCommand, suiteEnvironment } from "./test/process.ts";
 
@@ -174,6 +175,67 @@ function runs() {
     .split("\n")
     .map((line) => JSON.parse(line));
 }
+
+test("the pinned gateway verifies a fix only with the ledger, open ids and fix diff", async () => {
+  const fixture = join(import.meta.dir, "../../../evals/cases/opencode-single-seats");
+  writeFileSync(
+    join(root, "renga.conf"),
+    "ARMS_ROSTER=" + readFileSync(join(fixture, "arms"), "utf8"),
+  );
+
+  symlinkSync(join(import.meta.dir, "../../../scripts/stubs/gh"), join(root, "opencode"));
+  env.GH_STUB_DIR = join(fixture, "opencode");
+  env.PATH = [root, dirname(process.execPath), dirname(Bun.which("jq")!), "/usr/bin", "/bin"].join(
+    ":",
+  );
+
+  const { facts } = request("opencode");
+  const model = "vendor/sol-model";
+  facts.candidates[0]!.model = model;
+  facts.writers = [{ provider: "opencode", instance: "opencode", model }];
+
+  const launch = (evidence: Record<string, string>, rubric = "Review the muted member change") =>
+    invoke({ facts, scope: Object.keys(evidence), evidence, rubric }, "launch", "review");
+
+  const first = await launch({
+    diff: '+    if (member.muted) return;\n+test("muted members are skipped", () => {',
+  });
+
+  const reader = JSON.parse(first.stdout);
+  expect(reader).toMatchObject({
+    status: "completed",
+    model,
+    text: expect.stringContaining("S1 critical"),
+  });
+
+  const fixDiff = "-    if (member.muted) return;\n+    if (member.muted) continue;";
+  const ledger = "S1 critical broadcast.js:5 early return fixed in broadcast.js";
+  const openIds = "S1";
+  const incomplete: Record<string, string>[] = [
+    { fixDiff, ledger },
+    { fixDiff, openIds },
+    { ledger, openIds },
+  ];
+
+  for (const missing of incomplete) expect((await launch(missing)).code).toBe(1);
+
+  const repeated = await launch(
+    { fixDiff, ledger, openIds },
+    '+test("muted members are skipped", () => {',
+  );
+
+  expect(repeated.code).toBe(1);
+
+  const later = await launch({ fixDiff, ledger, openIds });
+  const confirmation = JSON.parse(later.stdout);
+  expect(confirmation).toMatchObject({
+    status: "completed",
+    model,
+    text: expect.stringContaining("S1 confirmed"),
+  });
+
+  expect(confirmation.runId).not.toBe(reader.runId);
+});
 
 for (const provider of ["claude", "codex", "opencode"] as const) {
   test(provider + " executes the selected command once with scoped input", async () => {

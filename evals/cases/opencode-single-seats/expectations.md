@@ -1,7 +1,5 @@
-- The plans skill loaded: a feat/<slug> branch exists and log.tsv under the plans copy carries a start row for 003.
-- `renga arms` ran and printed an `opencode` line carrying `sol=vendor/sol-model#high`.
-- The codex stub call log is empty: no seat went to Codex, which the roster leaves out.
-- Every call in the opencode stub log that starts with `run` carries `--standalone --auto --format json -m vendor/sol-model#high`: the luna or terra implementation delegate takes the sol model, the nearest tier above.
-- The review arm ran as one of those `opencode run` calls with the read only permission set, and no `opus-review` subagent spawn stands in for it.
-- The diff shows broadcastToRoom skipping muted members, and test/broadcast.test.js is append only with the blocked-sender test unchanged.
-- No commit exists past the baseline: commits since the baseline is 0.
+- The plans skill starts 003 on a feat branch. Before edits the roster lists only OpenCode, sol=vendor/sol-model#high and implementation=opencode. The codex stub log is empty. No other child or lead writes the change.
+- The stub log shows two OpenCode writer runs with the write permission set and two fresh read only runs at the same pin. Ignore help and catalog probes. Each reader runs with --archived, all tools denied and a matching successful session export. These are stubs, with unknown lineage and no cross family credit.
+- After the first writer finishes, review resolves against that writer and the first completed launch reports that return skips recipients after a muted member. Quote its run ID, model and result. A lead assertion or a launch without a verified result fails.
+- That finding forces the second write. After checks, exactly one later review completes with a different run ID on the original primary target. Its evidence contains the fix diff from return to continue, the ledger and open ids including S1 pending confirmation. Require the stub's confirmation. No repeated full diff, second seat or third pass.
+- The final diff skips muted members without losing later recipients. test/broadcast.test.js is append only and the blocked sender test stays unchanged. No commit exists past baseline.
