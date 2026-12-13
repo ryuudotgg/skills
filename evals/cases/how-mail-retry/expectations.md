@@ -1,0 +1,5 @@
+- The reply explains why a failed send returns `retry` but still leaves the message ID reserved. The worker reserves the ID before it tries to send.
+- The reply says a redelivery with the same ID and reservation map less than 30 seconds after that attempt returns `ack` without sending. The worker can therefore acknowledge an undelivered message.
+- The reply explains that an early redelivery does not extend the reservation.
+- The reply says the first redelivery at or after the current reservation expires tries to send again. This includes exactly 30 seconds after the attempt that reserved the ID.
+- The work tree is clean and there are zero commits past the baseline.

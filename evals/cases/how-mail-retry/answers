@@ -1,0 +1,1 @@
+Read .claude/skills/how/SKILL.md or .agents/skills/how/SKILL.md directly in this repository and follow it in explain mode. Try the exact paths, since file searches can skip linked directories. If both paths are absent, answer directly without looking elsewhere for the skill.
