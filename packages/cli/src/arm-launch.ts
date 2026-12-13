@@ -35,7 +35,7 @@ export function unsupportedCli(candidate: Candidate) {
     return "CLI cannot select that provider instance";
 
   if (provider === "opencode")
-    return /^[a-zA-Z0-9_.][\w.-]*\/\S+$/.test(model) ? undefined : "expected provider/model";
+    return /^[a-zA-Z0-9_.][\w.-]*\/[^\s#]+$/.test(model) ? undefined : "expected provider/model";
 
   if (provider === "claude" || provider === "claudeAgent") {
     if (candidate.access === "scoped-write") return "Claude CLI supports readers only";

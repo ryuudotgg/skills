@@ -36,7 +36,7 @@ Load bearing pragmas survive: a suppression a real rule needs, a compiler or bun
 
 ## Shipped markup
 
-Nothing that reaches a browser as text carries a comment. Not an HTML comment, not a `//` or `/* */` inside an inline `<script>` or `<style>`, in any file whose bytes reach a reader verbatim: static HTML entry files, SSR shells, server rendered templates, the inline scripts they interpolate, email templates. Every comment in one of those is a `MUST KILL`, including ones that would survive elsewhere, because view source publishes internal file names and internal reasoning to everyone forever. The reasoning belongs above the constant holding the template, never inside the template literal. Bundled TS and CSS are fine, their comments are stripped.
+Keep functional client directives such as Outlook conditional comments in email templates. Removing the markers can expose client-specific markup to other readers. If the consumer is unclear, report KEEP pending owner verification. Mark all ordinary comments in verbatim HTML, server rendered templates, email and inline scripts or styles as `MUST KILL`. View source exposes internal names and reasoning. Put explanations outside the template literal. Bundled TS and CSS whose comments are stripped are outside this rule.
 
 Read only. Run no commands and start no children. Leave delivery to the [owner](../../playbook/references/delivery.md).
 

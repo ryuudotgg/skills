@@ -9,4 +9,4 @@ The playbook uses the same worker briefs for design, exploration, implementation
 
 ### 🐛 Standalone workers use reachable accounts
 
-The resolver rejects CLI writers that cannot use the selected account or support only reading. OpenCode readers accept pinned model names containing `#`.
+The resolver rejects CLI writers that cannot use the selected account or support only reading. OpenCode CLI workers skip model IDs containing `#`, which the CLI reserves for the variant.

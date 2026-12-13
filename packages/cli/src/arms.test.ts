@@ -484,29 +484,34 @@ test("standalone writers require a reachable instance and a supported write tran
   expect(choose({ ...writer, instance: "other" })).toBeNull();
   expect(choose({ ...writer, ...opus, instance: "claude", enforcement: "permissions" })).toBeNull();
 
-  writeFileSync(
-    conf,
-    "ARMS_ROSTER=opencode sol=vendor/model#part#high\nARMS_IMPLEMENTATION=opencode\n",
-  );
+  writeFileSync(conf, "ARMS_ROSTER=opencode sol=vendor/model#high\nARMS_IMPLEMENTATION=opencode\n");
 
   const pinned: Candidate = {
     ...writer,
     provider: "opencode",
     instance: "opencode",
-    model: "vendor/model#part",
+    model: "vendor/model",
     options: { variant: ["high"] },
     enforcement: "permissions",
   };
 
-  expect(choose(pinned)?.model).toBe("vendor/model#part");
+  expect(choose(pinned)?.model).toBe("vendor/model");
   expect(choose({ ...pinned, enforcement: "prompt" })).toBeNull();
 
   const reader: Facts = { ...facts, host: "claude", candidates: [{ ...pinned, access: "read" }] };
   const launch = standaloneLaunch(decide("design", reader), reader);
-  expect(launch?.transport === "cli" && launch.argv.slice(-2)).toEqual([
-    "-m",
-    "vendor/model#part#high",
-  ]);
+  expect(launch?.transport === "cli" && launch.argv.slice(-2)).toEqual(["-m", "vendor/model#high"]);
+
+  writeFileSync(
+    conf,
+    "ARMS_ROSTER=opencode sol=vendor/model#part#high\nARMS_IMPLEMENTATION=opencode\n",
+  );
+
+  const invalid = { ...pinned, model: "vendor/model#part" };
+  expect(choose(invalid)).toBeNull();
+  expect(
+    decide("design", { host: "claude", candidates: [{ ...invalid, access: "read" }] }).target,
+  ).toBeNull();
 });
 
 test("a native Claude worker can use the verified general purpose agent without an alias", () => {
