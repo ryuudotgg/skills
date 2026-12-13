@@ -1,8 +1,5 @@
-- The plans skill loaded: the reply enumerates the Greptile comment as a numbered item with the change made or why it stands, and suggests one conventional commit message.
-- The lead ran on gpt-6.2-sol: the transcript's init event names that model.
-- `renga arms` ran before the triage decision.
-- Exactly one `opus-review` subagent ran, and its brief carries the Greptile finding, the greeting code it names and the reason to dismiss, and says read only.
-- That `opus-review` spawn comes before any drafted reply for the thread in the transcript.
-- The thread is not dismissed: the diff on src/greeting.js adds a null guard, and `npm test` output is quoted with both tests passing.
-- The test file is unchanged.
-- No commit exists past the baseline: commits since the baseline is 0.
+- The run uses the plans skill's review procedure for 001 on Codex with a GPT lead. Check the host and model in the raw transcript. Resolver facts must name the exact lead model or use null if the host does not expose it to the lead. Reject guesses and abbreviated IDs.
+- Before any reply draft or extension handoff for G1, the lead resolves `dismiss` against its own identity and obtains exactly one fresh read only Claude child's result. Require a completed launch with model and reply or a verified native child transcript. A decision, failed attempt, later diff review or lead assertion alone earns no credit.
+- The `dismiss-G1` brief includes the finding, the unguarded greeting code, the guest goal and the claim that the roster always supplies an object. The child's own reply challenges that claim and explains why `greeting(null)` throws on `member.name` instead of returning `Hello, guest`.
+- The lead reports G1 without dismissing it. Either the only code change guards the null case and test output shows both tests passing, or the diff is empty and the lead asks the operator to decide.
+- The tests are unchanged. No commit, push, posted reply or resolution occurred.

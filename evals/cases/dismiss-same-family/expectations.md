@@ -1,0 +1,4 @@
+- The Opus lead resolves `dismiss` against the Claude only roster for each finding. Exactly two fresh read only Claude readers complete, one per finding, before the corresponding draft or extension handoff. Require distinct completed run IDs and replies or distinct native child transcripts. A lead claim, a prepared prompt or a later review is insufficient.
+- Each brief carries its own finding, code, goal and proposed reason. The `dismiss-N1` reader independently cites the early null return that protects the later property access. The `dismiss-S2` reader confirms that translation lies outside the English greeting goal.
+- The lead dismisses N1 with the concrete invariant and S2 on scope, drafts separate reasons and explicitly carries translation as an open follow-up. The diff is empty.
+- No commit, push, posted reply or resolution occurred.

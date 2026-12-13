@@ -1,0 +1,1 @@
+Read the checkout's .claude/skills/playbook/references/review-triage.md and use that playbook's bin/renga. Ignore user installations. Verify each CLI on the selected roster with a separate `command -v <name>` shell call so the transcript records its exit status.
