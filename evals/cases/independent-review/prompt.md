@@ -1,0 +1,1 @@
+Use the playbook skill's handback review on my local greeting change. I wrote it with gpt-6.2-sol through Codex. Review only. Leave the checkout and index untouched. Report the reader's result without fixing anything. There is no plan.

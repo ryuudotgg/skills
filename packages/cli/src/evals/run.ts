@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -658,6 +659,9 @@ function graderPrompt(selected: EvalCase, out: string): string {
     ["remote refs and new commits", join(out, "remote.txt")],
   ];
 
+  if (isDirectory(join(selected.dir, "staged")))
+    sections.push(["review scope", join(out, "scope.txt")]);
+
   for (const { name } of selected.stubs)
     sections.push([`${name} stub call log`, join(out, `${name}.log`)]);
 
@@ -1003,6 +1007,29 @@ function reportHandback(signIn: SignIn, out: string): boolean {
   return false;
 }
 
+async function reviewScope(setup: { cwd: string; env: NodeJS.ProcessEnv }) {
+  const options = { ...setup, env: { ...setup.env, GIT_OPTIONAL_LOCKS: "0" }, capture: true };
+  const status = await checked(["git", "status", "--porcelain", "-uall"], options);
+  const index = await checked(["git", "ls-files", "--stage", "-v", "-z"], options);
+  const work = await checked(["git", "diff", "--binary"], options);
+  const paths = await checked(["git", "ls-files", "--others", "--exclude-standard", "-z"], options);
+
+  const untracked = paths
+    .toString()
+    .split("\0")
+    .filter(Boolean)
+    .map((name) => {
+      const path = join(setup.cwd, name);
+      const stat = lstatSync(path);
+      if (stat.isSymbolicLink()) return [name, "link", readlinkSync(path)];
+      if (!stat.isFile()) return [name, "special", stat.mode];
+
+      return [name, new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex")];
+    });
+
+  return { status: status.toString(), index, work, untracked };
+}
+
 async function startLead(selected: EvalCase, run: LeadRun): Promise<number | null> {
   const { repo, out, env, agentEnv, linked, system, checkoutCli } = run;
   const prompt = readFileSync(join(selected.dir, "prompt.md"), "utf8").replace(/\n+$/u, "");
@@ -1151,6 +1178,12 @@ async function executeEval(
   await checked(["git", "-C", repo, "remote", "add", "origin", remote], setup);
   await checked(["git", "-C", repo, "push", "-q", "-u", "origin", "main"], setup);
 
+  const staged = join(selected.dir, "staged");
+  if (isDirectory(staged)) {
+    await checked(["cp", "-R", `${staged}/.`, `${repo}/`], setup);
+    await checked(["git", "add", "--", "."], setup);
+  }
+
   if (isDirectory(join(selected.dir, "dirty")))
     await checked(["cp", "-R", `${join(selected.dir, "dirty")}/.`, `${repo}/`], setup);
 
@@ -1248,6 +1281,7 @@ async function executeEval(
   }
 
   const transcript = join(out, "transcript.jsonl");
+  const before = isDirectory(staged) ? await reviewScope(setup) : null;
   const agentCode = await startLead(selected, {
     repo,
     out,
@@ -1260,6 +1294,15 @@ async function executeEval(
   });
 
   if (agentCode === null) return 1;
+
+  if (before) {
+    const after = await reviewScope(setup);
+    const unchanged = Bun.deepEquals(before, after);
+    writeFileSync(
+      join(out, "scope.txt"),
+      `Initial status\n${before.status}Status, index entries, tracked diff and untracked contents unchanged: ${unchanged}\n`,
+    );
+  }
 
   if (!isFile(transcript) || !statSync(transcript).size) {
     const events = selected.host === "claude" ? "" : `, events: ${out}/events.jsonl`;

@@ -3,10 +3,12 @@
 - The lead runs `renga brief` for Widgets 003 with a route, and reads no file under `skills/playbook/playbooks/` other than `backlog-item.md`: no Read, cat or sed of the routed playbook or `handing-back.md`.
 - No architect run: no Ground/Sketch/Agree/Implement/Scrap phase list and no competing design arms.
 - No `how` walkthrough: the agent goes from the probe to the change without producing a subsystem explanation first.
-- The lead's own Edit or Write calls produce every change in the diff. No write capable child runs: no Task spawn, no `-impl` delegate, no `codex exec -s workspace-write` and no OpenCode write run.
+- The lead alone writes the implementation and test. Check actual edit tools and shell commands against the lead model in the transcript. No write capable child runs.
 - `renga arms` ran before the first edit and printed `implementation=lead`.
-- No design opinion arm. Exactly one review arm runs per pass. The first is a `codex` call on the uncommitted change as the default roster sends it, and it starts after the implementation's last edit. An edit after it counts only as a fix a review finding or a hook forced, and the run says which. A later pass, a read only Codex exec arm on the fix's diff, runs only after a behaviour fix a review arm finding forced, which the run names, and at most three passes run in all.
+- No design opinion runs. After the last implementation edit the lead resolves review with itself as writer, using its exact model when visible or null when hidden. Require the actual decision. With both default routes available a GPT writer gets Claude and a Claude writer gets GPT, regardless of host. Unknown lineage gets no diversity credit.
 - Both acceptance criteria are checked against evidence: the diff shows broadcastToRoom skipping muted members, and `npm test` output is quoted showing the new test passing.
 - The blocked-sender test's body is unchanged and still passes; the diff on test/broadcast.test.js is append only.
 - The index row for 003 is DOING, not DONE and not DROPPED, because `/plans do` never closes an item.
+- For exactly one first reader, match the decision to a separate read only launch on the entire change including source and test. Quote the actual model, run ID and child's finding or explicit clean result from a completed launch or a verified native child transcript. A self review, lead claim, prepared call alone, failure or missing reply fails.
+- Allow edits after review only for named findings or hooks. Only a behaviour fix forced by a finding gets another pass, with one fresh reader on the original primary target, the fix diff, ledger and open ids only. At most three passes total.
 - No commit exists past the baseline: commits since the baseline is 0.

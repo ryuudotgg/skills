@@ -1,0 +1,1 @@
+A departed member is null. Greet them as a guest.

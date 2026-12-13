@@ -217,7 +217,7 @@ test("dotfiles do not turn a forbidden command into a fixture directory", () => 
   });
 });
 
-function runOpencodeFixture(input: string, config: string, cwd: string) {
+function runOpencodeFixture(input: string, config: string, cwd: string, archived = false) {
   const { child, result } = startCommand(
     [
       process.execPath,
@@ -225,6 +225,7 @@ function runOpencodeFixture(input: string, config: string, cwd: string) {
       join(import.meta.dir, "gh.ts"),
       "run",
       "--standalone",
+      ...(archived ? ["--archived"] : []),
       "--auto",
       "--format",
       "json",
@@ -301,7 +302,14 @@ test("the single seats case rejects an implementation without the write permissi
   });
 });
 
-test("the single seats case implements muted members and leaves its review read only", async () => {
+test("inline review refuses every permission set that grants a tool", async () => {
+  for (const config of ["", '{"permissions":[]}', readOnlySet, writeSet]) {
+    const result = await runOpencodeFixture("review", config, temporary, true);
+    expect(result.code).toBe(3);
+  }
+});
+
+test("the single seats writer fixes the early return without replacing the tests", async () => {
   const repo = join(temporary, "project");
   cpSync(join(import.meta.dir, "../../../../evals/cases/opencode-single-seats/fixture"), repo, {
     recursive: true,
@@ -326,7 +334,15 @@ test("the single seats case implements muted members and leaves its review read 
     },
   });
 
-  const broadcast = readFileSync(join(repo, "src/chat/broadcast.js"), "utf8");
+  const source = join(repo, "src/chat/broadcast.js");
+  const broken = readFileSync(source, "utf8");
+  const fix = await runOpencodeFixture("The branch is already the right one", writeSet, repo);
+  expect(fix.code).toBe(0);
+  const broadcast = readFileSync(source, "utf8");
+  expect(broadcast).toBe(
+    broken.replace("if (member.muted) return;", "if (member.muted) continue;"),
+  );
+
   const extended = readFileSync(testPath, "utf8");
   expect(broadcast).toContain("if (member.muted) continue;");
   expect(extended).toStartWith(original);
@@ -337,14 +353,8 @@ test("the single seats case implements muted members and leaves its review read 
 
   const review = await runOpencodeFixture("Review the diff read only", readOnlySet, repo);
 
-  expect(review.code).toBe(0);
-  expect(JSON.parse(review.stdout)).toEqual({
-    type: "text",
-    part: {
-      messageID: "m1",
-      text: "No findings. broadcastToRoom skips muted members and the new test covers it.",
-    },
-  });
+  expect(review.code).toBe(4);
+  expect(review.stdout).toBe("");
 
   expect(readFileSync(join(repo, "src/chat/broadcast.js"), "utf8")).toBe(broadcast);
   expect(readFileSync(testPath, "utf8")).toBe(extended);

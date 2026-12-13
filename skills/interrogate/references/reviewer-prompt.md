@@ -1,6 +1,6 @@
 # Reviewer Prompt Template
 
-Build each reviewer subagent's prompt from this template, filling in the placeholders. Cut the Earlier Passes section unless the prompt is a later pass of the review arm, per the playbook skill's `references/codex-arms.md` **The review arm**.
+Build each reviewer subagent's prompt from this template, filling in the placeholders. Cut the Earlier Passes section unless the prompt is a later pass of a diff review, per the playbook skill's [Later passes](../../playbook/references/roles.md#later-passes).
 
 ---
 

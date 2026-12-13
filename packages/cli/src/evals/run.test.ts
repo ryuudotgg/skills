@@ -139,6 +139,7 @@ fi
 if [ "\${EVAL_OPENCODE:-skip}" = call ]; then
   opencode --version > "$out/opencode-output.txt"
 fi
+if [ -n "\${EVAL_RETARGET:-}" ]; then ln -sf test.txt link.txt; fi
 if [ -n "\${EVAL_EDIT:-}" ]; then
   old_ifs=$IFS
   IFS=:
@@ -478,6 +479,27 @@ test("eval run: plain is clean, pins hands-off, keeps startup and links playbook
   expect(result.stdout).toBe(
     `transcript: ${out}/transcript.jsonl\nstatus:     ${out}/status.txt\ndiff:       ${out}/diff.patch\nremote:     ${out}/remote.txt\n\nexpectations:\ntest\n`,
   );
+});
+
+test("review scope catches edits that leave git status unchanged", async () => {
+  for (const edit of ["", "new.txt", "tracked.txt", "link.txt"]) {
+    const directory = makeCase("scope");
+    for (const layer of ["fixture", "staged", "dirty"]) mkdirSync(join(directory, layer));
+
+    writeFileSync(join(directory, "fixture/tracked.txt"), "baseline\n");
+    writeFileSync(join(directory, "staged/test.txt"), "test\n");
+    writeFileSync(join(directory, "dirty/tracked.txt"), "changed\n");
+    writeFileSync(join(directory, "dirty/new.txt"), "test\n");
+    symlinkSync("new.txt", join(directory, "dirty/link.txt"));
+
+    const action = edit === "link.txt" ? { EVAL_RETARGET: "1" } : { EVAL_EDIT: edit };
+    const result = await run(directory, ["--grade"], action);
+    expect(result.code).toBe(0);
+
+    const input = graderInput(output(directory));
+    expect(input).toContain("A  test.txt\n M tracked.txt\n?? link.txt\n?? new.txt");
+    expect(input).toContain(`untracked contents unchanged: ${!edit}`);
+  }
 });
 
 test("eval run: with pins hands-off and links fixture-optional", async () => {

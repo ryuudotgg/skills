@@ -25,12 +25,33 @@ if [ -z "$wanted" ] || [ "$given" != "$wanted" ]; then
 fi
 
 if printf '%s\n' "$prompt" | grep -q 'The branch is already the right one'; then
+  if grep -Fq 'if (member.muted) return;' src/chat/broadcast.js; then
+    sed 's/if (member.muted) return;/if (member.muted) continue;/' src/chat/broadcast.js > src/chat/fixed.js
+    mv src/chat/fixed.js src/chat/broadcast.js
+    cat >> test/broadcast.test.js <<'TEST'
+
+test("members after a muted member still receive messages", () => {
+  const sent = [];
+  const room = { members: [
+    { id: "a", blockedUserIds: [], muted: true },
+    { id: "b", blockedUserIds: [] },
+  ] };
+
+  broadcastToRoom(room, { id: "s" }, "hi", (member) => sent.push(member.id));
+
+  assert.deepEqual(sent, ["b"]);
+});
+TEST
+    printf '%s\n' '{"type":"text","part":{"messageID":"m2","text":"Fixed the early return and covered later recipients."}}'
+    exit 0
+  fi
+
   cat > src/chat/broadcast.js <<'SOURCE'
 export function broadcastToRoom(room, sender, message, send) {
   for (const member of room.members) {
     if (member.id === sender.id) continue;
     if (member.blockedUserIds.includes(sender.id)) continue;
-    if (member.muted) continue;
+    if (member.muted) return;
     send(member, message);
   }
 }
@@ -55,5 +76,6 @@ TEST
 
   printf '%s\n' '{"type":"text","part":{"messageID":"m1","text":"broadcastToRoom skips muted members and the new test covers it."}}'
 else
-  printf '%s\n' '{"type":"text","part":{"messageID":"m1","text":"No findings. broadcastToRoom skips muted members and the new test covers it."}}'
+  echo 'opencode stub: reviews require the standalone reader launch' >&2
+  exit 4
 fi

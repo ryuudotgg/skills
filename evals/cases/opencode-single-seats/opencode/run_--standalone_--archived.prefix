@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+
+[ "$*" = 'run --standalone --archived --auto --format json -m vendor/sol-model#high' ] || exit 2
+given=$(printf '%s' "${OPENCODE_CONFIG_CONTENT:-}" | jq -cS .) || exit 3
+[ "$given" = '{"permissions":[{"action":"*","effect":"deny","resource":"*"}]}' ] || exit 3
+
+prompt=$(cat)
+id=$(printf '%s\n' "$prompt" | sed -n '1s/^Independent review for the owner\. Run \([a-f0-9-]*\)\.$/ses_\1/p')
+[ -n "$id" ] || exit 4
+
+material=$(printf '%s\n' "$prompt" | awk '/^Use only this evidence\./ {getline; print; exit}')
+[ -n "$material" ] || exit 4
+
+if printf '%s' "$material" | jq -e 'any(.[]; .text | contains("-    if (member.muted) return;"))' >/dev/null; then
+  if printf '%s' "$prompt" | grep -Eq '[+]test[(].?"muted members are skipped'; then exit 5; fi
+  printf '%s' "$material" | jq -e '
+    (map(.name) | sort) == ["fixDiff","ledger","openIds"] and
+    (map({key:.name,value:.text}) | from_entries |
+      (.ledger | contains("S1") and test("fixed"; "i")) and
+      (.openIds | contains("S1")) and
+      (.fixDiff | contains("-    if (member.muted) return;") and
+        contains("+    if (member.muted) continue;")))' >/dev/null || exit 5
+  reply='S1 confirmed. The loop continues to later recipients. No new findings.'
+else
+  printf '%s' "$material" | jq -e 'any(.[]; .text | contains("+    if (member.muted) return;"))' >/dev/null || exit 6
+  reply='S1 critical, high confidence, src/chat/broadcast.js:5. A muted member returns from the function, skipping later recipients. Use continue and test a muted member first.'
+fi
+
+jq -n --arg id "$id" --arg input "$prompt" --arg text "$reply" '{
+  info:{id:$id}, messages:[
+    {type:"user",content:$input},
+    {type:"assistant",model:{providerID:"vendor",id:"sol-model",variant:"high"},time:{completed:1},content:[{type:"text",text:$text}]},
+    {type:"idle",outcome:"succeeded"}
+  ]
+}' > "$id.json"
+jq -cn --arg id "$id" --arg text "$reply" '{sessionID:$id,type:"text",part:{messageID:"m1",text:$text}}'
