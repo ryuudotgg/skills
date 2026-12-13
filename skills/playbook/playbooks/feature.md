@@ -1,6 +1,6 @@
 ### Feature
 
-**You own the design and the code. Plan, write, review, verify.** Another family reads the diff before it ships.
+**You own the design and the code. Plan, write, review, verify.** Request a fresh review of the diff before it ships.
 
 **Where it lands is a blocking question, never a default.** Which surface, which tab, public or private, who can see it. If the request does not name exactly one destination, stop and ask before writing code. Do not infer it from the nearest plausible directory, and do not settle it with a prototype. This overrides the **never-block-on-the-human** principle skill by name; that principle covers reversible work, and a feature landing on the wrong surface is a disclosure, not a revert.
 

@@ -13,6 +13,7 @@ import {
   validateRoster,
 } from "./arms.ts";
 import type { Candidate, Facts, Role, Route } from "./arm-facts.ts";
+import { astra, candidate, facts, lead, opus, sol } from "./test/arm-facts.ts";
 import { readRouting, resolveArm } from "./arm-resolution.ts";
 import { readDeliveryConfig } from "./delivery.ts";
 import { removeTemporary, runCommand, startCommand, suiteEnvironment } from "./test/process.ts";
@@ -273,42 +274,6 @@ test("validation rejects missing models and unknown variants", () => {
   ).not.toThrow();
 });
 
-const opus = { provider: "claude", instance: "a", model: "claude-opus-5-5" };
-const sol = { provider: "codex", instance: "b", model: "gpt-6.2-sol" };
-const lead = { ...sol, model: "gpt-6.3-astra" };
-
-function candidate(identity: typeof sol): Candidate {
-  return {
-    ...identity,
-    transport: "delegate_task" as const,
-    enabled: true,
-    child: true,
-    crossProvider: true,
-    fresh: true,
-    checkout: true,
-    access: "read" as const,
-    enforcement: "sandbox" as const,
-    options: {
-      [identity.provider === "codex" ? "reasoningEffort" : "effort"]: ["low", "medium", "high"],
-    },
-    runtimeModes: ["auto"],
-    interactionModes: ["default"],
-  };
-}
-
-const facts: Facts = {
-  host: "t3" as const,
-  lead,
-  writers: [],
-  critical: false,
-  difficulty: "normal" as const,
-  runtime: "auto",
-  interaction: "default",
-  candidates: [candidate(opus), candidate(sol)],
-  selected: [],
-  unavailable: [],
-};
-
 function request(input: string, ...args: string[]) {
   const { child, result } = startCommand(
     [process.execPath, resolve(import.meta.dir, "cli.ts"), "arms", "resolve", ...args],
@@ -397,7 +362,6 @@ test("resolve validates the command and facts before any launch or write", async
   expect(await Bun.file(join(temporary, "launched")).exists()).toBe(false);
 });
 
-const astra = { ...sol, model: "gpt-6.2-astra" };
 const terra = { ...sol, model: "gpt-6.1-terra" };
 const luna = { ...sol, model: "gpt-6-luna" };
 const gemini = { provider: "antigravity", instance: "g", model: "gemini-3.1-pro" };

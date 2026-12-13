@@ -4,10 +4,12 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { COLUMNS, LOG_HEADER } from "@renga/core";
+import type { Facts } from "../arm-facts.ts";
+import { astra, candidate, facts, opus, sol } from "../test/arm-facts.ts";
 import { defaultRoster } from "../arms.ts";
 import { writeFixture } from "../test/fixtures.ts";
 import { settleViews } from "../test/plans-views.ts";
-import { removeTemporary, runCommand, suiteEnvironment } from "../test/process.ts";
+import { removeTemporary, runCommand, startCommand, suiteEnvironment } from "../test/process.ts";
 import {
   compileBrief,
   readPlan,
@@ -25,15 +27,15 @@ const bin = join(skills, "playbook/bin/renga");
 function setup(mode: "prs" | "hands-off" = "hands-off", active: string[] = []): Setup {
   return {
     skills,
-    agents: join(repo, "agents"),
     bin,
     delivery: { mode, active },
     arms: {
       roster: structuredClone(defaultRoster),
       implementation: "lead",
-      cli: new Set(["codex"]),
+      notes: [],
+      fast: { codex: false, claude: false },
     },
-    fast: { codex: false, claude: false },
+    cli: new Set(["codex"]),
   };
 }
 
@@ -67,7 +69,7 @@ function compile(effort: string, route: Route, mode?: "prs" | "hands-off") {
 }
 
 describe("brief", () => {
-  test("an XS bug fix marks every dropped step and names one review arm", () => {
+  test("an XS bug fix marks every dropped step", () => {
     const lines = compile("XS", "bug-fix");
     const text = renderBrief(lines);
 
@@ -76,20 +78,24 @@ describe("brief", () => {
 
     expect(text).toContain("fast path: effort XS (`how`)\n3. Binary-search the cause.");
     expect(text).toContain("fast path: effort XS (`architect`)\n4. Plan the fix.");
-    expect(values(lines, "seat").filter((seat) => seat.startsWith("review arm"))).toEqual([
-      "review arm, sol high, service tier default, family codex, transport harness delegation, else codex cli",
-    ]);
+  });
 
-    expect(values(lines, "seat").some((seat) => seat.startsWith("design opinion"))).toBe(false);
+  test.each(["XS", "S", "M", "L"])("%s defers each reader until launch without facts", (effort) => {
+    const lines = compile(effort, "feature");
+    const small = effort === "XS" || effort === "S";
+    const roles = small ? ["review"] : ["design", "review", "second-review", "comments"];
+    const readers = values(lines, "seat").filter((seat) => !seat.startsWith("implement,"));
+    expect(readers).toEqual(roles.map((role) => `${role}, fresh context, resolve at launch`));
+    expect(renderBrief(lines)).not.toMatch(
+      /## Transport|opus-review|fable-judgment|arm tier|a Codex arm is a different model/,
+    );
   });
 
   test("an M feature runs how, one design opinion and the sweep, architect with its skip rule", () => {
     const lines = compile("M", "feature");
     const text = renderBrief(lines);
 
-    expect(text).toMatch(
-      /\n {3}\| M +\| run +\| run unless the shape is settled +\| `opus-review` on the design /,
-    );
+    expect(text).toMatch(/\n {3}\| M +\| run +\| run unless the shape is settled +\| 1 /);
 
     for (const step of ["how", "architect", "design opinion", "comment sweep"])
       expect(values(lines, step)).toEqual([]);
@@ -97,13 +103,7 @@ describe("brief", () => {
     expect(text).toContain("\n1. `how` over the affected subsystem.");
     expect(text).toContain("\n2. `architect` for parallel design exploration.");
     expect(text).toContain("fast path: effort M (`interrogate`)\n7. If the design is contested");
-    expect(values(lines, "seat")).toEqual([
-      "design opinion, opus-review, family claude, transport task",
-      "implementation, the lead, family lead, transport none",
-      "review arm, sol high, service tier default, family codex, transport harness delegation, else codex cli",
-      "review arm, opus-review, family claude, transport task",
-      "comment sweep, comment-sicko, family claude, transport task",
-    ]);
+    expect(values(lines, "seat")).toContain("implement, the lead");
   });
 
   test("an XS feature marks its dropped how and architect steps in place", () => {
@@ -115,14 +115,8 @@ describe("brief", () => {
     expect(text).not.toContain("8. Run `handing-back.md`.");
   });
 
-  test("an L feature offers one design opinion of two and keeps interrogate", () => {
-    const lines = compile("L", "feature");
-
-    expect(values(lines, "seat")[0]).toBe(
-      "design opinion, opus-review or fable-judgment, family claude, transport task",
-    );
-
-    expect(values(lines, "fast path")).toEqual([]);
+  test("an L feature keeps interrogate", () => {
+    expect(values(compile("L", "feature"), "fast path")).toEqual([]);
   });
 
   test("an investigation runs as written, with no fast path row", () => {
@@ -135,7 +129,7 @@ describe("brief", () => {
     const finish = "No PR, nothing changed in the repository.";
     const prsBullet = "   - **prs**, you own the task";
     const reviewSeat = (lines: readonly Line[]) =>
-      values(lines, "seat").some((seat) => seat.startsWith("review arm"));
+      values(lines, "seat").some((seat) => /^(review|second-review),/.test(seat));
 
     test("an investigation ends on it alone, with no handback and no review arm", () => {
       const lines = compile("S", "investigation", "prs");
@@ -160,14 +154,11 @@ describe("brief", () => {
       expect(renderBrief(compile("S", "feature", "prs"))).not.toContain(finish);
     });
 
-    test("a sized route still refuses a blank review arms cell", async () => {
+    test("a sized route refuses a blank count or a duplicate step column", async () => {
       const root = await mkdtemp(join(tmpdir(), "brief-blank-review-"));
       try {
         const source = readFileSync(join(skills, "playbook/playbooks/backlog-item.md"), "utf8");
-        const blank = source.replace(
-          /(\n {3}\| S .*\| )the review arm( +\|)/,
-          "$1              $2",
-        );
+        const blank = source.replace(/(\n {3}\| S .*\| )1( +\| hooks only)/, "$1 $2");
 
         expect(blank).not.toBe(source);
 
@@ -175,12 +166,46 @@ describe("brief", () => {
         writeFileSync(join(root, "playbook/playbooks/backlog-item.md"), blank);
 
         expect(() => compileBrief(plan("S"), "feature", { ...setup("prs"), skills: root })).toThrow(
-          "fast path review arms cell names no seat",
+          "fast path review arms cell needs 1 or 2",
+        );
+
+        const duplicate = source
+          .replace("| `how` |", "| `how` | `interrogate` |")
+          .replace("| S |", "| S | skip |");
+
+        writeFileSync(join(root, "playbook/playbooks/backlog-item.md"), duplicate);
+        expect(() => compileBrief(plan("S"), "feature", { ...setup(), skills: root })).toThrow(
+          "fast path table needs one `interrogate` column",
         );
       } finally {
         await removeTemporary(root);
       }
     });
+  });
+
+  test("paired evals can read the previous effort table from the comparison ref", async () => {
+    const root = await mkdtemp(join(tmpdir(), "brief-paired-"));
+    try {
+      cpSync(join(skills, "playbook"), join(root, "playbook"), { recursive: true });
+      writeFileSync(
+        join(root, "playbook/playbooks/backlog-item.md"),
+        [
+          "| effort | `how` | `architect` | design opinion | implementation | review arms | comment sweep |",
+          "| --- | --- | --- | --- | --- | --- | --- |",
+          "| S | skip | skip | none | the lead | the review arm | hooks only |",
+          "| M | run | run | `opus-review` on the design | the lead | the review arm and `opus-review` | `comment-sicko` |",
+        ].join("\n"),
+      );
+
+      const config = { ...setup(), skills: root };
+      for (const effort of ["S", "M"]) {
+        const lines = compileBrief(plan(effort), "feature", config);
+        expect(values(lines, "seat")).toEqual(values(compile(effort, "feature"), "seat"));
+        expect(values(lines, "fast path")).toContain(`effort ${effort} (\`interrogate\`)`);
+      }
+    } finally {
+      await removeTemporary(root);
+    }
   });
 
   test("the playbooks line names the skills root the brief read, not the CLI's own", async () => {
@@ -229,29 +254,16 @@ describe("brief", () => {
     "perf-issue",
     "investigation",
     "prototype",
-  ] as const)("an L %s brief in prs mode stays under 13 KB", (route) => {
-    const lines = compile("L", route, "prs").map((line) =>
-      line.kind === "value" && line.value.startsWith(`${repo}/`)
-        ? { ...line, value: `/home/user/renga${line.value.slice(repo.length)}` }
-        : line,
-    );
+  ] as const)("an L %s brief in prs mode stays under 13 KiB", (route) => {
+    for (const session of [undefined, facts]) {
+      const lines = compileBrief(plan("L"), route, setup("prs"), session).map((line) =>
+        line.kind === "value" && line.value.startsWith(`${repo}/`)
+          ? { ...line, value: `/home/user/renga${line.value.slice(repo.length)}` }
+          : line,
+      );
 
-    expect(renderBrief(lines).length).toBeLessThan(13 * 1024);
-  });
-
-  test("an OpenCode review arm counts as its model's vendor and names the tier it ran at", () => {
-    const opencode: Setup = {
-      ...setup(),
-      arms: {
-        roster: { families: ["opencode"], opencode: { sol: { model: "opencode/gemini-3.1-pro" } } },
-        implementation: "lead",
-        cli: new Set(),
-      },
-    };
-
-    expect(
-      values(compileBrief({ ...plan("XS"), critical: true }, "bug-fix", opencode), "seat"),
-    ).toContain("review arm, sol opencode/gemini-3.1-pro, family gemini, transport opencode");
+      expect(Buffer.byteLength(renderBrief(lines))).toBeLessThan(13 * 1024);
+    }
   });
 
   test("intro prose above a fenced probe is never read as the probe", async () => {
@@ -287,43 +299,118 @@ describe("brief", () => {
     expect(probeCommands("## Probe\n\nrg -n foo src\na. done\nb. go\n")).toEqual([]);
   });
 
-  test("a Codex review arm with no CLI names its Roster fallback", () => {
-    const noCli: Setup = { ...setup(), arms: { ...setup().arms, cli: new Set() } };
-
-    expect(values(compileBrief(plan("XS"), "bug-fix", noCli), "seat")).toContain(
-      "review arm, sol high, service tier default, family codex, transport harness delegation, else opus-review, family claude, transport task",
-    );
+  test("an investigation requests no diff review even with session facts", () => {
+    const lines = compileBrief(plan("L"), "investigation", setup(), facts);
+    expect(values(lines, "seat").some((seat) => seat.includes("review,"))).toBe(false);
   });
 
-  test("critical work seats the review arm at astra", () => {
-    const lines = compileBrief({ ...plan("M"), critical: true }, "feature", setup());
-
-    expect(values(lines, "seat")).toContain(
-      "review arm, astra high, service tier default, family codex, transport harness delegation, else codex cli",
-    );
-  });
-
-  test("a roster without Codex seats the review arm on its Claude fallback", () => {
-    const claudeOnly: Setup = {
-      ...setup(),
-      arms: {
-        roster: { families: ["claude"], opencode: {} },
-        implementation: "lead",
-        cli: new Set(),
-      },
-    };
-
-    expect(values(compileBrief(plan("XS"), "bug-fix", claudeOnly), "seat")).toContain(
-      "review arm, opus-review, family claude, transport task",
-    );
-
-    expect(values(compileBrief(plan("M"), "feature", claudeOnly), "seat")).toContain(
-      "review arm, fable-judgment, family claude, transport task",
-    );
+  test("an unavailable catalog keeps both review requests visible", () => {
+    const lines = compileBrief(plan("M"), "feature", setup(), { ...facts, candidates: [] });
+    for (const role of ["review", "second-review"])
+      expect(values(lines, "seat")).toContain(
+        `${role}, fresh context, unfilled, no eligible child: empty catalog`,
+      );
   });
 });
 
 describe("brief verb", () => {
+  test("the command uses the same session facts and review targets as arms resolve", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "brief-facts-"));
+    const env = {
+      ...suiteEnvironment(),
+      PLANS_DIR: join(cwd, "plans"),
+      RENGA_CONF: join(cwd, "renga.conf"),
+    };
+
+    const request = (args: string[], input: unknown) => {
+      const { child, result } = startCommand([bin, ...args], { cwd, env, input: true });
+      child.stdin!.end(JSON.stringify(input));
+      return result;
+    };
+
+    const brief = ["brief", "Widgets", "003", "feature"];
+    const check = async (session: Facts, first: string, second: string, critical = false) => {
+      const response = await request([...brief, "--facts"], session);
+      expect(response.code, response.stderr).toBe(0);
+      const seats = response.stdout.split("\n").filter((line) => line.startsWith("seat: "));
+      expect(seats.filter((line) => /^seat: (review|second-review),/.test(line))).toHaveLength(2);
+
+      const selected = [...session.selected];
+      for (const [role, model] of [
+        ["review", first],
+        ["second-review", second],
+      ] as const) {
+        const resolved = await request(["arms", "resolve", role, "--facts"], {
+          ...session,
+          critical: critical || session.critical,
+          selected,
+        });
+
+        expect(resolved.code, resolved.stderr).toBe(0);
+        const { target, independence } = JSON.parse(resolved.stdout);
+        expect(target.model).toBe(model);
+
+        const line = seats.find((seat) => seat.startsWith(`seat: ${role}, fresh context,`));
+        expect(line).toContain(JSON.stringify(target));
+        expect(line).toContain(independence);
+        selected.push(target);
+      }
+
+      return seats;
+    };
+
+    try {
+      const row = ["003", "widget", "DOING", "P1", "M", "-", "-", "feat/widget", "2026-10-24", "-"];
+      await writeFixture(
+        cwd,
+        "plans/Widgets/index.tsv",
+        `${COLUMNS.join("\t")}\n${row.join("\t")}\n`,
+        "deleted",
+      );
+
+      const file = join(env.PLANS_DIR, "Widgets/003-widget.md");
+      writeFileSync(file, "---\ncritical: false\n---\n");
+
+      const plain = await request(brief, { invalid: true });
+      expect(plain.code).toBe(0);
+      expect(plain.stdout).toContain("seat: review, fresh context, resolve at launch");
+      expect((await request([...brief, "--unknown"], facts)).code).toBe(2);
+      expect((await request([...brief, "--facts", "--facts"], facts)).code).toBe(2);
+
+      const invalid = await request([...brief, "--facts"], { invalid: true });
+      expect(invalid.code).not.toBe(0);
+      expect(invalid.stderr).toContain("brief: invalid session facts");
+      expect(invalid.stdout).toBe("");
+
+      const seats = await check(facts, opus.model, sol.model);
+      expect(seats.find((line) => line.startsWith("seat: design,"))).toContain(opus.model);
+      await check({ ...facts, lead: opus }, sol.model, opus.model);
+      await check({ ...facts, writers: [opus] }, sol.model, opus.model);
+      await check({ ...facts, candidates: [candidate(sol)] }, sol.model, sol.model);
+
+      const catalog = { ...facts, lead: opus, candidates: [...facts.candidates, candidate(astra)] };
+      await check({ ...catalog, critical: true }, astra.model, opus.model);
+      writeFileSync(file, "---\ncritical: true\n---\n");
+      await check(catalog, astra.model, opus.model, true);
+
+      writeFileSync(env.RENGA_CONF, "ARMS_ROSTER=codex:claude\nARMS_IMPLEMENTATION=codex\n");
+      const legacy = await request(brief, facts);
+      expect(legacy.stdout).toContain("arms: implementation=lead");
+      expect(legacy.stdout).toContain("seat: implement, the lead");
+
+      const preview = await request([...brief, "--facts"], facts);
+      expect(preview.stdout).toContain("arms: implementation=codex");
+      expect(preview.stdout).toContain("seat: implement, fresh context, unfilled");
+
+      writeFileSync(env.RENGA_CONF, "ARMS_ROSTER=\n");
+      const empty = await request([...brief, "--facts"], facts);
+      expect(empty.code).toBe(0);
+      expect(empty.stdout).toContain("unfilled, no eligible child: no roster grant");
+    } finally {
+      await removeTemporary(cwd);
+    }
+  });
+
   test("reads the plan and its probe, and needs a route from the plans directory", async () => {
     const temporary = await mkdtemp(join(tmpdir(), "brief-"));
     try {
@@ -362,7 +449,7 @@ describe("brief verb", () => {
 
       const bare = await runCommand([bin, "brief", "Widgets", "003"], { cwd: temporary, env });
       expect(bare.code).toBe(2);
-      expect(bare.stderr).toBe("usage: renga brief <Project> <id> <route>\n");
+      expect(bare.stderr).toBe("usage: renga brief <Project> <id> <route> [--facts]\n");
 
       const routed = await runCommand([bin, "brief", "Widgets", "003", "bug-fix"], {
         cwd: temporary,

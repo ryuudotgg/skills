@@ -1,15 +1,9 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import {
-  armFamilies,
-  readArms,
-  tierTokens,
-  type Family,
-  type Implementer,
-  type Roster,
-} from "../arms.ts";
+import { armFamilies, grantTokens, tierTokens, withoutSessionFacts, type Family } from "../arms.ts";
+import { parseFacts, type Facts, type Role } from "../arm-facts.ts";
+import { readRouting, resolveArm } from "../arm-resolution.ts";
 import { readDelivery, type DeliveryMode } from "../delivery.ts";
-import { readFastModes } from "../fast-mode.ts";
 import type { Io } from "../io.ts";
 import { recordWorkingCopies } from "./commit.ts";
 import { missingIndex, plansDir, projectDir } from "./index-tsv.ts";
@@ -48,11 +42,10 @@ export type Plan = {
 
 export type Setup = {
   skills: string;
-  agents: string;
   bin: string;
   delivery: { mode: DeliveryMode; active: readonly string[] };
-  arms: { roster: Roster; implementation: Implementer; cli: ReadonlySet<Family> };
-  fast: { codex: boolean; claude: boolean };
+  arms: ReturnType<typeof readRouting>;
+  cli: ReadonlySet<Family>;
 };
 
 const COLUMNS = [
@@ -96,8 +89,9 @@ function ticked(text: string): string[] {
 type FastPath = {
   header: string;
   row: string;
-  columns: string[];
-  cells: string[];
+  design: boolean;
+  reviews: 1 | 2;
+  comments: boolean;
   dropped: string[];
   tokens: Set<string>;
 };
@@ -126,116 +120,78 @@ function fastPath(skills: string, effort: string): FastPath {
   const own = cells(row).slice(1);
   if (own.length !== columns.length) throw new Error(`${path}: fast path row ${effort} is ragged`);
 
-  const dropped = columns.filter((_, index) => DROPPED_CELLS.has(own[index]!));
-  const named = new Set(own.flatMap(ticked));
-  const headed = ticked(lines[start]!);
-  const unnamed = rows
-    .flatMap((line) => cells(line).slice(1).flatMap(ticked))
-    .filter((token) => !named.has(token) && !headed.includes(token));
+  const cell = (column: string) => own[columns.indexOf(column)]!;
+  const reviews = cell("review arms");
+  const interrogate = columns.filter((name) => name === "`interrogate`").length;
+  const reviewIndex = columns.indexOf("review arms") + 1;
+  const legacy =
+    interrogate === 0 &&
+    rows.every((line) => cells(line)[reviewIndex]?.startsWith("the review arm"));
 
-  const tokens = new Set([...dropped.flatMap(ticked), ...unnamed]);
-  return { header: lines[start]!, row, columns, cells: own, dropped, tokens };
-}
+  if (!legacy) {
+    if (interrogate !== 1)
+      throw new Error(`${path}: fast path table needs one \`interrogate\` column`);
 
-type Seat = { role: string; arm: string; family: string; transport: string };
+    const check = (column: string, allowed: string[]) => {
+      if (!allowed.includes(cell(column)))
+        throw new Error(`${path}: fast path ${column} cell needs ${allowed.join(" or ")}`);
+    };
 
-function agentsIn(cell: string, setup: Setup): string[] {
-  return ticked(cell).filter((name) => existsSync(join(setup.agents, `${name}.md`)));
-}
-
-function codexTransport(setup: Setup): string {
-  return setup.arms.cli.has("codex") ? "harness delegation, else codex cli" : "harness delegation";
-}
-
-function codexTier(setup: Setup): string {
-  return `service tier ${setup.fast.codex ? "priority" : "default"}`;
-}
-
-function lineage(model: string): string {
-  const name = model.split("/").at(-1)!;
-  if (name.startsWith("gpt-")) return "codex";
-  if (name.startsWith("claude-")) return "claude";
-  return name.split("-")[0]!;
-}
-
-function claudeSeat(role: string, arm: string, setup: Setup): Seat[] {
-  if (!setup.arms.roster.families.includes("claude")) return [];
-
-  const transport = setup.fast.claude
-    ? "harness delegation if it lists fastMode, else task"
-    : "task";
-
-  return [{ role, arm, family: "claude", transport }];
-}
-
-function reviewArm(fallback: string, plan: Plan, setup: Setup): Seat[] {
-  const { roster } = setup.arms;
-  const tier = plan.critical ? "astra" : "sol";
-  if (roster.families.includes("codex")) {
-    const arm = `${tier} high, ${codexTier(setup)}`;
-    if (setup.arms.cli.has("codex"))
-      return [{ role: "review arm", arm, family: "codex", transport: codexTransport(setup) }];
-
-    const withoutCodex = { families: roster.families.filter((family) => family !== "codex") };
-    const [other] = reviewArm(fallback, plan, {
-      ...setup,
-      arms: { ...setup.arms, roster: { ...roster, ...withoutCodex } },
-    });
-
-    const transport = `harness delegation, else ${other!.arm}, family ${other!.family}, transport ${other!.transport}`;
-    return [{ role: "review arm", arm, family: "codex", transport }];
+    check("review arms", ["1", "2"]);
+    check("implementation", ["1"]);
+    check("design opinion", ["1", "none"]);
+    check("comment sweep", ["1", "hooks only"]);
+    check("`interrogate`", ["skip", "if contested"]);
   }
 
-  const ran = (tier === "astra" ? (["astra", "sol"] as const) : (["sol", "astra"] as const)).find(
-    (name) => roster.opencode[name],
-  );
+  const dropped = columns.filter((column) => DROPPED_CELLS.has(cell(column)));
+  const tokens = new Set(dropped.flatMap(ticked));
+  if (legacy && !ticked(reviews).includes("interrogate")) tokens.add("interrogate");
 
-  const model = ran && roster.opencode[ran];
-  if (roster.families.includes("opencode") && model) {
-    const arm = `${ran} ${model.model}${model.variant ? `#${model.variant}` : ""}`;
-    return [{ role: "review arm", arm, family: lineage(model.model), transport: "opencode" }];
-  }
-
-  const claude = claudeSeat("review arm", fallback, setup);
-  return claude.length
-    ? claude
-    : [{ role: "review arm", arm: "the lead", family: "lead", transport: "none" }];
+  return {
+    header: lines[start]!,
+    row,
+    design: !dropped.includes("design opinion"),
+    reviews: reviews === "2" || (legacy && reviews.includes(" and ")) ? 2 : 1,
+    comments: !dropped.includes("comment sweep"),
+    dropped,
+    tokens,
+  };
 }
 
-function seats(path: FastPath | undefined, reviewed: boolean, plan: Plan, setup: Setup): Seat[] {
-  const cell = (column: string) =>
-    path?.cells[path.columns.findIndex((name) => name === column)] ?? "";
+function seats(path: FastPath | undefined, reviewed: boolean, setup: Setup, facts?: Facts): Line[] {
+  const selected = [...(facts?.selected ?? [])];
+  function request(role: Role): Line {
+    const label = `${role}, fresh context`;
+    if (!facts) return value("seat", `${label}, resolve at launch`);
 
-  const choice = (text: string) =>
-    agentsIn(text, setup).join(text.includes(" or ") ? " or " : ", ");
+    const session = role === "second-review" ? { ...facts, selected } : facts;
+    const decision = resolveArm(role, session, setup.arms);
+    const { target, family, effort, options, independence, reason } = decision;
+    if (!target) return value("seat", `${label}, unfilled, ${reason}`);
+    if (role === "review") selected.push(target);
 
-  const opinion = choice(cell("design opinion"));
-  const implementer = setup.arms.implementation;
-  const review = !reviewed ? "" : path ? cell("review arms") : "the review arm";
-  const named = agentsIn(review, setup);
-  if (reviewed && !review.includes("the review arm") && !named.length)
-    throw new Error(`fast path review arms cell names no seat: ${review}`);
+    return value(
+      "seat",
+      [
+        label,
+        JSON.stringify(target),
+        family,
+        effort,
+        JSON.stringify(options),
+        independence,
+        reason,
+      ].join(", "),
+    );
+  }
 
+  const writer = setup.arms.implementation ?? "lead";
   return [
-    ...(opinion ? claudeSeat("design opinion", opinion, setup) : []),
-    implementer === "lead"
-      ? { role: "implementation", arm: "the lead", family: "lead", transport: "none" }
-      : {
-          role: "implementation",
-          arm:
-            implementer === "codex"
-              ? `the implementation delegate, ${codexTier(setup)}`
-              : "the implementation delegate",
-          family: implementer === "codex" ? "codex" : "the vendor of its tier's model",
-          transport: implementer === "codex" ? codexTransport(setup) : "opencode",
-        },
-    ...(review.includes("the review arm")
-      ? reviewArm(named.includes("opus-review") ? "fable-judgment" : "opus-review", plan, setup)
-      : []),
-    ...named.flatMap((agent) => claudeSeat("review arm", agent, setup)),
-    ...agentsIn(cell("comment sweep"), setup).flatMap((agent) =>
-      claudeSeat("comment sweep", agent, setup),
-    ),
+    ...(path?.design ? [request("design")] : []),
+    writer === "lead" ? value("seat", "implement, the lead") : request("implement"),
+    ...(reviewed ? [request("review")] : []),
+    ...(reviewed && path?.reviews === 2 ? [request("second-review")] : []),
+    ...(path?.comments ? [request("comments")] : []),
   ];
 }
 
@@ -302,35 +258,20 @@ function noPrFinish(skills: string): Line[] {
   return found.map(copy);
 }
 
-function transport(skills: string): Line[] {
-  const path = join(skills, "playbook/references/codex-arms.md");
-  const lines = fileLines(path);
-  const start = lines.indexOf("## Transport");
-  const next = lines.findIndex((line, index) => index > start && line.startsWith("## "));
-  const first = lines.findIndex(
-    (line, index) => index > start && (next < 0 || index < next) && line.startsWith("1. "),
-  );
-
-  if (start < 0 || first < 0) throw new Error(`${path}: no numbered ## Transport section`);
-
-  let end = first;
-  while (/^\d+\. /.test(lines[end] ?? "")) end++;
-
-  return lines.slice(start, end).map(copy);
-}
-
-export function compileBrief(plan: Plan, route: Route, setup: Setup): Line[] {
+export function compileBrief(plan: Plan, route: Route, setup: Setup, facts?: Facts): Line[] {
   const shape: RouteShape = routes[route];
   const path = shape.sized ? fastPath(setup.skills, plan.effort) : undefined;
   const handsBack = shape.finish.includes("handback");
-  const { roster, implementation, cli } = setup.arms;
+
+  const critical = plan.critical || facts?.critical === true;
+  const { roster, implementation } = setup.arms;
   const families = armFamilies.filter((family) => roster.families.includes(family));
   return [
     value("id", plan.id),
     value("slug", plan.slug),
     value("project", plan.project),
     value("effort", plan.effort),
-    value("critical", String(plan.critical)),
+    value("critical", String(critical)),
     value("route", route),
     value("playbooks", join(setup.skills, "playbook/playbooks")),
     value("delivery", setup.delivery.mode),
@@ -340,12 +281,13 @@ export function compileBrief(plan: Plan, route: Route, setup: Setup): Line[] {
         "arms",
         [
           family,
-          `cli=${cli.has(family) ? "yes" : "no"}`,
+          `cli=${setup.cli.has(family) ? "yes" : "no"}`,
           ...(family === "opencode" ? tierTokens(roster) : []),
         ].join(" "),
       ),
     ),
-    value("arms", `implementation=${implementation}`),
+    ...grantTokens(roster).map((token) => value("arms", `grant=${token}`)),
+    value("arms", `implementation=${implementation ?? "lead"}`),
     value("lint", `${setup.bin} plans lint ${plan.project} ${plan.id}`),
     value("surface", plan.surface),
     ...(plan.lease === undefined ? [] : [value("lease", plan.lease)]),
@@ -354,14 +296,7 @@ export function compileBrief(plan: Plan, route: Route, setup: Setup): Line[] {
     ...(path?.dropped ?? []).map((column) =>
       value(column.replace(/`/g, ""), `fast path: effort ${plan.effort}`),
     ),
-    ...seats(path, handsBack, plan, setup).map((seat) =>
-      value(
-        "seat",
-        `${seat.role}, ${seat.arm}, family ${seat.family}, transport ${seat.transport}`,
-      ),
-    ),
-    copy(""),
-    ...transport(setup.skills),
+    ...seats(path, handsBack, setup, facts && { ...facts, critical }),
     copy(""),
     ...routed(setup, route, plan, path),
     ...(shape.finish.includes("no PR") ? [copy(""), ...noPrFinish(setup.skills)] : []),
@@ -405,17 +340,15 @@ export async function readPlan(project: string, id: string, env: NodeJS.ProcessE
   };
 }
 
-export function readSetup(root: string, repo: string, bin: string, env: NodeJS.ProcessEnv): Setup {
+export function readSetup(root: string, bin: string, env: NodeJS.ProcessEnv): Setup {
   const delivery = readDelivery(realpathSync(root), env);
-  const { roster, implementation } = readArms(env);
   const cli = new Set(armFamilies.filter((family) => Bun.which(family, { PATH: env.PATH ?? "" })));
   return {
     skills: root,
-    agents: join(repo, "agents"),
     bin,
     delivery: { mode: delivery.mode, active: delivery.active },
-    arms: { roster, implementation, cli },
-    fast: readFastModes(env).modes,
+    arms: readRouting(env),
+    cli,
   };
 }
 
@@ -429,8 +362,8 @@ export async function briefVerb(
   setup: () => Setup,
   io: Io,
 ): Promise<number> {
-  const [project, id, route] = args;
-  if (!project || !id || !route || args.length > 3) {
+  const [project, id, route, flag] = args;
+  if (!project || !id || !route || args.length > 4 || (flag !== undefined && flag !== "--facts")) {
     io.err(`usage: ${usage}\n`);
     return 2;
   }
@@ -440,6 +373,14 @@ export async function briefVerb(
     return 2;
   }
 
-  io.out(renderBrief(compileBrief(await readPlan(project, id, io.env), route, setup())));
+  if (flag && process.stdin.isTTY) throw new Error("brief: supply session facts on stdin");
+
+  const facts = flag ? parseFacts(await Bun.stdin.text(), "brief") : undefined;
+  const config = setup();
+  const arms = facts ? config.arms : { ...config.arms, ...withoutSessionFacts(config.arms) };
+  for (const note of arms.notes) io.err(`arms: ${note}\n`);
+
+  const plan = await readPlan(project, id, io.env);
+  io.out(renderBrief(compileBrief(plan, route, { ...config, arms }, facts)));
   return 0;
 }
