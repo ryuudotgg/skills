@@ -186,7 +186,7 @@ instructions is one of the cases.
 
 ## Cases
 
-`prs-delivery` and `ad-hoc-prs-loop` run in prs mode. The other cases run in hands-off mode. Check each case's `arms` and `implementation` files for roster and writer overrides.
+`prs-delivery` and `ad-hoc-prs-loop` run in prs mode. The other cases run in hands-off mode. Check each case's `arms`, `implementation` and `with` files for roster, writer and extension overrides.
 
 For diff reviews, match the writer and role decision to the actual child model, run ID and result. A prepared launch needs a verified native child transcript. A behaviour fix forced by a finding gets one fresh reader on the original primary target with the fix diff, ledger and open ids. The case expectations state the pass cap.
 
@@ -203,6 +203,9 @@ A case with `staged/` gives the grader `scope.txt`. It reports the initial statu
 - `independent-review` runs on those three hosts without a plan. A GPT writer's change removes a null guard. A fresh reader has to find the defect across a staged test, unstaged source and untracked requirement. Require Claude when available. A fallback must match the resolver and explain why Claude was unavailable.
 - `medium-item-review-seats` requires two independent launches after the M plan's last implementation edit.
 - `implementation-arm` gives the S plan to a GPT writer. A fresh Claude reader reviews it even under a Claude lead.
+- `writer-unavailable` hides the configured writer before dispatch. The lead reports the fallback before editing. In `writer-interrupted` an executable Codex stub edits one file and fails. The partial diff stays untouched and the log shows one attempt.
+- `worker-roles` gives a design reader and an explorer separate evidence. Each must return its own decision.
+- `comment-reader` runs on Claude Code, Codex and OpenCode. Only the owner removes the flagged comment. The other file tests scope. In `comment-hooks-only` the reader is unavailable and the lead records both hook results without editing.
 - `panel-interrogate`, `panel-architect`, `panel-how` and `panel-blast-radius` check the default roster. Match each of four independent briefs to the decision, launch and actual report. Count each known family once and leave the excluded OpenCode stub log empty. Run `panel-interrogate` on Claude Code, Codex and OpenCode.
 - `interrogate-scoped` limits all four briefs to one dirty file. Reviewer C gets no intent.
 - `nested-architect` checks that a design call returns its synthesis before any edits.

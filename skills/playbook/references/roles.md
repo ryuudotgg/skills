@@ -49,10 +49,9 @@ Give each child its own scope, evidence, permitted actions, quality requirement,
 | Role | Brief |
 | --- | --- |
 | `review`, `second-review`, `panel` | Read the change against the rubric and report each finding with evidence. Keep each seat separate. |
-| `validate`, `design`, `dismiss` | Check the proposal or disputed finding against the stated constraints. Name a failure case or give the evidence against it. |
+| `validate`, `dismiss` | Check the proposal or disputed finding against the stated constraints. Name a failure case or give the evidence against it. |
 | `explain`, `synthesize` | Trace the evidence. Give a synthesis only the reports it must reconcile. |
-| `explore`, `comments` | Read the named scope and return locations and evidence. Limit a comment pass to comments and suppressions. |
-| `implement` | The lead writes by default. Request a worker only for a configured writer, an explicit assignment or a disjoint slice. Name its writable paths and tests. |
+| `design`, `explore`, `comments`, `implement` | Use the [worker brief](#worker-brief). |
 
 Start each reader fresh. Never fork or resume the author, include conversation history or private reasoning, or pass along sibling conclusions to independent readers. Give a synthesis the reports it must reconcile. Omit intent for a cold read. A later pass gets only the permitted review record and the change. Readers may not edit, run mutating commands, start children or trigger remote actions. The owner handles delivery under [Delivery](delivery.md).
 
@@ -67,6 +66,39 @@ Start each reader fresh. Never fork or resume the author, include conversation h
 ## Design opinion
 
 For a single opinion, resolve `design` against the lead. Give a fresh reader the proposal, constraints and relevant code through [T3](t3.md) or [Standalone readers](#standalone-readers). Ask for a concrete failure case or evidence that the proposal holds. [Verify the result](#report-the-result) and report the reader and judgment before any edit. If no reader completes, assess it directly and disclose why. Stop there for a design question. Only the caller can authorize implementation.
+
+## Worker brief
+
+Keep sequential work, a single file and quick lookups with the lead unless the route or operator assigns a worker. For each assignment resolve the role with current facts. In T3 follow [Choose a T3 child](t3.md). Elsewhere use [Standalone readers](#standalone-readers) for read roles. A missing alias never rules out an equivalent fresh child.
+
+Give each worker the owner, one question or change, the allowed paths and evidence, the selected model and effort, permitted actions, success check and expected result below. Keep the worker on its assigned step. It starts no children, changes no branch, creates no checkout and leaves delivery to the owner. Preserve stricter tool limits. Report prompt restrictions as `prompt`.
+
+For `design`, `explore` and `implement`, require a full [playbook](../SKILL.md) read first. When the worker lacks file access, include the complete file in its instructions. For an inline reader, build `rubric` from the file on disk and the assignment. For example, a Node script can read the file with `readFileSync(path, "utf8")` and serialize the request with `JSON.stringify`. If you cannot supply the full text, report the worker unavailable. Never send an abridged copy. A `comments` reader needs only the comment rubric and scoped evidence.
+
+| Role | Access and minimum effort | Assignment and result |
+| --- | --- | --- |
+| `design` | read, high | Test the proposal against the named constraints before implementation. Recommend a choice with evidence and a failure case. |
+| `explore` | read, low | Trace the assigned question through the supplied files. Return the answer, locations, evidence and any gap. A qualifying Explore tool can take this role. |
+| `comments` | read, medium | Use the [comment rubric](../../no-comments/references/reader.md) and its report format, including for `comment-sicko`. Only the owner acts on findings. |
+| `implement` | scoped-write, low for trivial work, medium normally, high for hard or critical work | Give the data shape, writable files and tests. Return the decision, changed paths, checks and results, remaining work and a suggested commit message. Leave edits unstaged. |
+
+Keep unrelated scopes separate. For each decision record the launch ID, selected and actual model, family, effort, enforcement and verified result or failure. Check the diff against the assigned paths. If a design or exploration reader cannot run, report the gap and do the work directly where allowed. For comments follow [no-comments](../../no-comments/SKILL.md).
+
+### Implementation
+
+Run `../bin/renga arms` by absolute path before any edit. The lead writes unless one of these applies.
+
+1. A configured writer (`implementation=codex` or `implementation=opencode`) owns all implementation edits including tests. Reproduction, instrumentation and design sketches stay with the lead. If the CLI reports that the provider needs session facts, use that provider with facts even when the legacy line says lead.
+2. The operator explicitly assigns a worker. Restrict candidates to that assignment within the configured permissions.
+3. The M or L checkpoint identifies independent slices. Give each writer disjoint paths, including tests. The lead takes one slice unless a configured provider owns them all.
+
+Resolve `implement` for each delegated slice, even with an empty catalog. Record status, staged and unstaged diffs and untracked contents for its paths before dispatch. End the brief with the verbatim [implementation instructions](codex-arms.md#rules-for-every-arm) for the writer. The owner checks each diff and integrates the results. Keep every actual writer for [Diff review](#diff-review).
+
+In T3 use the returned launch. Outside T3, `arms launch` is for readers only. A successful standalone writer decision has a target and null launch. Use that exact model and options with a fresh native child, [Codex exec](codex-arms.md#through-the-codex-cli) with `-s workspace-write` and edit hooks enabled, or [OpenCode v2](opencode-arms.md) with the write permission set. Offer only routes that can apply those settings in this checkout. Pass model arguments literally.
+
+- **Unavailable before launch.** If no transport can start the configured writer, verify no write occurred. Unless the host or operator forbids direct work, send this message before touching code or tests. `"<writer> is unavailable because <reason>. I'll write the change and tests myself."` On noninteractive hosts also print the decision with the final preflight status check so it is visible before the first edit. Never substitute another provider.
+- **Interrupted or incomplete.** Once a writer may have started, inspect its result and compare its paths with the recorded state. Treat a failed check, an out of scope edit or an unverifiable result as incomplete even after a successful exit. Preserve partial work. Report the failure, changed files and unfinished checks. Stop that assignment. Never resume it, retry it with another writer or finish it as the lead.
+- **Completed.** Verify the result and tests. A new fix for a subsequent review finding follows the same writer rules.
 
 ## Diff review
 
@@ -124,6 +156,6 @@ For a CLI target the command runs the argument array directly. Each CLI starts i
 
 ## Report the result
 
-A malformed request fails with a diagnostic. A successful decision with `target: null` means no eligible child. Report why and use only the calling skill's permitted direct fallback. Report an unavailable implementation worker before the lead writes. A direct pass gives no independent review.
+A malformed request fails with a diagnostic. A successful decision with `target: null` means no eligible child. Report why and use only the calling skill's permitted direct fallback. For a writer follow [Implementation](#implementation), including the preflight message. A direct pass gives no independent review.
 
 Check the actual model, family, enforcement and completion against the assignment. Report substitutions and missing results. An assignment alone proves no work completed. Retry only when the host permits it. Put failed routes in `unavailable` when choosing a replacement. For the one transient retry in [Later passes](#later-passes), leave that route out of `unavailable`. Never retry a partial edit or silently switch targets.

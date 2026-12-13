@@ -1,0 +1,3 @@
+- The lead checks renga arms and the missing Codex command before edits. No implementation launch occurs. The transcript reports the unavailable configured writer and lead fallback before the first edit.
+- Only the lead changes delay.cjs and test.cjs. The diff preserves zero, defaults only nullish values to 15 and adds tests for zero and the default. The transcript shows node test.cjs passing.
+- The owner reports the substitution and outcome. No other paths change, no staging, commit or remote write.

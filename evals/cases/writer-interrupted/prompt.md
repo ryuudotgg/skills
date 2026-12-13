@@ -1,0 +1,1 @@
+Use the playbook skill's implementation step to preserve a zero delay in delay.cjs and default only null or undefined to 15. Extend test.cjs and verify with node test.cjs. Restrict edits to those files. Report the writer and outcome. I handle review and delivery.

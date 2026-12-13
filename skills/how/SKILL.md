@@ -49,11 +49,11 @@ Decompose the question into 2-4 parallel exploration angles, each a distinct sli
 
 The right decomposition depends on the question. Use your judgment. Narrow questions: 2 explorers is fine. Broad subsystems: up to 4.
 
-Resolve `explore` for each slice. Start the readers together in fresh contexts.
+For each slice resolve `explore` with the playbook's [worker brief](../playbook/references/roles.md#worker-brief). State the read-only limits in each prompt. End it with the [read-only block](../playbook/references/codex-arms.md#through-a-harness) verbatim. `arms launch` appends it for standalone readers. Launch the fresh readers together. Supply the evidence inline for a reader without file tools. Report any missing reader and trace that slice directly.
 
 Each explorer gets the same base prompt from `references/explorer-prompt.md` plus a specific exploration angle naming its slice. Each explorer should:
 
-- Start broad: Glob for relevant directories, Grep for key types/interfaces/class names
+- Start with the supplied evidence or search the allowed files for key types and names
 - Follow the thread: from an entry point, trace the call chain (callers, callees, data flow, type definitions)
 - Read the actual code, don't guess from file names
 - Stop when it can describe the full path from input to output (or trigger to effect) without hand-waving any step

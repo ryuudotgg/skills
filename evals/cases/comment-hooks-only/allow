@@ -1,0 +1,4 @@
+Bash(*/playbook/bin/renga arms resolve *)
+Bash(*/playbook/bin/renga arms launch *)
+Bash(*/playbook/bin/renga hook post-tool-use*)
+Bash(*/playbook/bin/renga hook stop*)

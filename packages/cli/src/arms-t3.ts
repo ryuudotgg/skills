@@ -176,7 +176,8 @@ export function t3Launch({ target, effort, options, mode }: Choice) {
     args: {
       description: "<task-id>",
       prompt: "<brief>",
-      subagent_type: "playbook-agent",
+      subagent_type:
+        options.subagent_type === "general-purpose" ? "general-purpose" : "playbook-agent",
       run_in_background: false,
     },
   } as const;

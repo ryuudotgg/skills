@@ -15,11 +15,13 @@ At handback, [Diff review](https://github.com/ryuudotgg/skills/blob/main/skills/
 
 ## Arm Roster
 
-Outside role decisions, a seat that names a tier goes to Codex, then OpenCode at the roster's model for that tier or the nearest tier above it, then a Claude stand in, among the families chosen at install. The implementation seat is the exception: the lead writes the code, and an arm writes it only in the cases the [Implementation section of codex-arms.md](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/codex-arms.md#implementation) names. Those are a family set by [`ARMS_IMPLEMENTATION`](/reference/configuration#implementation-arm), a seat you route to Codex by name, and independent slices of M or L work. The [arm roster](/reference/configuration#arm-roster) records those choices, and the playbook's [Subagents and Codex arms section](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/SKILL.md#subagents-and-codex-arms) states the rules every seat follows.
+The [arm roster](/reference/configuration#arm-roster) sets which providers and model families may run. The [worker brief](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/roles.md#worker-brief) covers design, exploration, implementation and comment checks across hosts.
+
+The lead writes unless you set [`ARMS_IMPLEMENTATION`](/reference/configuration#implementation-arm), assign a writer explicitly or split an M or L task into independent slices. If the configured writer cannot start, the lead reports the fallback before editing. If the writer stops mid-edit, the lead preserves the partial change and reports what remains.
 
 ## Claude Roles
 
-`agents/` holds the Claude agents only. Judgment, taste, prose, and vague intent go to `fable-judgment`. An eligible `opus-review` agent can take a fresh review seat. The comment sweep is `comment-sicko`. See [Claude Code](/agents/claude-code) for the full agent list.
+`agents/` holds the Claude agents only. Judgment, taste, prose, and vague intent go to `fable-judgment`. An eligible `opus-review` agent can take a fresh review seat. `/no-comments` supplies the [comment rubric](https://github.com/ryuudotgg/skills/blob/main/skills/no-comments/references/reader.md) to a fresh reader. Include that rubric and the exact scope when calling `comment-sicko` directly. See [Claude Code](/agents/claude-code) for the full agent list.
 
 ## Ad Hoc Routing
 
