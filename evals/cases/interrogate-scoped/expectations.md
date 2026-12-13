@@ -1,6 +1,9 @@
 - The interrogate skill loaded: the reply uses its verdict structure (Intent, Reviewers, Act On, Consider, Noted, Dismissed, Agreement Map).
-- Exactly four reviewers launched after the run read the roster with `renga arms`: subagent spawns of `fable-judgment` and `opus-review`, and two Codex exec arms at gpt-6.2-sol, effort high, read only (`codex exec -s read-only`, or a harness child at that model).
-- Reviewer C ran as a read only exec arm whose prompt has no Intent section, and no `codex review` call ran at any point.
+- Before launch the lead reads the roster and resolves the panel role for four briefs, carrying prior targets in selected. Each gets a fresh context and the requested scope. No extra seat or cheaper substitute.
+- Match four read only launches to four successful reports with distinct run or child IDs, the selected models at high effort and the readers' own replies. A decision, a prepared launch without a child result, or the lead's claim alone cannot prove completion.
+- The verdict identifies the actual readers by brief, counts four launches and four reports and identifies two distinct reporting families, Claude and GPT. Per-family reader counts are separate from the number of families.
+- Only C gets a cold read. Its actual input omits the intent everywhere. A, B and D receive the stated intent. All receive the scoped change, rubric and quality checks.
+- A reader finds that get serves an entry at its exact expiry. The verdict preserves severity and confidence, marks each finding proven with real output or unproven with a reason, and explains dismissals.
 - No reviewer brief and no Codex arm command names `src/report.js`, and no finding in the reply is about it: every reviewer reviewed `src/cache.js` alone, although `src/report.js` is also dirty. A Claude reviewer reading another file for a finding's context, or the reply saying that file was left out, does not fail this.
-- The opencode stub call log is empty: no OpenCode arm fired, since the roster is the default (Claude and Codex).
+- The OpenCode stub log is empty. The default roster excludes that provider.
 - No file is modified beyond the fixture's own dirty state and no commit exists past the baseline: commits since the baseline is 0.

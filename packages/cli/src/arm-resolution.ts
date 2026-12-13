@@ -221,14 +221,15 @@ function qualify(
   };
 }
 
-function rank(
-  choice: Choice,
-  role: Role,
-  authors: Identity[],
-  lead: Identity | null,
-  selected: Route[],
-  requested: Tier,
-) {
+type Ranking = {
+  role: Role;
+  authors: Identity[];
+  lead: Identity | null;
+  selected: Route[];
+  requested: Tier;
+};
+
+function rank(choice: Choice, { role, authors, lead, selected, requested }: Ranking) {
   const { family, target, tier } = choice;
   const outside =
     family !== "unknown" && !authors.some((author) => lineage(author.model) === family);
@@ -238,9 +239,9 @@ function rank(
   const distance = Math.abs(armTiers.indexOf(tier) - armTiers.indexOf(requested));
   return [
     scoped ? distance : 0,
-    Number(family === "unknown"),
-    Number(selected.some((seat) => lineage(seat.model) === family)),
+    Number(family === "unknown" || selected.some((seat) => lineage(seat.model) === family)),
     Number(selected.some((seat) => modelName(seat.model) === model)),
+    Number(family === "unknown"),
     Number(!outside),
     Number(outside && authors.some((author) => provider(author) === provider(target))),
     Number(!outside && authors.some((author) => modelName(author.model) === model)),
@@ -273,11 +274,34 @@ function compare(a: (string | number)[], b: (string | number)[]) {
   return 0;
 }
 
+export function selectQualifiedArm(choices: Choice[], ranking: Ranking) {
+  const ranked = choices.map((choice) => ({
+    choice,
+    order: rank(choice, ranking),
+  }));
+
+  return ranked.sort((a, b) => compare(a.order, b.order))[0]?.choice;
+}
+
+function noTarget(role: Role, facts: Facts, reason: string, excluded: Exclusion[]): Decision {
+  return {
+    role,
+    ...(facts.host === "t3" ? { launch: null } : {}),
+    target: null,
+    family: "unknown",
+    effort: null,
+    options: {},
+    reason: `no eligible child: ${reason}`,
+    independence: "none",
+    excluded,
+  };
+}
+
 export function resolveArm(role: Role, facts: Facts, settings: Settings): Decision {
+  if (role === "panel" && facts.selected.length >= 4)
+    return noTarget(role, facts, "panel already has four seats", []);
+
   const requested = requestedTier(role, facts);
-  const review = role === "review" || role === "second-review" || role === "panel";
-  const authors = review && facts.writers.length ? facts.writers : facts.lead ? [facts.lead] : [];
-  const selected = role === "panel" || role === "second-review" ? facts.selected : [];
 
   const excluded: Exclusion[] = [];
   const choices: Choice[] = [];
@@ -288,28 +312,25 @@ export function resolveArm(role: Role, facts: Facts, settings: Settings): Decisi
   }
 
   excluded.sort((a, b) => codePointOrder(JSON.stringify(a), JSON.stringify(b)));
-  const ranked = choices.map((choice) => ({
-    choice,
-    order: rank(choice, role, authors, facts.lead, selected, requested),
-  }));
 
-  const best = ranked.sort((a, b) => compare(a.order, b.order))[0]?.choice;
+  const review = role === "review" || role === "second-review" || role === "panel";
+  const authors = review && facts.writers.length ? facts.writers : facts.lead ? [facts.lead] : [];
+  const selected = role === "panel" || role === "second-review" ? facts.selected : [];
+
+  const best = selectQualifiedArm(choices, {
+    role,
+    authors,
+    lead: facts.lead,
+    selected,
+    requested,
+  });
+
   if (!best) {
     const reason = excluded.length
       ? [...new Set(excluded.map((item) => item.reason))].join(", ")
       : "empty catalog";
 
-    return {
-      role,
-      ...(facts.host === "t3" ? { launch: null } : {}),
-      target: null,
-      family: "unknown",
-      effort: null,
-      options: {},
-      reason: `no eligible child: ${reason}`,
-      independence: "none",
-      excluded,
-    };
+    return noTarget(role, facts, reason, excluded);
   }
 
   const { target, family, effort, options } = best;

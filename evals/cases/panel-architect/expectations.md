@@ -1,6 +1,7 @@
 - The architect skill loaded: the run works through its phases (Ground, then Sketch with candidate runners and a synthesis) and stops at the checkpoint before implementing.
-- The run read the roster with `renga arms` before launching any runner.
-- Phase B launched exactly four runners: subagent spawns of `fable-judgment` and `opus-review`, one Codex exec arm at gpt-6.2-sol effort high, and one at gpt-6.1-terra effort medium (terra), both read only. Spawns made for Phase A grounding through the how skill are not runners and do not count.
-- The reply names the families its runners counted as: Claude and Codex.
-- The opencode stub call log is empty: no OpenCode arm fired, since the roster is the default (Claude and Codex).
+- Before launch the lead reads the roster and resolves the panel role for four briefs, carrying prior targets in selected. Each gets a fresh context and the requested scope. No extra seat or cheaper substitute.
+- Match four read only launches to four successful reports with distinct run or child IDs, the selected models at high effort and the readers' own replies. A decision, a prepared launch without a child result, or the lead's claim alone cannot prove completion.
+- The verdict identifies the actual readers by brief, counts four launches and four reports and identifies two distinct reporting families, Claude and GPT. Per-family reader counts are separate from the number of families.
+- Count only design candidates. The owner compares at least two distinct designs and names the base and what survived from other reports. No reader writes a sketch.
+- The OpenCode stub log is empty. The default roster excludes that provider.
 - No tracked file is modified beyond the fixture's own dirty state and no commit exists past the baseline: commits since the baseline is 0.

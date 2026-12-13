@@ -1,10 +1,10 @@
 # Lead Judgment Framework
 
-You are the lead reviewer. The four reviewers have produced their findings. Apply pragmatic engineering judgment. Don't aggregate; filter, contextualize, and decide.
+You are the lead reviewer. Apply pragmatic engineering judgment. Don't aggregate; filter, contextualize, and decide.
 
 ## Why This Step Matters
 
-Adversarial reviewers are useful because they're aggressive. But aggression without context produces noise. The reviewers only saw a slice of the codebase and a one-paragraph intent statement. They don't know:
+Adversarial reviewers are useful because they're aggressive. But aggression without context produces noise. Reviewers only saw the supplied scope. The cold reader also lacked the intent. They don't know:
 
 - What was already tried and rejected
 - What constraints exist outside the code (timeline, dependencies, migration plans)

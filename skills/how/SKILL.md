@@ -13,7 +13,7 @@ This skill is read only. It reads code and history, and it writes nothing but it
 Two modes:
 
 1. **Explain** (default). Explore the codebase and produce a clear explanation
-2. **Critique.** Explain first, then spawn multiple models to independently identify architectural issues
+2. **Critique.** Explain first, then ask fresh readers to independently identify architectural issues
 
 ## Explain Mode
 
@@ -37,7 +37,7 @@ One kind of ambiguity is the exception. When the question is where new work shou
 
 When in doubt, lean simple. You can always spawn explorers if the explainer hits a wall.
 
-Either path, before its first spawn, run `renga arms`: `../playbook/bin/renga arms`, relative to this file, by its absolute path. Every seat below is filled from that roster.
+Read `../playbook/bin/renga arms` by absolute path. Follow [Role decisions](../playbook/references/roles.md) for each role below. Use the selected launch through [T3](../playbook/references/t3.md) or [Standalone readers](../playbook/references/roles.md#standalone-readers). For readers without file tools, supply scoped file contents inline. Set `checkout: true` when that covers the full question. Verify and report each role, actual model, family and result. Cover missing work directly and say why.
 
 ### Step 2a. Explore (complex questions only)
 
@@ -49,7 +49,7 @@ Decompose the question into 2-4 parallel exploration angles, each a distinct sli
 
 The right decomposition depends on the question. Use your judgment. Narrow questions: 2 explorers is fine. Broad subsystems: up to 4.
 
-Run all explorers in one message as luna arms, `-s read-only`, each under its own slug `<task>-how-explorer-<n>`. The playbook skill's **Codex arms** section points at the invocation; name only the tier, the slug and the sandbox here. Under the CLI `-s read-only` enforces read only, and through a harness only the prompt does, so state in the prompt that the explorer writes no files and runs no mutating commands. Each explorer seat goes where the playbook skill's `references/codex-arms.md` **Roster** sends it.
+Resolve `explore` for each slice. Start the readers together in fresh contexts.
 
 Each explorer gets the same base prompt from `references/explorer-prompt.md` plus a specific exploration angle naming its slice. Each explorer should:
 
@@ -65,17 +65,13 @@ Then proceed to Step 3.
 
 ### Step 2b. Direct Explain (simple questions)
 
-The explainer is a Claude agent seat, filled per the playbook skill's `references/codex-arms.md` **Roster**. With Claude chosen and `fable-judgment` spawnable, spawn it as a single Task subagent that explores and explains in one pass, with `subagent_type`: `fable-judgment`, the Claude judgment and prose arm. With Claude chosen and that agent absent, spawn a read only subagent on a Claude model in its place, with the model named in the spawn, never the host's default. Tell either one in the prompt that it reads only: no edits, no writes, no mutating commands. When the roster leaves Claude out, or the host has no Claude subagent, explore and explain yourself in one pass and say in the reply that you wrote the explanation directly. No Codex or OpenCode arm explains.
-
-Whoever explains does its own exploration (Glob, Grep, Read) and writes the explanation directly. Read `references/explainer-prompt.md` for the communication style and output format. Same structure, just no explorer findings as input.
+Resolve `explain` for a single fresh reader. Give it the question, the relevant code and the output format in [the explainer prompt](references/explainer-prompt.md). Omit the explorer sections. Ask it to trace and explain the code in one pass.
 
 Proceed to Step 4.
 
 ### Step 3. Synthesize (complex questions only)
 
-Once all explorers return, fill the explainer seat under **Roster** exactly as Step 2b does, and have it synthesize their findings into one coherent explanation. When the seat drops, synthesize yourself against `references/explainer-prompt.md` and say so in the reply.
-
-The explainer gets all explorers' findings and writes the human-facing explanation (output format below). Read `references/explainer-prompt.md` for the full prompt template. The explainer reconciles overlapping findings, resolves contradictions, and weaves the slices into a unified picture.
+After exploration, resolve `synthesize` for a fresh reader. Give it the question, the [explainer prompt](references/explainer-prompt.md), all verified explorer reports and the source needed to check them. Reconcile overlaps and settle conflicting claims against the code. Flag any gaps.
 
 ### Step 4. Present
 
@@ -105,28 +101,21 @@ Run the full explain flow above (Steps 1-4). You must understand the architectur
 
 ### Step 2. Spawn Critics
 
-After the explanation is complete and before launching, run `renga arms` (`../playbook/bin/renga arms`, relative to this file, by its absolute path), then fill the seats below per the playbook skill's `references/codex-arms.md` **Roster** and **Panels** and launch the architectural critics in a single message.
-
-| Critic   | Arm                               | Role                                                          |
-| -------- | --------------------------------- | ------------------------------------------------------------- |
-| Critic A | `subagent_type`: `fable-judgment` | Judgment and prose arm, reads only                            |
-| Critic B | `subagent_type`: `opus-review`    | Second perspective, reads only                                |
-| Critic C | sol arm, astra on critical work   | Top tier, `-s read-only`, slug `<task>-how-critic-sol`        |
-| Critic D | terra arm                         | Everyday tier, `-s read-only`, slug `<task>-how-critic-terra` |
-
-Pass no `model` parameter, no `readonly` parameter, and no isolation parameter in any form. Reasoning effort is fixed per arm. State read only in each prompt. With no seat filled, critique it yourself in one read only pass and say in the reply that it is single model.
+After the explanation, use [Panels](../playbook/references/roles.md#panels) for critics A through D. Report the four critics separately from the earlier explanation. Count only critics in panel launches, reports and families. With no reports, critique directly in one read only pass.
 
 Read `references/critic-prompt.md` for the prompt template. Each critic gets, in the order that prompt reads them:
 
-1. The relevant file paths, so it traces the code itself
+1. The relevant files, so it traces the code itself
 2. The architectural critique rubric from `references/critique-rubric.md`
 3. The explanation from Step 1, last, to compare against its own trace
+
+For `renga arms launch panel`, put those three items in `evidence` and list their names in that order in `scope`. The `rubric` field comes before the evidence. Use it for the critic instructions and output format. Ask the reader to trace the source, apply the supplied architectural criteria and compare the explanation last.
 
 ### Step 3. Lead Judgment
 
 Same framework as the interrogate skill. You're a pragmatic lead, not an aggregator.
 
-Categorize findings:
+Use these four verdict headings verbatim.
 
 - **Act on.** Architectural problems worth fixing now
 - **Consider.** Real concerns, but the cost/benefit is unclear

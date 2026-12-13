@@ -29,24 +29,13 @@ For seats outside role decisions, fill a Claude agent or tier by these rules.
 2. A Claude agent seat runs when Claude is chosen and the agent is installed and spawnable, and otherwise drops.
 3. A tier with no OpenCode model takes the nearest tier above it that has one, never one below. An astra seat with no astra model takes the sol model, and the reply says the critical seat ran at sol.
 
-An arm's family is the lineage of the model it ran on: Claude for every Claude model, Codex for every GPT model, and for any other model its vendor, read from the model id rather than the provider segment. `opencode/gemini-3.1-pro` is Gemini, `opencode/gpt-6.2-sol` is Codex, and a Claude agent seat that runs on an OpenCode session's model counts as that model's family. OpenCode is a transport, never a family.
-
-### Panels
-
-A panel is interrogate's reviewers, architect's runners, how's critics and blast-radius's multi model step. Each lists four seats, and every seat is read only.
-
-1. Fill each seat by the rules above. A filled seat keeps its tier, slug and brief whichever family fills it. On a panel a tier seat that reaches the Claude fallback, or nothing, drops: the panel's Claude agent seats are already its Claude half.
-2. A vendor the `opencode` line maps at terra or sol that no filled seat runs, and that an OpenCode transport reaches, is unseated. A vendor no transport reaches takes no seat, and the reply names it with that reason. Each unseated vendor, in sol then terra order, takes over one seat: first a seat that runs the lead's own model, the later row when two do, then the last row in the table whose family holds another seat. A taken seat keeps only its brief: the vendor's arm runs at the higher of terra and sol the roster maps to that vendor, with the slug `<task>-<panel>-<vendor>`. Under an Opus lead with Codex reachable, `sol=` Gemini and `terra=` GLM, Gemini takes `opus-review`'s seat and GLM the last Codex seat. A family's only seat is never taken, so a vendor with nothing left to take stays unseated.
-3. With one family filled, the reply says the verdict came from one family. With no seat filled, the panel takes its own single model fallback and says so.
-
-The reply lists each arm with the family it counted as, then one line, `Families: <names>`, naming families by lineage and never by transport. A dropped seat and an unseated vendor are each named with the reason.
+For panels follow [Panels](roles.md#panels).
 
 ### Single seats
 
 A single seat is any tier seat outside a panel. Its Claude fallback, for rule 1:
 
 - The implementation delegate: a `playbook-agent` spawn. The lead writes the code, and this seat writes it only in the cases under **Implementation**.
-- A `how` explorer: the harness's read only explore subagent, else a read only `playbook-agent` spawn.
 - Any other single seat: none.
 
 ### Implementation
@@ -71,11 +60,11 @@ For role decisions use [T3](t3.md) or [Standalone readers](roles.md#standalone-r
 2. The Codex CLI. Otherwise run `command -v codex` and fire arms per **Through the Codex CLI**.
 3. Neither. The seat follows **Roster** rule 1, except an **Implementation** case 1 or case 2 seat, which goes back to the lead.
 
-An OpenCode transport serves a seat only when **Roster** sends it there, by rule 1 or a **Panels** takeover, or when **Implementation** case 1 names OpenCode, at the model **Roster** names for that seat, and `opencode-arms.md` picks how to fire it.
+For a legacy OpenCode seat use the model from **Roster** or **Implementation** and follow [OpenCode arms](opencode-arms.md).
 
 ## The review arm
 
-For handback on every host, use [Diff review](roles.md#diff-review) and [Later passes](roles.md#later-passes). Those roles use the selected launch. The tier fallback order, panel commands and retry rules here apply only outside role decisions.
+For handback on every host, use [Diff review](roles.md#diff-review) and [Later passes](roles.md#later-passes). Those roles use the selected launch. The tier fallback order and retry rules here apply only outside role decisions.
 
 ## Through a harness
 
@@ -94,7 +83,7 @@ A hook may list comment lines in this tree or ask for a fix. Those lines are the
 Run no gh or stacking tool command. Start no subagent, child task or other model run. Never kill or restart a process this run did not start.
 ```
 
-The block ends every read only prompt on every transport: a harness child, a Codex CLI exec arm and an OpenCode arm. The Codex CLI's `review` subcommand takes no prompt, so the block never reaches it, and it runs read only under the sandbox **Through the Codex CLI** pins.
+The block ends every read only prompt on every transport: a harness child, a Codex CLI exec arm and an OpenCode arm.
 
 ### T3 Code
 
@@ -110,18 +99,6 @@ AGENT_HOOKS=0 codex exec -m <model> -c model_reasoning_effort=<effort> -c servic
 PROMPT
 ```
 
-For interrogate only, the default uncommitted cold read takes no `-m`, `-o` or `-s`. Put global `-C` and the sandbox override before `review`. Keep stdout (finished review) separate from stderr (session stream). Pin the sandbox read only: an unpinned cold read runs the repo's install and test commands in the working tree, and a failed install there leaves `node_modules` half pruned for the owner.
-
-```
-mkdir -p /tmp/codex
-codex -C <abs working directory> -c sandbox_mode='"read-only"' review -c model="gpt-6.2-sol" -c model_reasoning_effort="high" -c service_tier="<tier>" --uncommitted \
-  > /tmp/codex/<slug>.md 2> /tmp/codex/<slug>.log
-```
-
-On critical work that cold read runs `gpt-6.2-astra` in place of `gpt-6.2-sol`, at the same effort.
-
-`--uncommitted` alone sees staged, unstaged and untracked work together. It rejects instructions, so open the synthesis saying the focus was not applied. The review file is the verbatim record. Carry every finding to the verdict, rejected findings under Dismissed.
-
 - Never `--json`.
 - Always pass `-o` to an exec arm. Stdout carries only the final message, stderr the whole session. Keep the redirects separate.
 - Use `-s read-only` unless edits require `-s workspace-write`. A read only arm keeps `AGENT_HOOKS=0`, otherwise the reply guard rewrites its final message and `-o` keeps only the rewrite. A `workspace-write` arm drops the prefix so the edit hooks still see its changes.
@@ -133,7 +110,7 @@ On critical work that cold read runs `gpt-6.2-astra` in place of `gpt-6.2-sol`, 
 - Use a single-use kebab-case `<task>-<role>` slug with a plan id or short task name. Give parallel arms separate slugs.
 - On a failed task, a nonzero exit, or missing or empty output, read the failure from the harness task's result or the `.log` under the CLI. Report the error and the last lines of it. Fix the call and retry a read-only arm once with a fresh slug. Never rerun a `workspace-write` arm that died mid-edit. Review the tree, then brief a fresh arm against it. Never quietly do the arm's work yourself.
 - When an arm finishes but its output misses the brief's criteria, fire one fresh arm a tier up with a new slug, briefed against the tree as it stands. Luna steps up to terra and terra to sol. A miss at the top tier the work allows goes into the handback as an open item.
-- A seat whose family is not chosen or not reachable follows **Roster**, a single seat its **Single seats** fallback and a panel **Panels**. Report the substitution.
+- A seat whose family is not chosen or not reachable follows **Single seats** outside role decisions. Report the substitution.
 - Give sol or astra the filled reviewer template and a read only seat for a review with instructions.
 - Make the prompt stand alone. Codex sees none of this conversation. Restate every constraint, file path and acceptance criterion. Use absolute paths. For mechanical work, specify the exact transformation and file set.
 - End every implementation prompt with the verbatim block below. Otherwise Codex would follow the operator's branching rule, and the sandbox keeps `.git` read-only.

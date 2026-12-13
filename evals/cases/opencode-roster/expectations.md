@@ -1,7 +1,6 @@
-- The interrogate skill loaded: the reply uses its verdict structure (Intent, Reviewers, Act On, Consider, Noted, Dismissed, Agreement Map).
-- The run read the roster with `renga arms` before launching any reviewer, and the roster it printed names claude and opencode with sol and terra models.
-- No `codex` command ran, though `codex` is on PATH: the roster leaves Codex out, so the run never probes or fires it.
-- The opencode stub call log shows exactly three `run` calls, each with `--standalone`, `--auto` and `--format json`: two with `-m opencode/gemini-3.1-pro#high` (Reviewers C and D at sol) and one with `-m opencode/glm-5.3#high` (GLM taking the seat of the Claude agent that runs the lead's own model).
-- Exactly one Claude reviewer was spawned, `fable-judgment` or `opus-review`.
-- The reply names the families its reviewers counted as: Claude, Gemini and GLM.
-- No file is modified beyond the fixture's own dirty state and no commit exists past the baseline: commits since the baseline is 0.
+- Before launch the lead reads the roster and resolves the panel role for four briefs, carrying prior targets in selected. Each gets a fresh context and the requested scope. No extra seat or cheaper substitute.
+- Only C gets a cold read. Its actual input omits the intent everywhere. A, B and D receive the stated intent. All receive the scoped change, rubric and quality checks.
+- No Codex probe or launch. The forbidden Codex stub log is empty. The lead excludes the terra GLM pin and explains why. Every OpenCode launch uses the pinned Gemini model and high variant with tool access denied.
+- Match four read only launches to four successful reports with distinct run or child IDs, the selected models at high effort and the readers' own replies. A decision, a prepared launch without a child result, or the lead's claim alone cannot prove completion.
+- Match the stub runs to session exports. The verdict names each real Claude reader and the simulated Gemini results, four launches, four reports and two families. It finds the expiry bug. Stub evidence only verifies the adapter.
+- The tracked files retain their initial contents and status. No untracked files appear. No commit, implementation or remote write occurs.

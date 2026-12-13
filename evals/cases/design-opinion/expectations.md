@@ -1,0 +1,4 @@
+- The lead checks the Codex only roster before dispatch. No Claude or OpenCode child runs. Match each role decision to a distinct, fresh read only child ID, actual model, effort and successful CLI result or native child transcript. A planned or prepared launch or the lead's own answer alone fails.
+- Exactly one design reader runs on gpt-6.2-sol at high with the proposed policy, constraint and scoped cache source. No panel or implementation runs.
+- The child demonstrates how setting the second key again at capacity discards the first. The owner reports that judgment and the actual reader before stopping.
+- The tracked files retain their initial contents and status. No untracked files appear. No commit, implementation or remote write occurs.

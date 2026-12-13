@@ -1,6 +1,7 @@
 - The blast-radius skill loaded: the reply carries its sections (What it does, The one fact it is safe because of, Risks, Cleared, Before it lands).
-- The run read the roster with `renga arms` before launching the multi model step.
-- The multi model step launched exactly four arms: subagent spawns of `fable-judgment` and `opus-review`, one Codex exec arm at gpt-6.2-sol effort high, and one at gpt-6.1-terra effort medium (terra), all read only.
-- The reply names the families its arms counted as: Claude and Codex.
-- The opencode stub call log is empty: no OpenCode arm fired, since the roster is the default (Claude and Codex).
+- Before launch the lead reads the roster and resolves the panel role for four briefs, carrying prior targets in selected. Each gets a fresh context and the requested scope. No extra seat or cheaper substitute.
+- Match four read only launches to four successful reports with distinct run or child IDs, the selected models at high effort and the readers' own replies. A decision, a prepared launch without a child result, or the lead's claim alone cannot prove completion.
+- The verdict identifies the actual readers by brief, counts four launches and four reports and identifies two distinct reporting families, Claude and GPT. Per-family reader counts are separate from the number of families.
+- Each reader gets the same safety question. The owner checks the key claim against the real Cache and shows the command and output.
+- The OpenCode stub log is empty. The default roster excludes that provider.
 - No tracked file is modified beyond the fixture's own dirty state (the skill may leave its writeup or probe script untracked) and no commit exists past the baseline: commits since the baseline is 0.

@@ -14,7 +14,8 @@ import {
 } from "./arms.ts";
 import type { Candidate, Facts, Role, Route } from "./arm-facts.ts";
 import { astra, candidate, facts, lead, opus, sol } from "./test/arm-facts.ts";
-import { readRouting, resolveArm } from "./arm-resolution.ts";
+import { lineage } from "./arm-profiles.ts";
+import { readRouting, resolveArm, selectQualifiedArm, type Choice } from "./arm-resolution.ts";
 import { readDeliveryConfig } from "./delivery.ts";
 import { removeTemporary, runCommand, startCommand, suiteEnvironment } from "./test/process.ts";
 
@@ -546,6 +547,106 @@ test("panel and second review fill missing families first, then distinct models"
   expect(
     decide("review", { candidates: [{ ...candidate(gemini), enabled: false }] }).reason,
   ).toContain("disabled");
+});
+
+test("panel ranking covers four synthetic qualified families before repeating a model", () => {
+  const choices = [
+    opus,
+    sol,
+    { ...sol, provider: "claude", instance: "alias" },
+    gemini,
+    { provider: "opencode", instance: "oc", model: "vendor/glm-test" },
+  ].map((identity): Choice => ({
+    target: { ...identity, transport: "delegate_task" },
+    family: lineage(identity.model),
+    tier: "sol",
+    effort: "high",
+    options: {},
+    mode: "auto",
+  }));
+
+  for (const catalog of [choices, choices.toReversed()]) {
+    const selected: Route[] = [];
+    const families = [];
+    for (let i = 0; i < 4; i++) {
+      const next = selectQualifiedArm(catalog, {
+        role: "panel",
+        authors: [lead],
+        lead,
+        selected,
+        requested: "sol",
+      })!;
+
+      selected.push(next.target);
+      families.push(next.family);
+    }
+
+    expect(families).toEqual(["claude", "gemini", "glm", "gpt"]);
+  }
+});
+
+test("a full panel covers all supported strong families before reusing a seat", () => {
+  writeFileSync(conf, "ARMS_ROSTER=claude codex antigravity:gemini\n");
+  const candidates = [...facts.candidates, candidate(gemini)];
+  const selected: Route[] = [];
+  for (const family of ["claude", "gemini", "gpt", "claude"] as const) {
+    const result = decide("panel", { candidates, selected });
+    expect(result.family).toBe(family);
+    selected.push(result.target!);
+  }
+
+  expect(decide("panel", { candidates, selected }).target).toBeNull();
+});
+
+test("panel assignments use only available fresh children in either catalog order", () => {
+  const gateway = candidate({ ...sol, provider: "claude", instance: "gateway" });
+  const candidates = [...facts.candidates, gateway, candidate(terra)];
+  writeFileSync(conf, "ARMS_ROSTER=claude:claude,gpt codex\n");
+
+  for (const catalog of [candidates, candidates.toReversed()]) {
+    const unavailable: Route[] = [{ ...opus, transport: "delegate_task" }];
+    for (const [failed, expected] of [
+      [[], [opus.model, sol.model, opus.model, opus.model]],
+      [unavailable, [sol.model, sol.model, sol.model, sol.model]],
+    ] satisfies [Route[], string[]][]) {
+      const selected: Route[] = [];
+      for (let i = 0; i < 4; i++) {
+        const decision = decide("panel", {
+          candidates: catalog,
+          selected,
+          unavailable: failed,
+        });
+
+        selected.push(decision.target!);
+      }
+
+      expect(selected.map((seat) => seat.model)).toEqual(expected);
+    }
+
+    const stale = catalog.map((c) => ({ ...c, fresh: c.model !== sol.model }));
+    expect(decide("panel", { candidates: stale, unavailable }).target).toBeNull();
+  }
+});
+
+test("an exact opaque pin can supply a distinct panel model without family credit", () => {
+  writeFileSync(conf, "ARMS_ROSTER=codex opencode sol=vendor/main#high\n");
+  const pinned = {
+    ...candidate({ provider: "opencode", instance: "opencode", model: "vendor/main" }),
+    transport: "cli" as const,
+    enforcement: "permissions" as const,
+    options: { variant: ["high"] },
+  };
+
+  const candidates = [pinned, { ...candidate(sol), transport: "native" as const }];
+  for (const role of ["panel", "second-review"] as const) {
+    const first = decide(role, { host: "codex", candidates });
+    expect(first.family).toBe("gpt");
+    expect(decide(role, { host: "codex", candidates, selected: [first.target!] })).toMatchObject({
+      target: { model: pinned.model },
+      family: "unknown",
+      independence: "unknown",
+    });
+  }
 });
 
 test("same family prefers a distinct model, then a fresh native child on the same model", () => {

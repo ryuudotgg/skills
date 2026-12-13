@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+[ "$*" = 'run --standalone --archived --auto --format json -m opencode/gemini-3.1-pro#high' ] || exit 2
+given=$(printf '%s' "${OPENCODE_CONFIG_CONTENT:-}" | jq -cS .) || exit 3
+[ "$given" = '{"permissions":[{"action":"*","effect":"deny","resource":"*"}]}' ] || exit 3
+
+prompt=$(cat)
+id=$(printf '%s\n' "$prompt" | sed -n '1s/^Independent panel for the owner\. Run \([a-f0-9-]*\)\.$/ses_\1/p')
+[ -n "$id" ] || exit 4
+
+echo 'request rejected' >&2
+exit 5

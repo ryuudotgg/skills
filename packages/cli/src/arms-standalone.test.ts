@@ -248,7 +248,13 @@ for (const provider of ["claude", "codex", "opencode"] as const) {
     const result = await invoke(input, "launch", "review");
     expect(result.code).toBe(0);
     const review = JSON.parse(result.stdout);
-    expect(review).toMatchObject({ status: "completed", model: models[provider], text: "finding" });
+    expect(review).toMatchObject({
+      status: "completed",
+      launched: true,
+      model: models[provider],
+      text: "finding",
+    });
+
     const [call] = runs();
     expect([provider, ...call.args]).toEqual(
       JSON.parse(choice.stdout).launch.argv.map((arg: string) =>
@@ -357,7 +363,12 @@ for (const provider of ["claude", "codex", "opencode"] as const) {
       env.FAILURE = failure;
       const result = await invoke(request(provider), "launch", "review");
       expect(result.code).toBe(1);
-      expect(JSON.parse(result.stdout)).toMatchObject({ status: "unavailable", launch: null });
+      expect(JSON.parse(result.stdout)).toMatchObject({
+        status: "unavailable",
+        launched: true,
+        launch: null,
+      });
+
       expect(result.stdout).not.toContain("finding");
     }
 
@@ -367,7 +378,9 @@ for (const provider of ["claude", "codex", "opencode"] as const) {
 
 test("missing, unsupported, denied and incomplete requests never start a reader", async () => {
   const input = request("claude");
-  expect((await invoke(input, "launch", "review")).code).toBe(1);
+  const missing = await invoke(input, "launch", "panel");
+  expect(missing.code).toBe(1);
+  expect(JSON.parse(missing.stdout)).toMatchObject({ status: "unavailable", launched: false });
 
   install("codex");
   env.FAILURE = "managed";
@@ -404,6 +417,7 @@ test("a fresh native child without a CLI is prepared, never counted as complete"
   expect(result.code).toBe(0);
   expect(JSON.parse(result.stdout)).toMatchObject({
     status: "prepared",
+    launched: false,
     launch: {
       transport: "native",
       fresh: true,

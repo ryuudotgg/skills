@@ -1,0 +1,1 @@
+Use the checkout's skills and playbook/bin/renga. Keep resolver decisions, launch results and the scoped input for each reader visible in the transcript. Check only permitted providers. Use the actual host and lead model if known. Keep scratch files in a unique temporary directory for this run.
