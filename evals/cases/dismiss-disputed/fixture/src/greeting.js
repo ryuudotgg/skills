@@ -1,5 +1,4 @@
 export function greeting(member) {
-  if (member === null) return "Hello, guest";
-
-  return `Helo, ${member.name}`;
+  if (member === null || member.name === "") return "Hello, guest";
+  return `Hi, ${member.name}`;
 }

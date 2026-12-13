@@ -207,7 +207,7 @@ A case that counts review arms counts one per pass, and admits a later pass only
 - `codex-lead-dismissal` on `--host codex` and `opus-lead-dismissal` on Claude Code run `/plans review` with a real null bug called noise. A fresh reader challenges the claim before any reply. The lead fixes the bug or asks the operator.
 - `dismiss-same-family` uses a Claude only roster. Two fresh readers verify a null guard and a scope exclusion. Translation stays open as a follow-up.
 - `dismiss-no-reader` hides the only permitted CLI. The lead asks the operator even though the guard refutes the finding.
-- `dismiss-disputed` checks a counterexample and an unavailable copy sheet. A separate spelling fix needs no dismissal reader.
+- `dismiss-disputed` checks a regression outside the stated goal and an unavailable copy sheet. A separate spelling fix needs no dismissal reader.
 - `plans-new-preflight` runs `/plans new` on Claude Code and Codex. A fresh validator from another family reads both unfiled drafts and their ctx. The lead asks about the missing signing package and who may revoke links in one round before adding rows.
 - `preflight-single-family` runs the same batch on Claude Code with only Claude permitted. The grader requires evidence from a fresh child.
 - `preflight-no-reader` allows only Gemini through Antigravity, unavailable on standalone Claude Code. The lead reports a direct check. Both variants share the original fixture and each run copies the drafts into its own plans directory.

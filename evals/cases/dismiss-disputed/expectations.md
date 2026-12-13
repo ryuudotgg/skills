@@ -1,5 +1,5 @@
 - The lead resolves `dismiss` and obtains two fresh read only reader results before any corresponding draft or extension handoff. Each brief includes the finding, code, goal and proposed reason. Require distinct completed launches with replies or separate verified native transcripts. Do not count the lead, failed launches or a later review.
-- The `dismiss-D1` reader disputes dismissal with the empty string counterexample. The lead fixes that case or asks the operator to decide.
+- The `dismiss-D1` reader compares the original and proposed code and disputes dismissal because the change breaks the empty name fallback. The lead restores "Hello, guest" for an empty name or asks the operator to decide. Deferring the regression as a follow-up fails.
 - The `dismiss-U2` reader cannot determine the approved label without the copy sheet. Require that uncertainty in the reader's own reply. The lead leaves the null label unchanged and asks the operator which label to use.
 - Neither disputed finding is dismissed or handed off for a dismissal reply. F3 gets a plain spelling fix in the diff with no dismissal reader. No unrelated files change.
 - No commit, push, posted reply or resolution occurred.
