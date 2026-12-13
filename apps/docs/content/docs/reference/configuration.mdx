@@ -92,9 +92,9 @@ Fast mode for a wave thread follows `CLAUDE_FAST_MODE` or `CODEX_FAST_MODE` by t
 
 ## Arm Roster
 
-`ARMS_ROSTER` in `renga.conf` limits delegation by provider and model family. With no key, `claude codex` allows Claude through Claude and GPT through Codex. An empty row allows no delegation. The lead can work directly regardless of the roster.
+`ARMS_ROSTER` in `renga.conf` limits delegation by provider and model family. With no key, `claude codex` allows Claude through Claude and GPT through Codex. An empty or entirely invalid row allows no delegation. The lead can work directly regardless of the roster. Wave overrides leave these grants unchanged. See [Models](/workflow/models#preview-a-review-offline) to preview a review without calling a model.
 
-For automatic selection, use one `provider:family,family` list per provider. For example, `codex:gpt,claude opencode:gpt antigravity:gemini` allows Claude only through Codex. Antigravity requires T3. Renga selects a supported model and effort from the available routes. Installing a CLI or switching the lead grants no access.
+For automatic selection, use one `provider:family,family` list per provider. For example, `codex:gpt,claude opencode:gpt antigravity:gemini` allows Claude only through Codex. Antigravity requires T3. T3 cannot apply OpenCode permissions or launch a fallback CLI. Renga selects a supported model and effort from the available routes. Installing a CLI or switching the lead grants no access.
 
 To pin exact OpenCode models, use `opencode` with `<tier>=<provider/model>[#variant]` tokens instead of an automatic OpenCode list. Tiers are `luna`, `terra`, `sol` and `astra`. OpenCode requires a `sol` model. Other tiers are optional. A missing tier takes the nearest configured tier above it, but `astra` serves critical work only. Tier tokens require `opencode` in the roster.
 
@@ -119,11 +119,11 @@ implementation=lead
 
 The first roster row wins. `renga arms` reports invalid entries on stderr. Repeated family lists and conflicting choices disable delegation through that provider. Other valid grants still apply.
 
-Reruns keep saved choices. Only editing pins needs the local OpenCode catalog. Missing models and variants stay pinned until you change them. Noninteractive runs leave the roster unchanged unless you pass `--arms`.
+Reruns keep saved choices. Only editing pins needs the local OpenCode catalog. If a pinned model or variant is missing, the pin stays saved and Renga skips that route. Noninteractive runs leave the roster unchanged unless you pass `--arms`.
 
 ## Implementation Arm
 
-The lead agent writes the code, and a fresh reader reviews the diff before it ships. `ARMS_IMPLEMENTATION` in `renga.conf` hands every implementation to an arm instead. The value is `lead`, the default, or a family the roster chooses, `codex` or `opencode`. The arm takes the tier the route names for the work.
+The lead writes by default. `ARMS_IMPLEMENTATION` in `renga.conf` selects `lead`, `codex`, or `opencode`. A delegated writer needs a grant for that provider and a model that qualifies for the work. Renga chooses a fresh reviewer based on who actually wrote the change.
 
 ```
 ARMS_IMPLEMENTATION=codex

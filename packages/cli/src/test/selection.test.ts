@@ -261,6 +261,7 @@ describe("selection", () => {
     "skills/playbook/references/opencode-arms.md",
     "skills/playbook/references/claude.md",
     "skills/playbook/references/t3.md",
+    "apps/docs/content/docs/workflow/models.mdx",
     "CONTRIBUTING.md",
     "apps/hub/package.json",
     "apps/dashboard/package.json",
