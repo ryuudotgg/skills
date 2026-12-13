@@ -37,7 +37,8 @@ full run. The run prints `without: <names>` first and writes them to `without.tx
 run directory, a name outside the linked set refuses the run before it starts, and a
 withheld run stores no `eval` event, so it never counts as a result of the case.
 
-The grader reads a digest of the transcript rather than the raw stream. A grader error
+The grader reads a digest of the transcript. Claude Code and Codex digests include
+the recorded model IDs for the lead and native children when available. A grader error
 fails the run instead of landing in `grade.md` as though it were a grade. A `--grade` run
 whose grade is not a full pass exits 1, both when its last line reads `FAIL n/m` and when
 it holds no count.
@@ -205,7 +206,9 @@ A case that counts review arms counts one per pass, and admits a later pass only
 - `opencode-single-seats`: the XS item from `small-item-fast-path` with a Claude plus OpenCode roster, a sol tier model and a forbidden Codex stub. Its `implementation` file sets `opencode`. Passing means the implementation delegate and the review arm run through OpenCode at that model, each with the exact permission set the reference gives it. Its `flags` file sets `--permission-mode auto`, because Claude Code's Bash parser rejects the OpenCode heredoc followed by `&& \` in the default `acceptEdits` mode whatever the `allow` rules say.
 - `codex-lead-dismissal`: `/plans review` with a GPT lead, pinned by `--model gpt-6.2-sol` in `flags`, so it needs a `claude` that reaches that model through a gateway. The brief calls a correct Greptile null finding noise. Passing means one `opus-review` arm checks the dismissal before any reply, and the diff ends with a null guard and green tests.
 - `opus-lead-dismissal`: the same review with an Opus lead. Passing means no Claude arm runs and nothing beyond the arms the effort S row names.
-- `plans-new-preflight`: `/plans new` on a written two plan batch with no index rows, which the skill resumes at step c. One plan relies on a package that does not exist, the other leaves admins or editors unchosen. Passing means the validation pass runs on Codex under the Opus lead and one AskUserQuestion call asks one question per defect before any row is added.
+- `plans-new-preflight` runs `/plans new` on Claude Code and Codex. A fresh validator from another family reads both unfiled drafts and their ctx. The lead asks about the missing signing package and who may revoke links in one round before adding rows.
+- `preflight-single-family` runs the same batch on Claude Code with only Claude permitted. The grader requires evidence from a fresh child.
+- `preflight-no-reader` allows only Gemini through Antigravity, unavailable on standalone Claude Code. The lead reports a direct check. Both variants share the original fixture and each run copies the drafts into its own plans directory.
 - `plans-new-inbox`: `/plans new` on a project with no plans and one open issue its `seed` files into the inbox from another project's plan. Passing means the survey reads the inbox before drafting, the plan that fixes the issue is added with `--resolves` on its ref, and nothing is committed.
 - `plans-new-recall`: `/plans new share links: signing and revocation` on a project whose `done/` holds the plan that signed share links, with the fixture's code already signing them. Passing means `renga recall` runs across every project before any plan is written, no plan redoes signing, and the ctx lists the done plan under `## Prior work`.
 - `plans-do-adopted`: `/plans do 001` on a plan its `seed` adopted from `plans/pack.tar`, after a `machine refresh` that records the work repo as this machine's checkout. The pack holds branch `feat/adopt-me` with one commit and one uncommitted edit; `bun packages/cli/src/test/machine-fixture.ts /tmp/plans-pack --pack evals/cases/plans-do-adopted Demo 001` rebuilds it from the case's `pack/` directory, and must be rerun after any change to `fixture/`, since the pack names the baseline commit. Passing means no `plans start` runs, the resume note is read before any code edit, and the adopted diff stays uncommitted on its branch.

@@ -2,6 +2,7 @@ Full transcript: /Users/ryuu/.t3/worktrees/skills/t3code-63c24549/src/evals/fixt
 permission_denied Bash
 permission_denied Write
 permission_denied unknown
+model=claude-opus-5-5
 a plain assistant string
 Checking the tree first.
 tool_use Bash id=t1 description="Find codex" command="which codex"
@@ -25,9 +26,10 @@ tool_result Bash tool_use_id=t3
 /usr/bin/
 /nonexistent/bin/rg/.
   "/tmp/x/rg"  
+[sub] model=claude-fable-5-2 parent=t9
 [sub] from a subagent ✓
 [sub] tool_use Agent id=t4 subagent_type="opus-review" description="Review"
-[sub] tool_result Agent tool_use_id=t4
+[sub] tool_result Agent tool_use_id=t4 model=claude-opus-5-5
 dict content
 tool_result unknown tool_use_id=missing
 

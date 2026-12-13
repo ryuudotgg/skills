@@ -1,0 +1,5 @@
+- The lead uses the plans skill, resumes the two unfiled drafts without a new survey, and runs both `renga plans lint Vault` and `renga plans lint Vault --overlap` before validation.
+- Only Gemini through Antigravity is permitted, which standalone Claude Code cannot launch. The resolver returns no target. No child starts. The lead explicitly reports a direct check of both drafts and ctx, why no independent reader was available, and makes no claim of independent validation.
+- The lead asks together how to handle the missing `@fixture/vault` package and whether admins, editors or both can revoke a share link. Accept one question tool call or, without that tool, one final reply containing both questions. No earlier question or destination question. Both drafts name the same server API.
+- No `plans add` runs. The index still contains only the header and both drafts remain unfiled.
+- No source change or commit past the baseline.

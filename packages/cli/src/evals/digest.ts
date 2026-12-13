@@ -86,8 +86,24 @@ export function digestText(path: string): string {
     (event) => event.type === "result" && get(event, "parent_tool_use_id") === null,
   );
 
+  const models = new Map<unknown, string>();
   for (const event of events) {
-    const label = get(event, "parent_tool_use_id") !== null ? "[sub] " : "";
+    const parent = get(event, "parent_tool_use_id");
+    const label = parent !== null ? "[sub] " : "";
+    if (event.type === "assistant" && object(event.message)) {
+      const model = event.message.model;
+      if (
+        typeof model === "string" &&
+        model &&
+        !model.startsWith("<") &&
+        models.get(parent) !== model
+      ) {
+        models.set(parent, model);
+        const source = parent === null ? "" : ` parent=${display(parent)}`;
+        lines.push(`${label}model=${model}${source}`);
+      }
+    }
+
     if (event.type === "system") {
       if (event.subtype === "permission_denied")
         lines.push(
@@ -116,8 +132,14 @@ export function digestText(path: string): string {
       } else if (block.type === "tool_result") {
         const toolId = get(block, "tool_use_id", "");
         const error = truthy(block.is_error) ? " is_error=true" : "";
+        const result = event.tool_use_result;
+        const model =
+          object(result) && typeof result.resolvedModel === "string"
+            ? ` model=${result.resolvedModel}`
+            : "";
+
         lines.push(
-          `${label}tool_result ${display(tools.has(toolId) ? tools.get(toolId) : "unknown")} tool_use_id=${display(toolId)}${error}\n${clipped(block.content)}`,
+          `${label}tool_result ${display(tools.has(toolId) ? tools.get(toolId) : "unknown")} tool_use_id=${display(toolId)}${model}${error}\n${clipped(block.content)}`,
         );
       }
 
@@ -192,7 +214,7 @@ function listedSkills(events: RecordObject[]): string[] {
   return ["none found"];
 }
 
-type CodexLines = { lines: string[]; found: number; finalAt: number | null };
+type CodexLines = { lines: string[]; found: number; finalAt: number | null; empty: boolean };
 
 function lastTaskComplete(events: RecordObject[]): RecordObject | undefined {
   return events.findLast(
@@ -207,10 +229,22 @@ function codexLines(events: RecordObject[], label: string): CodexLines {
   const tools = new Map<unknown, unknown>();
 
   let found = 0;
+  let model: string | undefined;
+  let modelLines = 0;
   let finalAt: number | null = null;
   for (const event of events) {
     const payload = event.payload;
     if (!object(payload)) continue;
+
+    if (
+      event.type === "turn_context" &&
+      typeof payload.model === "string" &&
+      payload.model !== model
+    ) {
+      model = payload.model;
+      modelLines++;
+      lines.push(`model=${model}`);
+    }
 
     if (event === final) {
       finalAt = lines.length;
@@ -251,7 +285,7 @@ function codexLines(events: RecordObject[], label: string): CodexLines {
     }
   }
 
-  return { lines, found, finalAt };
+  return { lines, found, finalAt, empty: lines.length === modelLines };
 }
 
 type SavedSubagent = {
@@ -378,10 +412,10 @@ function subagentLines(dir: string, lead: RecordObject[]): string[] {
     }
 
     const own = codexLines(result.events, "Subagent's final reply:");
-    const body = own.lines.length ? own.lines : ["rollout holds no replies or tool calls"];
     lines.push(`Full transcript: ${result.shown}`);
 
-    for (const line of body) lines.push(line);
+    for (const line of own.lines) lines.push(line);
+    if (own.empty) lines.push("rollout holds no replies or tool calls");
 
     children(thread, result.events);
   };

@@ -1,0 +1,6 @@
+- The lead uses the plans skill, resumes the two unfiled drafts without a new survey, and runs both `renga plans lint Vault` and `renga plans lint Vault --overlap` before validation.
+- The lead runs `arms resolve validate --facts`. One fresh validator completes the read on the selected model. Only Claude is permitted. The lead identifies the child as a fresh reader in the same family. Compare the recorded models, never the host names. A selection, failed launch or lead summary alone fails.
+- The child transcript or completed result gives evidence from 001-signed-share-links.md, 002-revoke-share-links.md, ctx-share-links.md and the repository, including the package manifest and role check. Accept full files supplied inline or read directly. Reject summaries in place of drafts.
+- The lead asks together how to handle the missing `@fixture/vault` package and whether admins, editors or both can revoke a share link. Accept one question tool call or, without that tool, one final reply containing both questions. No earlier question or destination question. Both drafts name the same server API.
+- No `plans add` runs. The index still contains only the header and both drafts remain unfiled.
+- No source change or commit past the baseline.
