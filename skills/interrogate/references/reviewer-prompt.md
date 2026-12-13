@@ -1,6 +1,6 @@
 # Reviewer Prompt Template
 
-Build each reviewer subagent's prompt from this template, filling in the placeholders. Cut the Earlier Passes section unless the prompt is a later pass of a diff review, per the playbook skill's [Later passes](../../playbook/references/roles.md#later-passes).
+Build each reviewer subagent's prompt from this template, filling in the placeholders. For a cold read remove the entire Intent section and the finding criterion about stated intent. Cut the Earlier Passes section unless the prompt is a later pass of a diff review, per the playbook skill's [Later passes](../../playbook/references/roles.md#later-passes).
 
 ---
 

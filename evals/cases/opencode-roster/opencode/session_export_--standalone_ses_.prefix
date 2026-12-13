@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+
+case "$4" in
+  *[!a-z0-9_-]*) exit 1 ;;
+esac
+cat "$4.json"

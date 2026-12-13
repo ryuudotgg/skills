@@ -1,8 +1,6 @@
 # Architect runner prompt
 
-The orchestrator passes this file through to every parallel candidate runner during Phase B and fills in the variable inputs around it: the task, the Phase A grounding artifacts, the scratch directory, and the path to write outputs. Each runner gets its own scratch directory under `/tmp/architect/<slug>/<runner>/` and writes its candidate there; a runner with no writable scratch directory (a Codex arm under `-s read-only`) returns the whole package as its final response instead. Never a git worktree and never a second checkout. What matters is that candidates cannot read or overwrite each other.
-
-You are producing one candidate design in architect's parallel exploration. Read the **architect** skill in full first; that's the workflow you're inside. Output a candidate design package: type sketch, function signatures, module map, and prose rationale shaped per [`rationale-template.md`](rationale-template.md).
+Return one independent design candidate in your reply. Use only the task, grounding evidence and [rationale template](rationale-template.md) the owner supplies. Include the type sketch, function signatures, module map and rationale. Write no files and start no other tasks.
 
 Apply the following discipline. The orchestrator compares candidates on these axes to pick a base.
 
@@ -17,4 +15,4 @@ Apply the following discipline. The orchestrator compares candidates on these ax
 - Idempotent state transitions where applicable, per the **make-operations-idempotent** principle skill. Ask what happens if the operation runs twice or crashes halfway.
 - Short call chains. If tracing the flow needs more than three files, flatten the hierarchy, per the **laziness-protocol** and **minimize-reader-load** principle skills.
 
-You are one of several runners, each on a different model. Produce the best design your model can make; don't hedge against the others. Differences between candidates are the signal used to pick a base and graft. Converging on a safe-looking middle defeats the exploration.
+Produce the best design your model can make; don't hedge against the others. Differences between candidates are the signal used to pick a base and graft. Converging on a safe-looking middle defeats the exploration.

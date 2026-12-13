@@ -80,12 +80,12 @@ No is an acceptable answer. Push back when that is your real judgment. A recomme
 
 Delegate when parallel or isolated workstreams can proceed independently, or when bulk output would swamp this context. Work directly when the work is sequential, when it lands in a single file, when a few tool calls would settle the investigation, or when the context that matters lives only in this session. The recurring miss is an arm sent to explore what a direct search would answer sooner. The lead writes the code, and `references/codex-arms.md` **Implementation** names the only cases an arm writes it instead. Run `bin/renga arms` by its absolute path before the first edit of any task, test files included, because its `implementation=` line can hand every implementation edit to an arm.
 
-Any subagent you spawn inside a playbook step is `subagent_type: "playbook-agent"`. Routed skills (how, interrogate, architect, blast-radius, no-comments) set their own; do not override those.
+Any subagent you spawn inside a playbook step is `subagent_type: "playbook-agent"`. For a role decision use the chosen launch. Routed skills keep their own briefs.
 
 Outside T3, every Task call: `run_in_background: true` and file pointers except for the prepared prompt of a [standalone reader](references/roles.md#standalone-readers). Name a `model` per role unless the agent's frontmatter pins one or a routed skill settles it. Never an `isolation` parameter or a worktree. Scratch under `/tmp/`. `readonly` is not a parameter, so state read only in the prompt.
 
 - Prose, judgment, taste, cross-cutting design, gnarly concurrency, subtle algorithms, vague briefs → `fable-judgment`.
-- For a design opinion use `design`. For a finished change follow [Diff review](references/roles.md#diff-review). Only the selected readers count toward the route's review seats.
+- For a finished change follow [Diff review](references/roles.md#diff-review). Only the selected readers count toward the route's review seats.
 - Comment sweep → `comment-sicko`.
 
 ### Codex arms
@@ -94,7 +94,7 @@ In T3, follow [Choose a T3 child](references/t3.md) for role decisions. Use the 
 
 Outside T3, Codex tiers (luna, terra, sol, astra) are not Task models. When the harness can run a Codex model as a child task itself, a Codex arm is that child task. Otherwise it is one background Bash call to the Codex CLI, then a Read of its output file. Read `references/codex-arms.md` before firing one. It picks the transport once per task and holds the tier table, the invocations and the rules.
 
-The operator's roster, read with `bin/renga arms` per `references/codex-arms.md` **Roster**, decides which families an arm may use, and a panel's seats follow its **Panels** subsection.
+For panels follow [Panels](references/roles.md#panels). For a single design opinion follow [Design opinion](references/roles.md#design-opinion).
 
 ### Fast mode
 

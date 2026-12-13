@@ -239,7 +239,9 @@ function failureDetail(stderr: string, output: string) {
   return "";
 }
 
-async function execute(argv: string[], prompt: string, options: ReadOptions) {
+type Dispatch = { launched: boolean };
+
+async function execute(argv: string[], prompt: string, options: ReadOptions, dispatch: Dispatch) {
   const child = Bun.spawn(argv, {
     cwd: options.cwd,
     env: options.env,
@@ -249,6 +251,8 @@ async function execute(argv: string[], prompt: string, options: ReadOptions) {
     timeout: 30 * 60_000,
     killSignal: "SIGKILL",
   });
+
+  dispatch.launched = true;
 
   let interrupted = false;
   const stop = () => {
@@ -276,7 +280,14 @@ async function execute(argv: string[], prompt: string, options: ReadOptions) {
   }
 }
 
-async function run(argv: string[], prompt: string, runId: string, model: string, effort: string) {
+async function run(
+  argv: string[],
+  prompt: string,
+  runId: string,
+  model: string,
+  effort: string,
+  dispatch: Dispatch,
+) {
   const [bin] = argv;
   const scratch = mkdtempSync(join(tmpdir(), "renga-reader-"));
   try {
@@ -315,7 +326,7 @@ async function run(argv: string[], prompt: string, runId: string, model: string,
     for (const flag of argv.filter((arg) => /^--?[a-z]/.test(arg)))
       if (!help.includes(flag)) throw new Error(bin + " lacks " + flag);
 
-    const events = await execute(argv, prompt, options);
+    const events = await execute(argv, prompt, options, dispatch);
     if (bin === "claude") return claudeResult(events, runId, model);
     if (bin === "codex") return codexResult(events, runId, model, effort);
     return opencodeResult(events, runId, model, effort, options);
@@ -332,19 +343,21 @@ export async function launchReader(role: Role, input: string) {
 
   const decision = resolveArm(role, session, settings);
   const launch = standaloneLaunch(decision, session, runId);
+  const dispatch = { launched: false };
   if (!launch || !decision.target)
-    return { ...decision, runId, status: "unavailable", launch: null };
+    return { ...decision, ...dispatch, runId, status: "unavailable", launch: null };
 
   if (launch.transport === "native")
-    return { ...decision, runId, status: "prepared", launch: { ...launch, prompt } };
+    return { ...decision, ...dispatch, runId, status: "prepared", launch: { ...launch, prompt } };
 
   try {
     const model = decision.target.model;
-    const text = await run(launch.argv, prompt, runId, model, decision.effort);
-    return { ...decision, runId, launch, status: "completed", model, text };
+    const text = await run(launch.argv, prompt, runId, model, decision.effort, dispatch);
+    return { ...decision, ...dispatch, runId, launch, status: "completed", model, text };
   } catch (error) {
     return {
       ...decision,
+      ...dispatch,
       runId,
       launch: null,
       status: "unavailable",

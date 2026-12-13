@@ -71,7 +71,7 @@ function bareRoot(files: Record<string, string> = {}, overlay?: string): string 
     NOTICE: "",
     "skills/playbook/SKILL.md": "---\nname: playbook\ndescription: demo\n---\n",
     "skills/playbook/references/codex-arms.md":
-      '| tier | -m | effort | use |\n| --- | --- | --- | --- |\n| small | model | low | demo |\n\ncodex -c sandbox_mode=\'"read-only"\' review -c model_reasoning_effort="low"\n',
+      "| tier | -m | effort | use |\n| --- | --- | --- | --- |\n| small | model | low | demo |\n",
   };
 
   function write(entries: Record<string, string>): void {
@@ -768,7 +768,7 @@ describe("repository contracts", () => {
     expect(
       checkWithStubCodex(
         ["-C <dir>", "-c <config>"],
-        'codex -C <abs working directory> -c sandbox_mode=\'"read-only"\' review -c model_reasoning_effort="low" --uncommitted\n',
+        'codex -C <abs working directory> -c sandbox_mode=\'"read-only"\' review -c model_reasoning_effort="high" --uncommitted\n',
       ),
     ).toEqual({
       code: 1,
@@ -778,10 +778,10 @@ describe("repository contracts", () => {
 
   test("codex review sandbox must be pinned read only by its last override", () => {
     const readme = [
-      'codex -c sandbox_mode=\'"read-only"\' review -c model_reasoning_effort="low"',
-      'codex review -c model_reasoning_effort="low"',
-      'codex -c sandbox_mode=\'"workspace-write"\' review -c model_reasoning_effort="low"',
-      'codex -c sandbox_mode=\'"read-only"\' review -c sandbox_mode=danger-full-access -c model_reasoning_effort="low"',
+      'codex -c sandbox_mode=\'"read-only"\' review -c model_reasoning_effort="high"',
+      'codex review -c model_reasoning_effort="high"',
+      'codex -c sandbox_mode=\'"workspace-write"\' review -c model_reasoning_effort="high"',
+      'codex -c sandbox_mode=\'"read-only"\' review -c sandbox_mode=danger-full-access -c model_reasoning_effort="high"',
     ];
 
     expect(checkWithStubCodex(["-c <config>"], `${readme.join("\n")}\n`)).toEqual({
@@ -851,10 +851,6 @@ describe("repository contracts", () => {
   test.each([
     [undefined, "reference file is missing"],
     ["# reference\n", "tier effort table is missing"],
-    [
-      "| tier | -m | effort | use |\n| --- | --- | --- | --- |\n| small | model | low | small |\n",
-      "review effort is missing",
-    ],
   ])("effort reference %s", (text, message) => {
     const root = bareRoot();
     const path = join(root, "skills/playbook/references/codex-arms.md");
@@ -886,7 +882,7 @@ describe("repository contracts", () => {
     "short tier effort row %s reports its line and continues checking",
     (row) => {
       const root = bareRoot({
-        "skills/playbook/references/codex-arms.md": `# Codex arms\n\n| tier | -m | effort | use |\n| --- | --- | --- | --- |\n${row}\n| small | model | low | small |\n\ncodex -c sandbox_mode='"read-only"' review -c model_reasoning_effort="low"\n`,
+        "skills/playbook/references/codex-arms.md": `# Codex arms\n\n| tier | -m | effort | use |\n| --- | --- | --- | --- |\n${row}\n| small | model | low | small |\n`,
         "README.md":
           '`renga nosuch`\nAGENT_HOOKS=0 codex exec -s read-only -m model -c model_reasoning_effort="high"\n',
       });

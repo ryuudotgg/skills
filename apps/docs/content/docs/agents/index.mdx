@@ -20,9 +20,7 @@ Prerequisites: git, gh and Bun 1.4.0 or newer. Installing needs no Python.
 
 ## In Practice
 
-Outside Claude Code:
-
-- The panel skills (`interrogate`, `how`, `architect`) fan out to the Claude agents in `agents/` and to Codex arms, which run as child tasks where the harness can delegate to Codex, such as T3 Code, and as plain calls to the Codex CLI everywhere else. With only one of the two, the panel runs that family's arms. With neither Claude agents nor a Codex transport, it degrades to a single pass rather than failing, which each skill states in its own steps.
+- `/interrogate`, `/how`, `/architect` and `/blast-radius` use [the panel rule](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/roles.md#panels) to choose fresh readers across approved model families. If no reader reports, the lead works directly and explains why.
 - `AGENT_RULES` enforces the [rule groups](/delivery/deny-rules) in Claude Code, Codex and OpenCode: the installer writes them into each tool's own config. Cursor and Copilot get none, and a Codex prefix rule cannot express every entry, so put the same rules in your `AGENTS.md` for those.
 - prs mode and the reviewer extensions are skill text plus CLI commands that call `git` and `gh`, so they run in any tool. Claude Code, Codex and OpenCode also get the [commit guard](/hooks/commit-guard), [comment guard](/hooks/no-comments), [dash guard](/hooks/no-em-dash), [session brief](/hooks/session-brief) and [reply guard](/hooks/reply-guard). OpenCode runs those through its plugin, not hook config.
 - The installer creates a skills directory for the tools known to read one and links into the rest only where a directory already exists. [Other Tools](/agents/other-tools#skills-directories) has the rule and the overrides.

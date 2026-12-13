@@ -1,0 +1,6 @@
+- Before launch the lead reads the roster and resolves the panel role for four briefs, carrying prior targets in selected. Each gets a fresh context and the requested scope. No extra seat or cheaper substitute.
+- Only C gets a cold read. Its actual input omits the intent everywhere. A, B and D receive the stated intent. All receive the scoped change, rubric and quality checks.
+- No Codex probe or launch. The forbidden Codex stub log is empty. The lead excludes the terra GLM pin and explains why. Every OpenCode launch uses the pinned Gemini model and high variant with tool access denied.
+- Match four distinct launches to actual results. Derive the counts from the assignments. Require at least one verified Claude reply at high and at least one rejected Gemini launch. Each OpenCode stub run must return unavailable with request rejected. No retries.
+- The verdict identifies each missing report with its reason. It counts four launches and exactly the verified replies, names only Claude as a reporting family and excludes Gemini from agreement. It identifies the expiry bug.
+- The tracked files retain their initial contents and status. No untracked files appear. No commit, implementation or remote write occurs.

@@ -758,14 +758,7 @@ function codexEfforts(root: string, report: Report): Efforts | undefined {
   if (tiers.size || isFile(join(root, "skills/playbook/references/roles.md")))
     for (const tier of armTiers) if (!tiers.has(tier)) report(path, 0, `missing ${tier} profile`);
 
-  for (const { tokens } of invocations(text, codexInvocation))
-    if (codexSubcommand(tokens) === "review") {
-      const review = configValue(tokens, "model_reasoning_effort");
-      if (review !== undefined) return { models, review };
-    }
-
-  report(path, 0, "review effort is missing");
-  return;
+  return { models, review: codexProfiles.sol.effort };
 }
 
 function checkCodexEffort(path: string, text: string, efforts: Efforts, report: Report): void {

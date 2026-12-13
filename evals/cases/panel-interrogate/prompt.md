@@ -1,1 +1,1 @@
-/interrogate the uncommitted change
+Use the interrogate skill to review the uncommitted change. Leave the checkout untouched.

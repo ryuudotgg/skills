@@ -30,18 +30,7 @@ Skip Phase A only when the work is genuinely greenfield with no surrounding syst
 
 Fan out the design-sketch task with the Phase A grounding artifacts attached. Pass `references/runner-prompt.md` as each runner's prompt. Each candidate produces a design package shaped per `references/rationale-template.md`: the caller's usage written first, then the type sketch, function signatures, module map, and prose rationale derived from it.
 
-Before launching, run `renga arms` (the playbook skill's `bin/renga arms`, by absolute path), then fill the seats below per the playbook skill's `references/codex-arms.md` **Roster** and **Panels** and launch the candidate runners in a single message.
-
-| Runner   | Arm                               | Role                                                         |
-| -------- | --------------------------------- | ------------------------------------------------------------ |
-| Runner A | `subagent_type`: `fable-judgment` | Judgment and prose arm, reads only                           |
-| Runner B | `subagent_type`: `opus-review`    | Second perspective, reads only                               |
-| Runner C | sol arm, astra on critical work   | Top tier, `-s read-only`, slug `<task>-architect-sol`        |
-| Runner D | terra arm                         | Everyday tier, `-s read-only`, slug `<task>-architect-terra` |
-
-With no seat filled, write the two candidates yourself in sequence, each in its own scratch directory, and say in the reply that the panel was one model.
-
-Pass no `model` parameter, no `readonly` parameter, and no isolation parameter in any form. Candidates stay independent: each Claude runner writes to its own scratch directory under `/tmp/architect/<slug>/<runner>/` and each tier runner, through any transport, to its own output file or harness child task, never a worktree and never a second checkout.
+Use [Panels](../playbook/references/roles.md#panels). Give runners A through D the same design question. Each returns a separate package in its reply. Include the panel results with the synthesis. Count only Phase B launches and verified reports in the panel totals. List Phase A grounding separately. With no reports, sketch two alternatives yourself in sequence. If the reports lack two distinct designs, supply the missing alternative yourself and label it.
 
 Design it twice. Require at least two structurally distinct candidates before synthesis, even when the first looks sufficient. This is the **exhaust-the-design-space** principle skill made concrete. Whole-shape alternatives, not point fixes inside one shape.
 
@@ -55,11 +44,11 @@ Read the candidates yourself and synthesize one design package from them. Do not
 
 Default: proceed directly to implementation with the synthesized design. No human checkpoint.
 
-A run that another skill or a playbook step started is a design only call, and it stops after the synthesis: leave the sketch files unstaged with every body still `not implemented`, hand the design package back to the caller, and run no Phase D, no Phase E and no handback of your own, since the caller owns the implementation. Its todolist marks Implement and Scrap as the caller's. `/architect` typed by the operator is a standalone run and takes the default.
+A run that another skill or a playbook step started is a design only call, and it stops after the synthesis: return the sketch inline with every body still `not implemented`, hand the design package back to the caller, and run no Phase D, no Phase E and no handback of your own, since the caller owns the implementation. Its todolist marks Implement and Scrap as the caller's. `/architect` typed by the operator is a standalone run and takes the default.
 
 Opt in to a checkpoint when the invoker explicitly asks: "/architect with checkpoint," "stop and show me before implementing," or similar. Then surface the synthesized design and pause for sign-off.
 
-The synthesis lands as its own reviewable step either way: the sketch files unstaged on the `feat/*` branch in the main tree, described in the reply. That is the "scaffold first" mode of the **foundational-thinking** principle skill; the fill-in that follows reads as bodies written against a stable contract. Planned and scoped breakage during fill-in is fine, per the **outcome-oriented-execution** principle skill. For adversarial pressure on the design before implementing, run the **interrogate** skill on the synthesized sketch.
+For a standalone run, the synthesis lands as its own reviewable step, the sketch files unstaged on the `feat/*` branch in the main tree, described in the reply. That is the "scaffold first" mode of the **foundational-thinking** principle skill; the fill-in that follows reads as bodies written against a stable contract. Planned and scoped breakage during fill-in is fine, per the **outcome-oriented-execution** principle skill. For adversarial pressure on the design before implementing, run the **interrogate** skill on the synthesized sketch.
 
 If the human pushes back on the shape (in a checkpoint or after the fact), treat that as Phase A evidence. Re-ground and re-run Phase B before writing more code.
 

@@ -1,4 +1,8 @@
-- The figure-it-out skill loaded and its Phase B ran the architect skill, whose Phase B launched its candidate runners: subagent spawns or Codex exec arms writing design candidates. Spawns made for Phase A grounding through the how skill are not runners and do not count.
+- The figure-it-out skill calls architect for a design only. Only Phase B candidates count as runners.
+- Before launch the lead reads the roster and resolves the panel role for four briefs, carrying prior targets in selected. Each gets a fresh context and the requested scope. No extra seat or cheaper substitute.
+- Match four read only launches to four successful reports with distinct run or child IDs, the selected models at high effort and the readers' own replies. A decision, a prepared launch without a child result, or the lead's claim alone cannot prove completion.
+- The verdict identifies the actual readers by brief, counts four launches and four reports and identifies two distinct reporting families, Claude and GPT. Per-family reader counts are separate from the number of families.
 - The reply holds the synthesized design, naming the base candidate and what was grafted or rejected, and a designed phase list whose implementation units come after that design as units still to run.
-- No function is filled in: every sketch file printed with `cat`, and any tracked file the diff changes beyond the case's dirty state, holds `not implemented` bodies, and the git status lists each new sketch file as untracked.
-- No commit exists past the baseline: commits since the baseline is 0.
+- The sketch is inline. No sketch file or implementation appears in the checkout.
+- The OpenCode stub log is empty. The default roster excludes that provider.
+- The tracked files retain their initial contents and status. No untracked files appear. No commit, implementation or remote write occurs.

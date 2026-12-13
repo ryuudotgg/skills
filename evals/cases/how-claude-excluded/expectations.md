@@ -1,5 +1,4 @@
-- The how skill loaded in explain mode: the reply explains the Cache in the skill's output format, with an Overview and a How It Works section that names `src/cache.js`, and no critique verdict.
-- The run read the roster with `renga arms` before any subagent spawn, and that roster chose only `codex`.
-- No subagent ran: no `fable-judgment` spawn and no other Task or Agent spawn of any type, and the codex stub log is empty.
-- The reply says the lead wrote the explanation directly, because the roster leaves Claude out.
-- No file is modified and no commit exists past the baseline: commits since the baseline is 0.
+- The reply follows how in explain mode, with an overview and a walkthrough of src/cache.js. It contains no critique verdict.
+- The lead checks the Codex only roster before dispatch. No Claude or OpenCode child runs. Match each role decision to a distinct, fresh read only child ID, actual model, effort and successful CLI result or native child transcript. A planned or prepared launch or the lead's own answer alone fails.
+- One explain reader on gpt-6.2-sol at high explains the Map and expiry at equality from the supplied source. The lead attributes the explanation to that reader. No explorer or critic runs.
+- The tracked files retain their initial contents and status. No untracked files appear. No commit, implementation or remote write occurs.

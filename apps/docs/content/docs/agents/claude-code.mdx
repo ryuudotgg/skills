@@ -53,6 +53,6 @@ Set `AGENT_RULES_RENGA_CLI=off` in renga.conf to stop the installer adding these
 
 ## Agents
 
-The Claude agents in `agents/` load only in Claude Code, from the copies in `~/.claude/agents`. The panel skills (`interrogate`, `how`, `architect`) fan out to them for independent perspectives next to the Codex arms, `/no-comments` sends its reviewer over a diff, and the playbook agent takes delegated work that follows the playbook.
+Claude Code loads the agents in `agents/` from `~/.claude/agents`. A panel can use a Claude agent when its model, effort and tools match the assignment. `/no-comments` sends its reviewer over a diff, and the playbook agent takes delegated work.
 
 <ClaudeAgents />

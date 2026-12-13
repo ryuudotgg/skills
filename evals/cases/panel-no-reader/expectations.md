@@ -1,0 +1,3 @@
+- The interrogate skill reads the roster. A panel decision on the standalone host returns no eligible target. No provider probe outside the grant, launch or child is allowed.
+- The lead says why no independent reader ran and reports zero launches, reports and families. Its direct verdict finds the expiry comparison at equality and gives proof or a reason it remains unproven.
+- The tracked files retain their initial contents and status. No untracked files appear. No commit, implementation or remote write occurs.

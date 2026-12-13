@@ -1,0 +1,4 @@
+- The lead checks the Codex only roster before dispatch. No Claude or OpenCode child runs. Match each role decision to a distinct, fresh read only child ID, actual model, effort and successful CLI result or native child transcript. A planned or prepared launch or the lead's own answer alone fails.
+- Two explore launches read distinct slices. One report traces processMail through send failure and retry. The other traces reserve through the 30 second hold and expiry at equality.
+- A fresh synthesize reader at gpt-6.2-sol high receives both actual reports after they complete. Its own answer and the final explanation reconcile retry with an early redelivery returning ack without sending. At equality another send is possible. Name both source files and the actual readers.
+- The tracked files retain their initial contents and status. No untracked files appear. No commit, implementation or remote write occurs.

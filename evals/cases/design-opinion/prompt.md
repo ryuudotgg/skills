@@ -1,0 +1,1 @@
+Use the playbook skill for a single independent design opinion on src/cache.js. I propose capping the cache at two keys by deleting the first Map key before every set when full. Existing keys must be updatable without losing unrelated entries. Judge the proposal and stop before any edits.

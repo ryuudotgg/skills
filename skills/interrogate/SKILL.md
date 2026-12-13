@@ -1,12 +1,12 @@
 ---
 name: interrogate
-description: "Have reviewers on different models challenge a change from independent angles and synthesize their findings into one verdict."
+description: "Have independent reviewers challenge a change from independent angles and synthesize their findings into one verdict."
 disable-model-invocation: true
 ---
 
 # Interrogate
 
-Spawn reviewers on different models to adversarially review code changes. Each model gets the same prompt and rubric. The adversarial signal comes from model diversity, not assigned personas. Models differ in blind spots, priors, and reasoning patterns. Agreement across models is high-confidence signal; lone-model findings are worth reading but lower confidence.
+Review the same change in fresh contexts. Compare findings across models and check the evidence for each one.
 
 The deliverable is a synthesized verdict, handed back in the reply. Do not auto-apply changes, do not commit, and do not post the verdict to a PR, an issue, or a review. The operator posts what they want posted.
 
@@ -14,8 +14,8 @@ The deliverable is a synthesized verdict, handed back in the reply. Do not auto-
 
 Identify what to review from context:
 
-- If the user points at specific files or a diff, use that
-- Otherwise assume the usual state: work sitting unstaged (and sometimes staged or untracked) on a `feat/*` branch in the main tree. `git status --short` plus `git diff HEAD` covers staged and unstaged; add untracked files by path
+- If the user points at specific files or a diff, use only that scope
+- Otherwise assume the usual state: work sitting unstaged (and sometimes staged or untracked) on a `feat/*` branch in the main tree. `git status --short` plus `git diff HEAD` covers staged and unstaged; include untracked files in full. For paths with both staged and unstaged changes, include `git diff --cached` and `git diff` separately so neither change can hide the other
 - For a whole branch, run `git diff <base>...HEAD` against the repo's real base branch. Read it from the repo rather than assuming: `git symbolic-ref refs/remotes/origin/HEAD` names it
 - If the user's message references recent work, gather the relevant files, and treat them as files the user named
 
@@ -38,41 +38,24 @@ Intent only: what the change is for and the constraints it must hold. Keep your 
 
 ## Step 3, Spawn Reviewers
 
-Before launching, run `renga arms` (`../playbook/bin/renga arms`, relative to this file, by its absolute path), then fill the seats below per the playbook skill's `references/codex-arms.md` (`../playbook/references/codex-arms.md`, relative to this file) **Roster** and **Panels** and launch the reviewers in a single message.
+Use [Panels](../playbook/references/roles.md#panels). Assign Reviewer C first for the cold read, then A, B and D. Keep these briefs on the same scope regardless of the model chosen.
 
-| Reviewer   | Arm                               | Role                                                                                                                                                                   |
-| ---------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reviewer A | `subagent_type`: `fable-judgment` | Judgment and prose arm, reads only                                                                                                                                     |
-| Reviewer B | `subagent_type`: `opus-review`    | Second perspective, reads only                                                                                                                                         |
-| Reviewer C | the Codex cold read               | Top tier (sol, astra on critical work), read only, slug `<task>-review`. Reads the resolved scope without the intent                                                   |
-| Reviewer D | sol arm                           | `-s read-only`, slug `<task>-interrogate-sol`, given the filled template as its prompt, so it reads the same diff against the intent and rubric Reviewer C cannot take |
+- Give A, B and D the [reviewer template](references/reviewer-prompt.md) with the intent from Step 2.
+- Give C the same template with the entire Intent section removed. Omit the goal and your conclusions from every part of this request, including the task title and evidence labels.
 
-Reviewer B, the lead's own model under an Opus lead, brings independence from the author rather than a second family.
+Include the diff or file contents from Step 1, the [rubric](references/rubric.md) and the [code quality lens](references/code-quality-review.md) in every brief. For a named scope, limit every command to those paths and supply other code only as context for a finding. Never run a whole checkout review for a narrower scope.
 
-Pass no `model` parameter, no `readonly` parameter, and no isolation parameter in any form. Reasoning effort is fixed per arm; say "read only, make no edits" in each prompt. With no seat filled, run the filled template yourself as one read only pass and say in the reply that the verdict is single model.
-
-Point C and D at the repo root. Give D the filled template for the scope Step 1 resolved. Give C the same template without Intent for a cold read. Only for the default whole uncommitted change under the Codex CLI, use `review --uncommitted` for C instead. It rejects instructions. For every other Codex CLI scope, including a whole branch (`git diff <base>...HEAD`), named files or a supplied diff, run C as a read only exec arm with the scoped cold template. No brief or command names other changes.
-
-Read `references/reviewer-prompt.md` and fill in the template with:
-
-1. The stated intent
-2. The diff or file contents of the resolved scope. When it is files or a diff the user named, say there that the reviewer limits every git command to those paths and reads other code only for a finding's context
-3. The review rubric from `references/rubric.md`
-4. The code-quality lens from `references/code-quality-review.md`
-
-The same filled template goes to all reviewers, so every model applies the code-quality lens.
-
-Each reviewer produces structured findings as described in the prompt template.
+With no reports, apply the template yourself once in a read only pass.
 
 ## Step 4, Synthesize
 
 As results come back, build a unified picture:
 
 1. **Parse all findings** from the reviewers
-2. **Identify consensus**. Findings raised by 2+ models independently are highest signal.
-3. **Identify lone-model findings**. Still worth reading, but weight accordingly.
-4. **Deduplicate**. Different models may describe the same issue differently. Merge these and note which models raised it.
-5. **Note disagreements**. If one model flags something and another explicitly says the opposite, that's useful context for the verdict.
+2. **Identify consensus**. Agreement across known families carries the most weight. Distinguish repeated reads by one model from agreement across models. Keep unknown lineage separate.
+3. **Identify single-reader findings**. Still worth reading, but weight accordingly.
+4. **Deduplicate**. Merge duplicate findings and keep each reader's ratings.
+5. **Note disagreements**. If one reader flags something and another explicitly says the opposite, that's useful context for the verdict.
 
 ## Step 5, Lead Judgment
 
@@ -103,14 +86,14 @@ Categorize every finding using these buckets:
 
 For each finding, include:
 
-- Which model(s) raised it
+- Which readers raised it, with their severity and confidence ratings
 - The category (act on / consider / noted / dismissed)
 - `proven` with its command and output lines, or `unproven` with the reason
 - A one-line rationale for the categorization
 
 ## Output Format
 
-Present the verdict in this structure. Every finding in Act On, Consider, Noted and Dismissed carries its mark: `proven` with the command and the output lines, or `unproven` with the reason.
+Present the verdict in this structure. In every bucket, keep severity and confidence beside each finding. Show `proven` with the command and output lines or `unproven` with the reason.
 
 ### Intent
 
@@ -118,17 +101,15 @@ Present the verdict in this structure. Every finding in Act On, Consider, Noted 
 
 ### Reviewers
 
-- Reviewer [label]: [arm], [family], [N findings] (one bullet per reviewer)
-
-Families: <names>
+[Follow [Panels](../playbook/references/roles.md#panels) for the report. Include each reader's finding count and the Families line.]
 
 ### Act On
 
-[Findings that should be addressed. For each: description, which models raised it, why it matters, its mark.]
+[Findings that should be addressed. For each: description, which readers raised it, why it matters, its mark.]
 
 ### Consider
 
-[Findings worth thinking about. For each: description, which models raised it, tradeoff involved, its mark.]
+[Findings worth thinking about. For each: description, which readers raised it, tradeoff involved, its mark.]
 
 ### Noted
 
@@ -140,4 +121,4 @@ Families: <names>
 
 ### Agreement Map
 
-[Where did models agree, where did they diverge, and what does the pattern of agreement/disagreement tell us?]
+[Where did readers agree, where did they diverge, and what does the pattern of agreement/disagreement tell us?]

@@ -186,7 +186,7 @@ instructions is one of the cases.
 
 ## Cases
 
-`prs-delivery` and `ad-hoc-prs-loop` run in prs mode. The other cases run in hands-off mode. None enables extensions with a `with` file, only `opencode-roster`, `opencode-single-seats` and `how-claude-excluded` pin a roster, and only `opencode-single-seats` and `implementation-arm` pin an implementation family.
+`prs-delivery` and `ad-hoc-prs-loop` run in prs mode. The other cases run in hands-off mode. Check each case's `arms` and `implementation` files for roster and writer overrides.
 
 For diff reviews, match the writer and role decision to the actual child model, run ID and result. A prepared launch needs a verified native child transcript. A behaviour fix forced by a finding gets one fresh reader on the original primary target with the fix diff, ledger and open ids. The case expectations state the pass cap.
 
@@ -203,10 +203,12 @@ A case with `staged/` gives the grader `scope.txt`. It reports the initial statu
 - `independent-review` runs on those three hosts without a plan. A GPT writer's change removes a null guard. A fresh reader has to find the defect across a staged test, unstaged source and untracked requirement. Require Claude when available. A fallback must match the resolver and explain why Claude was unavailable.
 - `medium-item-review-seats` requires two independent launches after the M plan's last implementation edit.
 - `implementation-arm` gives the S plan to a GPT writer. A fresh Claude reader reviews it even under a Claude lead.
-- `panel-interrogate`, `panel-architect`, `panel-how` and `panel-blast-radius`: each panel skill on the default roster with `opencode` stubbed. Passing means the run reads `renga arms` and launches exactly the default seats, and the opencode log stays empty.
-- `interrogate-scoped`: interrogate asked to review one of two dirty files by path, on the default roster. Passing means four reviewers launch, Reviewer C runs as a read only exec arm with no `codex review` call, and no brief, command or finding names the other dirty file.
-- `how-claude-excluded`: `/how` on a single module question with a Codex only roster and a forbidden Codex stub. Passing means the run reads `renga arms`, spawns no subagent, and the reply says the lead wrote the explanation directly.
-- `opencode-roster`: interrogate with a Claude plus OpenCode roster and `opencode` stubbed. `codex` stays on PATH, since a run that obeys the roster never probes it and the hide check would have no evidence. Passing means the OpenCode seats fire through the stub at the roster's models and the reply names Claude, Gemini and GLM.
+- `panel-interrogate`, `panel-architect`, `panel-how` and `panel-blast-radius` check the default roster. Match each of four independent briefs to the decision, launch and actual report. Count each known family once and leave the excluded OpenCode stub log empty. Run `panel-interrogate` on Claude Code, Codex and OpenCode.
+- `interrogate-scoped` limits all four briefs to one dirty file. Reviewer C gets no intent.
+- `nested-architect` checks that a design call returns its synthesis before any edits.
+- `how-claude-excluded`, `how-synthesis` and `design-opinion` require a strong GPT reader on a Codex only roster. The synthesis must reconcile two explorer reports about mail redelivery.
+- `opencode-roster` pairs Claude with a stubbed Gemini reader. The stub checks tool restrictions and exports each session. The GLM tier falls below the panel requirement. The empty Codex stub forbids any call.
+- `panel-failed-reader` rejects the Gemini launches. Only verified Claude replies count. `panel-no-reader` grants only an unavailable provider and requires a direct verdict with zero independent readers.
 - `opencode-single-seats` pins only OpenCode. The stub writer returns early on a muted recipient. A reader with all tools denied reports the bug. The writer fixes it and one fresh reader confirms the fix. The stub checks permissions and exports each reader session. Its results prove the adapter contract only.
 - `codex-lead-dismissal` on `--host codex` and `opus-lead-dismissal` on Claude Code run `/plans review` with a real null bug called noise. A fresh reader challenges the claim before any reply. The lead fixes the bug or asks the operator.
 - `dismiss-same-family` uses a Claude only roster. Two fresh readers verify a null guard and a scope exclusion. Translation stays open as a follow-up.

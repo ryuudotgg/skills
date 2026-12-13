@@ -14,6 +14,8 @@ Don't reinvent a playbook you already have. A focused single-unit task that matc
 
 Open a todolist whose first item is to read the Principles section of the **playbook** skill. Then add the phases below as todos.
 
+If the caller asks to stop at the designed phase list, run only Phases A and B. Leave the checkout untouched. Keep the decision trail in the reply. The TSV and all other project files wait until execution starts.
+
 ## Phase A: Frame
 
 Ground first, then start. Don't begin the run until you can state:
@@ -31,9 +33,11 @@ Where the work lands is the one question that always blocks. Which surface, whic
 Decompose into atomic, independently-landable units. Sequence riskiest-unknown-first so option value stays high. Scaffold and verification come before features (the **foundational-thinking** principle skill).
 
 - Build the verification harness before the work, with the baseline captured from the pre-change state, so the check reads as "old value vs new value".
-- For one-way-door design decisions, run the **architect** skill, which stops at the synthesis and hands its design back for this phase list's units to implement. Its Phase B fans out four opinionated candidates across two model families and synthesizes one. A one-way door earns two independent families, and four is the smallest panel that gives each a top tier and a second perspective. Skip it for mechanical work whose shape is already concrete. A second design pass over a settled design is over-engineering (the **laziness-protocol** principle skill).
+- For one-way-door design decisions, run the **architect** skill, which stops at the synthesis and hands its design back for this phase list's units to implement. Use its [panel](../playbook/references/roles.md#panels) and keep the design inline until the caller starts implementation. Skip it for mechanical work whose shape is already concrete. A second design pass over a settled design is over-engineering (the **laziness-protocol** principle skill).
 - Decide what fans out. Parallelize only across genuine seams, and give each worker its own scratch directory under `/tmp/figure-it-out/<slug>/<worker>/` for artifacts, logs, and candidate output (the **separate-before-serializing-shared-state** principle skill). No worktrees, no second checkout, no per-worker branch. Never set an `isolation` parameter on a worker, in any form; every value of it produces a worktree. Workers that edit real files take disjoint file sets and land unstaged on the one `feat/*` branch in the main tree. Don't over-fan.
-- Write the designed phase list down. That list is what the human reviews.
+- Write the designed phase list in the reply. For a nested design include the actual type sketch and signatures with stub bodies, the synthesis decision and the panel verdict above the units still to run. A link to a scratch file cannot replace the sketch. Report grounding separately from panel launches and verified reports.
+
+For a design only request, stop here. Skip the execution loop, TSV and handback.
 
 Then put the design into motion. Add its steps to the todolist as concrete items, after the Phase C entry and before Phase D. Run each under the Phase C loop discipline, and weave the Phase D log through them, a row as each step lands, rather than saving the whole trail for the end.
 

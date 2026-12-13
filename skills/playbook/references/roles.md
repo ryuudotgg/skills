@@ -6,7 +6,7 @@ Run `../bin/renga arms resolve <role> --facts` by absolute path. Send one JSON o
 
 Only the saved `ARMS_ROSTER` grants access. An absent row allows Claude through Claude and GPT through Codex. An empty row grants no access. A token such as `codex:gpt,claude` allows both families on that provider alone. Use one list per provider. Keep exact OpenCode tier pins separate from automatic grants on that provider.
 
-Plain `renga arms` lists automatic grants as `grant=<provider>:<families>`. Callers without session facts use only the legacy family lines. A grant adds a legacy line only if it permits that family's original models. Change grants in the installer or replace the whole roster with `--arms`. A host without session facts cannot use a grant outside the legacy lines.
+Plain `renga arms` lists automatic grants as `grant=<provider>:<families>`. A roster entry with `cli=no` still grants access. The executable was missing from PATH. Check native availability separately. Callers without session facts use only the legacy family lines. A grant adds a legacy line only if it permits that family's original models. Change grants in the installer or replace the whole roster with `--arms`. A host without session facts cannot use a grant outside the legacy lines.
 
 ## Session facts
 
@@ -54,7 +54,19 @@ Give each child its own scope, evidence, permitted actions, quality requirement,
 | `explore`, `comments` | Read the named scope and return locations and evidence. Limit a comment pass to comments and suppressions. |
 | `implement` | The lead writes by default. Request a worker only for a configured writer, an explicit assignment or a disjoint slice. Name its writable paths and tests. |
 
-Start each reader fresh. Never fork or resume the author, include conversation history or private reasoning, or pass along sibling conclusions. Omit intent for a cold read. A later pass gets only the permitted review record and the change. Readers may not edit, run mutating commands, start children or trigger remote actions. The owner handles delivery under [Delivery](delivery.md).
+Start each reader fresh. Never fork or resume the author, include conversation history or private reasoning, or pass along sibling conclusions to independent readers. Give a synthesis the reports it must reconcile. Omit intent for a cold read. A later pass gets only the permitted review record and the change. Readers may not edit, run mutating commands, start children or trigger remote actions. The owner handles delivery under [Delivery](delivery.md).
+
+## Panels
+
+1. Read `renga arms` and collect [session facts](#session-facts). Keep the skill's four briefs separate. Label them A through D and give each the same eligible catalog. For a code review include the actual writers.
+2. Resolve one `panel` seat at a time with `renga arms resolve panel --facts`. Start with empty `selected`. Save each decision with the facts that produced it. Append its target, including repeats, before resolving the next brief. The resolver prefers a new known family, then a distinct model, then a fresh context on a repeated model. Keep the high effort requirement even with one family. Stop at four seats or a null target.
+3. Launch the assigned readers together through [T3](t3.md) or [Standalone readers](#standalone-readers). Use a fresh task or run ID per brief. For standalone launches narrow each decision's original facts to its chosen candidate. For inline readers supply the scoped contents and rubric. Keep the cold brief free of intent on every transport. Keep each report private until synthesis. A reader may explicitly report no findings. An empty reply or model mismatch is a missing report.
+4. [Verify each result](#report-the-result). A failure leaves that brief missing. Only if the host permits a replacement, resolve the same brief with the other assignments in `selected` and the failed routes in `unavailable`. Never add a fifth seat or count two reports for one brief.
+5. In the verdict list each brief, selected and actual model, family, enforcement and result. Explain exclusions, substitutions and every missing report. Give separate totals for panel launches and verified panel reports. Exclude earlier work such as grounding and explanation. Under **Families** list and count each known lineage among verified reports once, across all providers. Two providers serving GPT still count as one family. Label unknowns separately. Identify any simulated results and keep them separate from live evidence. Say when only one family reported. With no verified report, use the skill's direct fallback and say why no independent reader reported.
+
+## Design opinion
+
+For a single opinion, resolve `design` against the lead. Give a fresh reader the proposal, constraints and relevant code through [T3](t3.md) or [Standalone readers](#standalone-readers). Ask for a concrete failure case or evidence that the proposal holds. [Verify the result](#report-the-result) and report the reader and judgment before any edit. If no reader completes, assess it directly and disclose why. Stop there for a design question. Only the caller can authorize implementation.
 
 ## Diff review
 
@@ -95,7 +107,9 @@ If the primary is unavailable, stop. For a transient failure on a still eligible
 
 ## Standalone readers
 
-In standalone Codex, Claude Code and OpenCode, use the decision's `launch` for reader roles. Read `renga arms` first. Probe native tools and installed CLIs only for providers the roster allows. Check that the host permits the CLI to sign in and reach its provider. Omit any route the host forbids. Prefer a fresh native child for the same target. For CLI candidates use the local default instance named `claude`, `codex` or `opencode`. Omit the candidate if the task requires another account or profile. For the Claude CLI see [Claude readers](claude.md).
+In standalone Codex, Claude Code and OpenCode, use the decision's `launch` for reader roles. Read `renga arms` first. Probe native tools and installed CLIs only for providers the roster allows. Antigravity requires T3. On standalone hosts omit it without probing any CLI for that grant. Check that the host permits the CLI to sign in and reach its provider. Omit any route the host forbids. Prefer a fresh native child for the same target. For inline readers set `checkout: true` when the owner can supply all required checkout evidence within scope. The CLI starts in an empty directory by design. If essential evidence is missing, exclude the route and say what was missing.
+
+For CLI candidates use the local default instance named `claude`, `codex` or `opencode`. Omit the candidate if the task requires another account or profile. For the Claude CLI see [Claude readers](claude.md).
 
 Run `../bin/renga arms launch <role>` by absolute path from the checkout. Send a JSON object on stdin with these fields.
 
@@ -104,7 +118,7 @@ Run `../bin/renga arms launch <role>` by absolute path from the checkout. Send a
 - `evidence` maps each name to the actual text. Include untracked files in full. Stop if you cannot supply essential material safely. Leave out secrets, private config and unrelated history.
 - `rubric` gives the task, success criteria and reply format.
 
-Invalid input fails on stderr before dispatch. Each valid call has a new `runId`. For `prepared`, call the host's native child tool with the returned model, options and prompt in a fresh context. Apply the reported access limits. Verify the child's ID, actual model and nonempty final reply before counting it. A native child needs no CLI.
+Invalid input fails on stderr before dispatch. Each valid call has a new `runId`. Count a CLI launch only when `launched` is true, even if its result is unavailable. A failed preflight starts no reader. Count a native launch only when the host starts the child. For `prepared`, call the host's native child tool with the returned model, options and prompt in a fresh context. Apply the reported access limits. Verify the child's ID, actual model and nonempty final reply before counting it. A native child needs no CLI.
 
 For a CLI target the command runs the argument array directly. Each CLI starts in an empty directory. Codex skips the user configuration, disables plugins, apps, child agents, shell and web search, uses its read-only sandbox and verifies the model and effort from the new thread's rollout. OpenCode requires v2 and a private server. Its inline reader denies every tool and checks the final assistant message in that session's export. Count only `completed`. Report `unavailable`, interruption or missing output as a failed attempt. The command never retries or launches a writer.
 
