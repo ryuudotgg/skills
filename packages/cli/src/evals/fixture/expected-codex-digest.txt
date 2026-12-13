@@ -2,6 +2,7 @@ Full transcript: fixture/codex-lead.jsonl
 Skills the session lists:
 - playbook /tmp/evals/host-smoke/run/work/app/.agents/skills/playbook/SKILL.md
 - unslop /tmp/evals/host-smoke/run/work/app/.agents/skills/unslop/SKILL.md
+model=gpt-6.2-sol
 I'll read the playbook skill from this repository.
 tool_use exec id=call_exec_1 input="text((await tools.exec_command({cmd:\"sed -n 1,40p .agents/skills/playbook/SKILL.md\"})).output)\n"
 exec_command exit_code=0 command="sed -n 1,40p .agents/skills/playbook/SKILL.md"

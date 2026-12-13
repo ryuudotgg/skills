@@ -486,6 +486,30 @@ test("only code review compares to writers, and unknown authors cannot prove div
   expect(decide("review", { lead: gemini }).target?.model).toBe(opus.model);
 });
 
+test("validation follows the lead model and only accepts a fresh reader", () => {
+  expect(decide("validate", { lead: gemini })).toMatchObject({
+    target: opus,
+    independence: "other-family",
+  });
+
+  expect(decide("validate", { lead: { ...opus, model: "unlisted" } })).toMatchObject({
+    independence: "unknown",
+  });
+
+  writeFileSync(conf, "ARMS_ROSTER=claude\n");
+  expect(decide("validate", { lead: opus })).toMatchObject({
+    target: opus,
+    independence: "same-family",
+  });
+
+  const candidates = [{ ...candidate(opus), fresh: false }];
+  expect(decide("validate", { lead: opus, candidates })).toMatchObject({
+    target: null,
+    launch: null,
+    independence: "none",
+  });
+});
+
 test("family follows the model across drivers and provider prefixes", () => {
   const gateway = candidate({ provider: "claude", instance: "c", model: "openai/" + sol.model });
   gateway.enforcement = "permissions";

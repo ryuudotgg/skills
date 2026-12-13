@@ -122,7 +122,25 @@ test("a codex digest shows only subagents in the lead's lineage and survives a b
     { type: "session_meta", payload: { id: "lead" } },
     started("child"),
     started("misparented"),
+    started("empty"),
+    started("command"),
     reply("Lead only."),
+  ]);
+
+  write("subagent-empty.jsonl", [
+    meta("empty", "lead"),
+    { type: "turn_context", payload: { model: "gpt-stub" } },
+  ]);
+
+  write("subagent-command.jsonl", [
+    meta("command", "lead"),
+    {
+      type: "event_msg",
+      payload: {
+        type: "item_completed",
+        item: { type: "CommandExecution", command: "pwd", exit_code: 0 },
+      },
+    },
   ]);
 
   write("subagent-stray.jsonl", [meta("stray", "other"), reply("Unrelated evidence.")]);
@@ -152,6 +170,13 @@ test("a codex digest shows only subagents in the lead's lineage and survives a b
       "Grandchild evidence.",
       "Subagent unknown thread=misparented",
       `rollout unreadable: ${misparented} records parent other`,
+      "Subagent unknown thread=empty",
+      `Full transcript: ${realpathSync(join(temporary, "subagent-empty.jsonl"))}`,
+      "model=gpt-stub",
+      "rollout holds no replies or tool calls",
+      "Subagent unknown thread=command",
+      `Full transcript: ${realpathSync(join(temporary, "subagent-command.jsonl"))}`,
+      'exec_command exit_code=0 command="pwd"',
       "",
     ].join("\n"),
   );
@@ -479,6 +504,7 @@ test("a codex digest keeps replies, every tool call with its output, and the las
       `Full transcript: ${realpathSync(path)}`,
       "Skills the session lists:",
       "none found",
+      "model=gpt-stub",
       "Reading the skill.",
       `tool_use exec id=c1 input=${JSON.stringify('tools.exec_command({cmd:"git add notes.txt"})')}`,
       "tool_result exec tool_use_id=c1",

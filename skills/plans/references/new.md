@@ -27,13 +27,19 @@ Recall comes before the first write of this step. Draft each plan's Outcome as a
 
 Then run `<playbook>/bin/renga plans lint <Project> --overlap`. It reruns every open plan's `rg` probe commands read only, on the tree `/plans wave` probes, and prints `overlap <id> <id> <path>` for two plans whose hits share a path with no `blocked_by` chain between them, when at least one of the two has no index row yet. It also prints `unprobed <id>: <reason>` for each open plan whose probe could not run, since its overlaps went unchecked, and refuses two open plan files holding one id. Only an `overlap` line or a refusal fails it. Settle each `overlap` line in the plan files: give the plan with no row a `blocked_by` on the other, or merge the two when they are one change. Rewrite a probe that did not run, unless it names a path an earlier plan in the batch creates. Both checks pass before the step f row append, so a plan that fails never reaches `index.tsv`.
 
-**d. One adversarial validation pass** over the written batch plus the ctx file, before any row is added. It runs on the lead's other family, read the way the playbook skill's `references/codex-arms.md` **Roster** reads an arm's: for a Claude lead, a sol arm per that skill's **Codex arms** section, `-s read-only`, slug `plans-<batch-slug>`, with `-C` pointed at the project's checkout; for a Codex lead, one read only `opus-review` arm started in that checkout. When the roster or the transports reach no second family, run the pass directly and say the batch had no reader outside the lead's family. The prompt:
+**d. One adversarial validation pass.** Validate the whole batch before adding any row. Read the playbook skill's [Role decisions](../../playbook/references/roles.md). Use the exact active model ID for any lead, Gemini included. Set an unknown lead or model to `null` instead of guessing. Never infer the family from the host. Set `critical` if any draft is critical.
+
+In T3 follow [Choose a T3 child](../../playbook/references/t3.md). On standalone hosts run `<playbook>/bin/renga arms` first. Check each permitted CLI as well as native children, even when a native reader is available. Use the [Codex tier table](../../playbook/references/codex-arms.md) and [Claude readers](../../playbook/references/claude.md) for supported CLI profiles. A native child shares the lead's provider instance.
+
+Run `<playbook>/bin/renga arms resolve validate --facts` with all available routes. The resolver prefers another family. Use the returned launch for one fresh, read only child, even when it shares the lead's family or model. Outside T3 use `<playbook>/bin/renga arms launch validate` as described in [Standalone readers](../../playbook/references/roles.md#standalone-readers).
+
+Give a reader with file access the absolute paths to this batch's drafts, ctx file and checkout. Specify `origin/HEAD` or, if absent, the working tree. For standalone launches and any reader missing file access, send the exact drafts and ctx under their filenames in the prompt or on stdin. Include relevant manifests, source, file listings and search results for each dependency the drafts name, including searches with no matches. Exclude routes that cannot receive the full evidence safely. Send no other plans or session history.
+
+Give the reader this rubric.
 
 ```
-Every plan and ctx file named below is in <absolute plans project directory>.
-The code the batch plans against is origin/HEAD in the checkout you start in,
-or its working tree when origin/HEAD does not exist. Judge what exists there.
-Read ctx-<batch-slug>.md and every plan file in this batch.
+Read every named draft and the shared ctx. Check against the supplied
+repository evidence or the specified tree.
 For each plan: is every acceptance criterion independently verifiable by a
 person with only this file, or does it rely on knowledge that is not written
 down? Name the criteria that fail.
@@ -47,16 +53,23 @@ Name the duplicated pairs and which one should own the content.
 Also flag any plan whose Outcome names zero destination surfaces or more than
 one, any plan over 4 KB, and any plan carrying current code state, file:line
 references, git workflow or a step list.
-Report findings only. Do not rewrite the files.
+Start with the filenames read and one fact from each. Then give the findings.
+Flag any missing evidence. Do not rewrite the files.
 ```
 
-Read the arm's output, its `-o` file or the harness task's result, and fold every finding into the plan files that the files alone can settle. A missing path the code answers, such as a package under another name, is one of those.
+Verify the result covers every draft, the ctx and the repository evidence. A failed launch or incomplete read does not count. If the host permits a retry, mark that route `unavailable` and resolve again. Stop after one complete read.
 
-**e. One question round.** Each missing path the code cannot answer and each choice the pass found left unmade becomes one question, and every question goes in one `AskUserQuestion` call in Claude Code or one `request_user_input` call in Codex when the turn lists it, else in one final message whose first lines are the questions, after the step a destination question and never merged into it. Fold each answer into the plan it settles, then run both step c checks again. An answer changes a plan, never drops one: only the step a question can stop a plan being written. With no questions, skip the round.
+Report the actual model, family, enforcement and independence with the reader's evidence. Claim a different family only for `other-family`. If no eligible route remains or the host forbids another attempt, say why and run the same rubric directly. Label that check as direct, with no independent reader.
+
+Check findings against the drafts and code. Fix what the evidence settles, such as a package under another name. Leave implementation details to the implementer. Give each open choice the concrete options the code and ctx support.
+
+**e. One question round.** Ask once about each missing reference the code cannot explain and each unresolved product choice. Keep the step a destination question separate. Send all questions together in one call to the host's question tool. If there is none, end the turn with one reply that opens with the questions. While any answer is missing, leave the batch unfiled.
+
+Skip the round if there are no questions. Fold answers into the plans they settle. Never drop a plan over an answer. After any edits, rerun both step c checks before step f.
 
 **f. Append one row per plan with `<playbook>/bin/renga plans add <Project> <slug> <pri> <effort> <blocked_by> <ctx>`,** in id order, ending with `--resolves <Project>#<n>` for each plan whose `## Notes` names an inbox issue. It takes the id from the plan's file name and appends a TODO row with branch `-`. Rerun on a row it already added, it prints that row again. When another plan already holds the id, it refuses and names it: renumber the file, its `id:` line and every sibling or ctx reference to it, then run it again. Then stop.
 
-Output: the paths written and the frontier delta, or, when every draft was already DONE, the prior plans and their Landed lines. Nothing else.
+Report validation, the paths written and the frontier delta. When every draft was already DONE, give only the prior plans and their Landed lines.
 
 ## Sections this format deliberately does not have
 

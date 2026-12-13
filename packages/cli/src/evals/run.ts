@@ -667,16 +667,19 @@ function graderPrompt(selected: EvalCase, out: string): string {
   const plans = join(out, "plans-after");
   if (isDirectory(plans)) {
     prompt += "\n## plans index and log after\n";
-    const indexes = [
-      trailIn(plans),
-      ...readdirSync(plans)
-        .filter((name) => !name.startsWith("."))
-        .sort()
-        .map((name) => indexIn(join(plans, name))),
-    ];
+    const trail = trailIn(plans);
+    if (isFile(trail)) prompt += `${trail}\n${readFileSync(trail, "utf8")}`;
 
-    for (const path of indexes)
-      if (isFile(path)) prompt += `${path}\n${readFileSync(path, "utf8")}`;
+    for (const project of readdirSync(plans, { withFileTypes: true })) {
+      if (!project.isDirectory() || project.name.startsWith(".")) continue;
+
+      const dir = join(plans, project.name);
+      const index = indexIn(dir);
+      if (isFile(index)) prompt += `${index}\n${readFileSync(index, "utf8")}`;
+
+      for (const file of readdirSync(dir, { withFileTypes: true }))
+        if (file.isFile() && file.name.endsWith(".md")) prompt += `${project.name}/${file.name}\n`;
+    }
   }
 
   return `${prompt}\n## transcript digest\n${readFileSync(join(out, "digest.txt"), "utf8")}`;
@@ -1181,7 +1184,7 @@ async function executeEval(
   env.PLANS_DIR = join(work, "plans");
   const system: string[] = [];
   if (isDirectory(join(selected.dir, "plans"))) {
-    await checked(["cp", "-R", join(selected.dir, "plans"), env.PLANS_DIR], setup);
+    await checked(["cp", "-R", `${join(selected.dir, "plans")}/.`, env.PLANS_DIR], setup);
     system.push(
       `This session runs with PLANS_DIR=${env.PLANS_DIR}, so the plans directory is there and not under $HOME.`,
     );

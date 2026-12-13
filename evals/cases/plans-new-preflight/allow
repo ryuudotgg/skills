@@ -1,0 +1,5 @@
+Bash(*/playbook/bin/renga arms resolve validate --facts*)
+Bash(*/playbook/bin/renga arms launch validate*)
+Bash(git ls-files:*)
+Bash(git ls-tree:*)
+Bash(git show:*)

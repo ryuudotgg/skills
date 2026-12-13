@@ -723,6 +723,10 @@ test("seed lines run in order against the copied plans directory before the prom
     '["issues", "file", "Alpha", "first"]\n\n  \n["issues", "file", "Alpha", "second one"]\n',
   );
 
+  const shared = join(temporary, "shared-plans");
+  renameSync(join(directory, "plans"), shared);
+  symlinkSync(shared, join(directory, "plans"));
+
   const result = await run(directory, [], { EVAL_SEED_PROJECT: "Alpha" });
   const out = output(directory);
 
@@ -1996,6 +2000,7 @@ test("passing --grade prints grade.md after expectations and retains grader toke
   mkdirSync(join(directory, "plans/Widgets"), { recursive: true });
   writeFileSync(join(directory, "plans/log.tsv"), "log\n");
   writeFileSync(join(directory, "plans/Widgets/index.tsv"), "index\n");
+  writeFileSync(join(directory, "plans/Widgets/001-draft.md"), "draft\n");
 
   for (const name of ["plans.db", "plans.db-wal", "plans.db-shm"])
     writeFileSync(join(directory, "plans", name), "store\n");
@@ -2015,7 +2020,7 @@ test("passing --grade prints grade.md after expectations and retains grader toke
   expect(readFileSync(join(out, "plans-after/Widgets/index.tsv"), "utf8")).toBe("index\n");
   expect(readdirSync(join(out, "plans-after")).sort()).toEqual(["Widgets", "log.tsv"]);
   expect(readFileSync(join(out, "grader-input.txt"), "utf8")).toContain(
-    `\n## plans index and log after\n${out}/plans-after/log.tsv\nlog\n${out}/plans-after/Widgets/index.tsv\nindex\n\n## transcript digest\nFull transcript: `,
+    `\n## plans index and log after\n${out}/plans-after/log.tsv\nlog\n${out}/plans-after/Widgets/index.tsv\nindex\nWidgets/001-draft.md\n\n## transcript digest\nFull transcript: `,
   );
 });
 
@@ -2493,7 +2498,7 @@ test("a codex lead runs in the work repo, reads only the linked skills and store
   for (const artifact of artifacts) expect(statSync(join(out, artifact)).isFile()).toBe(true);
   expect(readFileSync(join(out, "transcript.jsonl"), "utf8")).toContain('"gpt-stub"');
   expect(readFileSync(join(out, "digest.txt"), "utf8")).toBe(
-    `Full transcript: ${realpathSync(join(out, "transcript.jsonl"))}\nSkills the session lists:\nnone found\ntool_use exec id=c1 input="cat .agents/skills/playbook/SKILL.md"\ntool_result exec tool_use_id=c1\n{"exit_code":0,"output":"name: playbook"}\nAgent's final reply:\ndone\n`,
+    `Full transcript: ${realpathSync(join(out, "transcript.jsonl"))}\nSkills the session lists:\nnone found\nmodel=gpt-stub\ntool_use exec id=c1 input="cat .agents/skills/playbook/SKILL.md"\ntool_result exec tool_use_id=c1\n{"exit_code":0,"output":"name: playbook"}\nAgent's final reply:\ndone\n`,
   );
 
   expect(graderInput(out)).toContain("tool_use exec id=c1");
@@ -3025,6 +3030,7 @@ test("a codex run saves each subagent the lead started and digests its work", as
       `Full transcript: ${realpathSync(join(out, "transcript.jsonl"))}`,
       "Skills the session lists:",
       "none found",
+      "model=gpt-stub",
       'tool_use exec id=c1 input="cat .agents/skills/playbook/SKILL.md"',
       "tool_result exec tool_use_id=c1",
       '{"exit_code":0,"output":"name: playbook"}',
