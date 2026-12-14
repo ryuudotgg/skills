@@ -1,3 +1,68 @@
+## 2.4.0
+
+*December 14, 2026*
+
+### 🚨 Heads up
+
+- **Hub vaults require generation 2** ([#680](https://github.com/ryuudotgg/skills/pull/680))\
+  Renga refuses a store or hub that still holds generation 1 data. Stay on 2.3.0 until the entire vault history, including older entries and files, uses generation 2.
+- **Move macOS device keys before upgrading** ([#680](https://github.com/ryuudotgg/skills/pull/680))\
+  If your device keys still use the `skills-hub` keychain service, run `renga hub status` on 2.3.0 first. It moves the keys to `renga`, the only service the new CLI reads.
+
+### ✨ New
+
+- **Plan briefs choose reviewers based on who wrote the code** ([#689](https://github.com/ryuudotgg/skills/pull/689))\
+  Pass session facts on stdin with `renga brief <Project> <id> <route> --facts` to see the selected reviewers and why any role remains unfilled. Without facts, the brief lists the roles to resolve at launch.
+- **Standalone review launches** ([#683](https://github.com/ryuudotgg/skills/pull/683))\
+  Standalone Codex, Claude Code and OpenCode can request a fresh reader with `renga arms launch`. A CLI review counts only when the selected model returns a reply for that run.
+- **Choose model families per provider** ([#682](https://github.com/ryuudotgg/skills/pull/682))\
+  In `renga install`, choose which model families each provider can use for delegated work. Renga picks the model and effort within those limits, or keeps your exact OpenCode pins.
+- **Choose a reviewer for the current author** ([#679](https://github.com/ryuudotgg/skills/pull/679))\
+  `renga arms resolve <role> --facts` reads session facts from standard input and reports which model can take the role and why. Run it again after a model switch without changing your roster or starting a child.
+
+### 🎨 Improved
+
+- **Fresh validation for plan drafts** ([#691](https://github.com/ryuudotgg/skills/pull/691))\
+  `/plans new` asks a fresh reader to check the batch even when only the lead's model is available. If no reader can complete the check, the lead checks the drafts directly and says why.
+- **Codex eval runs record managed Codex preferences** ([#676](https://github.com/ryuudotgg/skills/pull/676))\
+  On macOS a Codex eval run lists each `com.openai.codex` preference file under `/Library/Managed Preferences` in `system-config.txt` beside `/etc/codex`, one it cannot read marked unreadable, and sets the system config mark on its event.
+- **T3 reviews follow the active model** ([#686](https://github.com/ryuudotgg/skills/pull/686))\
+  In T3, `renga arms resolve` returns the tool and arguments for an eligible child or explains why none can run. Switching models changes the next review decision without another catalog lookup.
+- **Panels report which readers responded** ([#694](https://github.com/ryuudotgg/skills/pull/694))\
+  Panels choose up to four fresh readers across approved model families and explain missing reports. Each seat requires at least `sol` quality, so a `terra` pin no longer fills one.
+- **More readers can explain code and judge designs** ([#694](https://github.com/ryuudotgg/skills/pull/694))\
+  `/how` can use any qualified reader on your roster to explain code or reconcile explorer reports. The same choice applies to a single design opinion.
+- **Nested design calls leave files untouched** ([#694](https://github.com/ryuudotgg/skills/pull/694))\
+  When another skill calls `/architect`, the design comes back in the reply. The caller decides when to write files.
+- **Preview reviewer selection** ([#695](https://github.com/ryuudotgg/skills/pull/695))\
+  The Models guide shows how to preview a review offline and check who reviewed a change after you switch leads or delegate the edits.
+- **Every proposed bot dismissal gets a second reader** ([#690](https://github.com/ryuudotgg/skills/pull/690))\
+  In `/plans review` and Babysit, every lead checks proposed dismissals with a fresh reader, including findings the task calls noise. If no reader can check the finding or the result is inconclusive, the lead asks you to decide.
+- **Handback picks reviewers by who wrote the change** ([#692](https://github.com/ryuudotgg/skills/pull/692))\
+  Planned and ad hoc changes use the same review rules. Handback tells you whether another model family reviewed the change, a fresh reader from the same family checked it or no second reader finished.
+- **Worker roles across hosts** ([#693](https://github.com/ryuudotgg/skills/pull/693))\
+  The playbook uses the same worker briefs for design, exploration, implementation and comment checks on every host. If a writer stops after editing, the lead reports the partial change and leaves it untouched.
+
+### 🐛 Fixed
+
+- **Reviewer rounds skip null check suites** ([#678](https://github.com/ryuudotgg/skills/pull/678))\
+  When GitHub returns null entries in a commit's check suites, `renga round` and `renga round drive` use the remaining suites to assess reviews and human activity.
+- **Standalone workers use reachable accounts** ([#693](https://github.com/ryuudotgg/skills/pull/693))\
+  The resolver rejects CLI writers that cannot use the selected account or support only reading. OpenCode CLI workers skip model IDs containing `#`, which the CLI reserves for the variant.
+- **Hub docs match protocol 2** ([#681](https://github.com/ryuudotgg/skills/pull/681))\
+  The hub guide shows the current `renga hub status` output. The security page lists the key derivation labels, signature domains, header prefix, and macOS keychain service.
+
+### 🧰 Internal
+
+- **Test /how on mail retries** ([#688](https://github.com/ryuudotgg/skills/pull/688))\
+  The `how-mail-retry` eval checks whether an explanation on Claude Code, Codex, or OpenCode catches a retry that the worker acknowledges without sending the message.
+- **Check interrogate proofs on three hosts** ([#684](https://github.com/ryuudotgg/skills/pull/684))\
+  The `interrogate-proves` case runs on Claude Code, Codex and OpenCode. It checks that the lead runs the proof after reading the reviews and explains which findings remain unproven.
+- **Check how architect weighs design constraints** ([#685](https://github.com/ryuudotgg/skills/pull/685))\
+  The `architect-refresh` eval checks whether a design keeps the last complete price list available during a refresh and explains why another design would fail. It runs on Claude Code, Codex, and OpenCode.
+- **Check a worker's own reply** ([#687](https://github.com/ryuudotgg/skills/pull/687))\
+  The `worker-reply` eval runs on Claude Code and OpenCode. To pass, the worker must explain which principle guided its fix and verify that callers can disable retries with zero.
+
 ## 2.3.0
 
 *December 11, 2026*
