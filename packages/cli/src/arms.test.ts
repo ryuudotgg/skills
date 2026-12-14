@@ -286,14 +286,14 @@ function request(input: string, ...args: string[]) {
   return result;
 }
 
-test("review follows a lead switch and the actual writer regardless of catalog order", async () => {
-  const review = async (session: unknown) => {
-    const response = await request(JSON.stringify(session), "review", "--facts");
-    expect(response.code).toBe(0);
-    expect(response.stderr).toBe("");
-    return JSON.parse(response.stdout);
-  };
+async function review(session: Facts) {
+  const response = await request(JSON.stringify(session), "review", "--facts");
+  expect(response.code).toBe(0);
+  expect(response.stderr).toBe("");
+  return JSON.parse(response.stdout);
+}
 
+test("review follows a lead switch and the actual writer regardless of catalog order", async () => {
   const first = await review(facts);
   expect(first).toEqual({
     role: "review",
@@ -368,6 +368,69 @@ const terra = { ...sol, model: "gpt-6.1-terra" };
 const luna = { ...sol, model: "gpt-6-luna" };
 const gemini = { provider: "antigravity", instance: "g", model: "gemini-3.1-pro" };
 const pool = [astra, sol, terra, luna].map(candidate);
+
+function guideExample(host: Facts["host"]): Facts {
+  const guide = readFileSync(
+    resolve(import.meta.dir, "../../../apps/docs/content/docs/workflow/models.mdx"),
+    "utf8",
+  );
+
+  for (const [, input] of guide.matchAll(/```json\r?\n([\s\S]*?)```/g)) {
+    const session: Facts = JSON.parse(input!);
+    if (session.host === host) return session;
+  }
+
+  throw new Error(`Missing ${host} example in the models guide`);
+}
+
+test("the models guide previews T3 lead switches, delegated edits and disabled providers", async () => {
+  const session = guideExample("t3");
+  const claude = { target: opus, effort: "high", independence: "other-family" };
+  const gpt = { target: sol, effort: "high", independence: "other-family" };
+
+  expect(await review(session)).toMatchObject(claude);
+  expect(await review({ ...session, lead: opus })).toMatchObject(gpt);
+  expect(await review({ ...session, lead: gemini })).toMatchObject(claude);
+  expect(await review({ ...session, writers: [opus] })).toMatchObject(gpt);
+
+  const candidates = session.candidates.map((c) => ({ ...c, enabled: c.provider !== "claude" }));
+  expect(await review({ ...session, candidates })).toMatchObject({
+    ...gpt,
+    independence: "same-family",
+    excluded: [{ route: opus, reason: "disabled provider" }],
+  });
+
+  const disabled = session.candidates.map((c) => ({ ...c, enabled: false }));
+  expect(await review({ ...session, candidates: disabled })).toMatchObject({
+    target: null,
+    launch: null,
+    independence: "none",
+  });
+});
+
+test("the models guide previews a standalone gateway with a family grant or an exact pin", async () => {
+  const session = guideExample("codex");
+  const gateway = session.candidates[0]!;
+  const other = { ...gateway, model: "vendor/" + opus.model };
+  const expected = {
+    target: { provider: "opencode", model: "vendor/gpt-6.2-sol", transport: "cli" },
+    family: "gpt",
+    independence: "same-family",
+    options: { variant: "high" },
+  };
+
+  expect((await review(session)).target).toBeNull();
+
+  writeFileSync(conf, "ARMS_ROSTER=opencode:gpt\n");
+  expect(await review(session)).toMatchObject(expected);
+  expect((await review({ ...session, candidates: [other] })).target).toBeNull();
+
+  writeFileSync(conf, "ARMS_ROSTER=opencode sol=vendor/gpt-6.2-sol#high\n");
+  expect(await review(session)).toMatchObject(expected);
+  expect((await review({ ...session, candidates: [other] })).target).toBeNull();
+  const missing = { ...gateway, options: { variant: ["low"] } };
+  expect((await review({ ...session, candidates: [missing] })).target).toBeNull();
+});
 
 function decide(role: Role, changes: Partial<Facts> = {}) {
   return resolveArm(role, { ...facts, ...changes }, readRouting(env));

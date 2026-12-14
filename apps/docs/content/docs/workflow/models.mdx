@@ -1,23 +1,160 @@
 ---
 title: "Models"
-description: "Which model does which job, from subagents to Codex arms."
+description: "Preview who reviews a change, then check which reader actually reported."
 ---
 
-Codex tiers (luna, terra, sol, astra) are not models a Claude subagent can run. A Codex role is a Codex arm the main agent fires itself. When the harness can run a Codex model as a child task, as [T3 Code](https://t3.codes) does with `delegate_task`, the arm goes through it, shows up as its own thread and reports back when it finishes. Everywhere else it is one background Bash call to the Codex CLI, read back from a file.
-
-## Codex Arms
-
-[codex-arms.md](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/codex-arms.md) holds each tier's model and reasoning effort, how to pick between harness delegation and the CLI, the `exec` invocation, and the rules every prompt restates. [T3 child launches](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/t3.md) covers the host checks and arguments. Pick the tier deliberately for the task. Never quietly drop to the cheapest tier for work that needs judgment.
-
-<CodexTiers />
-
-At handback, [Diff review](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/roles.md#diff-review) selects fresh readers against the models that wrote the change. Readers see staged, unstaged and untracked work together. The owner reports which readers completed, whether they came from another family and any missing results.
+You choose the lead in your host. Renga chooses a fresh reviewer based on who wrote the change. If you switch from Claude to GPT and GPT writes the next change, the default reviewer switches from GPT to Claude when both are available. You can leave your settings alone.
 
 ## Arm Roster
 
-The [arm roster](/reference/configuration#arm-roster) sets which providers and model families may run. The [worker brief](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/roles.md#worker-brief) covers design, exploration, implementation and comment checks across hosts.
+The [arm roster](/reference/configuration#arm-roster) controls which providers may run which model families. With no `ARMS_ROSTER` row, `claude codex` allows Claude through Claude and GPT through Codex. An empty or entirely invalid row allows no children. Installing a CLI, signing in, or choosing a lead grants no access. The lead can always work directly where the host permits it.
 
-The lead writes unless you set [`ARMS_IMPLEMENTATION`](/reference/configuration#implementation-arm), assign a writer explicitly or split an M or L task into independent slices. If the configured writer cannot start, the lead reports the fallback before editing. If the writer stops mid-edit, the lead preserves the partial change and reports what remains.
+The lead writes by default. You can [delegate implementation](/reference/configuration#implementation-arm) or name a writer for a task. An M or L task can also split into independent parts, each with its own writer. If the configured writer cannot start, the lead reports the fallback before editing. If the writer stops mid-edit, the lead preserves the partial change and reports what remains.
+
+In T3 Code, [wave threads](/reference/configuration#wave-threads) inherit the starting thread's model and effort unless you override them. Each thread chooses reviewers against its own writers. A wave override changes no permissions.
+
+## Preview a Review Offline
+
+`renga arms` shows your saved grants and implementation choice. To see a review decision, save the T3 example below as `facts.json` and run the following command. It reads your local roster and the supplied facts without starting a child or calling a model.
+
+```sh
+renga arms resolve review --facts < facts.json
+```
+
+These examples use synthetic catalogs dated December 14, 2026. Use only [session facts](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/roles.md#session-facts). Keep credentials, config, prompts, and diffs out of the input.
+
+### T3 Code
+
+```json
+{
+  "host": "t3",
+  "lead": { "provider": "codex", "instance": "b", "model": "gpt-6.3-astra" },
+  "writers": [],
+  "critical": false,
+  "difficulty": "normal",
+  "runtime": "auto",
+  "interaction": "default",
+  "candidates": [
+    {
+      "provider": "claude",
+      "instance": "a",
+      "model": "claude-opus-5-5",
+      "transport": "delegate_task",
+      "enabled": true,
+      "child": true,
+      "crossProvider": true,
+      "fresh": true,
+      "checkout": true,
+      "access": "read",
+      "enforcement": "prompt",
+      "options": { "effort": ["high"] },
+      "runtimeModes": ["auto"],
+      "interactionModes": ["default"]
+    },
+    {
+      "provider": "codex",
+      "instance": "b",
+      "model": "gpt-6.2-sol",
+      "transport": "delegate_task",
+      "enabled": true,
+      "child": true,
+      "crossProvider": true,
+      "fresh": true,
+      "checkout": true,
+      "access": "read",
+      "enforcement": "prompt",
+      "options": { "reasoningEffort": ["high"] },
+      "runtimeModes": ["auto"],
+      "interactionModes": ["default"]
+    }
+  ],
+  "selected": [],
+  "unavailable": []
+}
+```
+
+With the default roster, try each change separately. Replace the whole `lead` identity when switching providers. With `writers: []`, Renga treats the lead as the writer.
+
+| Lead (provider, instance, model)     | Other input                       | Selected reader at high effort | `independence` |
+| ------------------------------------ | --------------------------------- | ------------------------------ | -------------- |
+| `codex`, `b`, `gpt-6.3-astra`        | As shown                          | Claude Opus 5.5                | `other-family` |
+| `claude`, `a`, `claude-opus-5-5`     | No other change                   | GPT 6.2 Sol                    | `other-family` |
+| `antigravity`, `g`, `gemini-3.1-pro` | No other change                   | Claude Opus 5.5 wins the tie   | `other-family` |
+| `codex`, `b`, `gpt-6.3-astra`        | Set Claude's `enabled` to `false` | GPT 6.2 Sol                    | `same-family`  |
+| `codex`, `b`, `gpt-6.3-astra`        | Disable both candidates           | None                           | `none`         |
+
+If Claude alone wrote the change under the GPT lead, set `writers` to `[{"provider":"claude","instance":"a","model":"claude-opus-5-5"}]`. GPT 6.2 Sol now reviews Claude's work (`other-family`). Include every writer if several models edited the change, even after a lead switch.
+
+Renga checks permission, availability, access to the change, fresh context, and support for the required effort before ranking readers. It prefers a family outside all writers, first through a different provider. Within one family it prefers another model, then a fresh context on the same model. The reader never inherits the writer's conversation.
+
+[T3 Code](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/t3.md) requires default interaction and an `auto` or `full-access` parent. It can use a fresh native child or an enabled delegate with the required model, options, and child permissions. Crossing providers needs explicit host support. T3 cannot apply OpenCode permissions or fall back to a CLI. Antigravity requires T3.
+
+### Standalone with One Family
+
+Standalone Claude Code, Codex, and OpenCode can use a fresh native child or a permitted installed CLI. For the same target, the native child takes priority. The Codex CLI uses a read-only sandbox. Claude CLI readers run without tools. OpenCode candidates need enforced permissions. Only the launch checks for OpenCode v2.
+
+This standalone Codex example uses OpenCode as a gateway. Save the JSON below as `gateway.json`. The following command uses a temporary config for one preview, leaving your saved roster alone.
+
+```sh
+(
+  preview=$(mktemp /tmp/renga-preview.XXXXXXXX) || exit 1
+  trap 'rm -f "$preview"' EXIT
+  printf '%s\n' 'ARMS_ROSTER=opencode:gpt' > "$preview"
+  RENGA_CONF="$preview" renga arms resolve review --facts < gateway.json
+)
+```
+
+Only GPT qualifies through OpenCode with this grant. The result is `vendor/gpt-6.2-sol` at high effort, `same-family`. Changing providers does not change the model's family.
+
+```json
+{
+  "host": "codex",
+  "lead": { "provider": "codex", "instance": "codex", "model": "gpt-6.3-astra" },
+  "writers": [],
+  "critical": false,
+  "difficulty": "normal",
+  "runtime": "auto",
+  "interaction": "default",
+  "candidates": [
+    {
+      "provider": "opencode",
+      "instance": "opencode",
+      "model": "vendor/gpt-6.2-sol",
+      "transport": "cli",
+      "enabled": true,
+      "child": true,
+      "crossProvider": true,
+      "fresh": true,
+      "checkout": true,
+      "access": "read",
+      "enforcement": "permissions",
+      "options": { "variant": ["high"] },
+      "runtimeModes": ["auto"],
+      "interactionModes": ["default"]
+    }
+  ],
+  "selected": [],
+  "unavailable": []
+}
+```
+
+Run `renga arms resolve review --facts < gateway.json` to compare with your saved roster. The default roster gives this candidate no grant. With an existing `ARMS_ROSTER=opencode sol=vendor/gpt-6.2-sol#high` pin, the same input matches exactly. If the gateway offers only `vendor/claude-opus-5-5`, neither the GPT grant nor the pin permits it. If the pinned variant disappears, the pin stays saved and the preview returns `target: null` here.
+
+## Who Actually Reviewed the Change
+
+The preview's `target`, `effort`, and `launch` describe an assignment. Check `reason` and `excluded` for skipped candidates. A successful preview with `target: null` means no eligible child. A direct pass by the lead counts as no independent review.
+
+At [handback](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/roles.md#diff-review), compare the selected model with the actual model, family, access restrictions, and completed findings or clean report. A missing result stays missing. A fresh GPT reader of GPT code counts as a separate read within one family. An `unknown` lineage gives no evidence of a second family.
+
+### Live Trials
+
+In the December 2026 T3 trials, a GPT Astra lead selected Claude Opus 5.5 and a Claude lead selected GPT 6.2 Sol. Both readers followed read-only instructions in their prompts. Standalone Codex also launched Claude Opus 5.5 with tools disabled. All three readers found the same bug in a sample greeting function. It read `member.name` when `member` was null. The files and Git status stayed unchanged. Antigravity was disabled, so the Gemini result above comes only from an offline fixture.
+
+## Codex Arms
+
+The [Codex tier reference](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/codex-arms.md) pairs each model with its reasoning effort. Automatic Astra delegation requires critical work. Choosing Astra as your lead does not make a task critical.
+
+<CodexTiers />
 
 ## Claude Roles
 

@@ -250,6 +250,7 @@ export const install: Area = {
         "skills/playbook/references/t3.md",
         "skills/playbook/references/rule-groups.md",
         "apps/docs/content/docs/agents/*.mdx",
+        "apps/docs/content/docs/workflow/models.mdx",
       ],
       seconds: 77,
       graph: {

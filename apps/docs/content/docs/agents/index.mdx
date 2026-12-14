@@ -18,6 +18,12 @@ Prerequisites: git, gh and Bun 1.4.0 or newer. Installing needs no Python.
 | guards and session brief   | yes         | yes                                     | yes, through the plugin                       | no                                  |
 | `AGENT_RULES` rule groups  | yes         | `rules/renga.rules`, prefix rules only | `policies` for denies, `permissions` for asks | no                                  |
 
+## Who Reviews a Change
+
+You pick the lead in your host. By default, the lead writes and Renga can ask Claude through Claude or GPT through Codex to review. A [wave thread](/reference/configuration#wave-threads) inherits the starting thread's model and effort unless you override them. Neither a model switch nor a wave override grants permission to start a child.
+
+T3 Code uses native children or delegates. Antigravity requires T3. Standalone Claude Code, Codex, and OpenCode can also use permitted local CLIs. An OpenCode pin requires the exact model and any specified variant. See [Models](/workflow/models) to preview the choice and check who reported.
+
 ## In Practice
 
 - `/interrogate`, `/how`, `/architect` and `/blast-radius` use [the panel rule](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/roles.md#panels) to choose fresh readers across approved model families. If no reader reports, the lead works directly and explains why.
