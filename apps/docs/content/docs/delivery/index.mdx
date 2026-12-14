@@ -17,6 +17,16 @@ In prs mode you can also turn on [reviewer extensions](/delivery/reviewers), one
 
 A task you start without /plans, from custom instructions or a Linear issue, gets the same loop. Once the agent opens its PR, the same thread babysits it through the reviewer round and hands it back at the point a `/plans do` thread would. It pushes only to branches it created itself or that you name, so a teammate's branch stays untouched. [Owners in prs mode](https://github.com/ryuudotgg/skills/blob/main/skills/playbook/references/delivery.md#owners-in-prs-mode) has the detail.
 
+### Draft pull requests
+
+In prs mode, add `--draft` to `renga publish` to open a standalone PR against the remote default branch as a draft. Without the flag, new PRs open ready for review.
+
+Run the command again with `--draft` to push changes to the same draft. The usual title and body rules apply, and the command prints the same URL. You decide when to mark the PR ready for review.
+
+Before staging any files, `--draft` refuses stack layers, existing remote branches the agent does not own, and PRs already ready for review. It also stops if it cannot verify the PR state. If GitHub rejects draft creation, the command never retries as ready.
+
+The fetch and push URLs of `origin` must identify the same GitHub repository. If verification fails, check both URLs for an SSH host alias or an old repository name. If the repository or the PR's readiness changes during the commit, the commit stays local.
+
 ## What Each Needs
 
 - Hands-off mode needs nothing beyond the install.

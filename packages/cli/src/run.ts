@@ -14,6 +14,7 @@ export function argumentsFor(
   args: readonly string[],
   names: string,
   long: readonly string[] = [],
+  flags: readonly string[] = [],
 ): { options: Map<string, string>; files: string[] } | undefined {
   const options = new Map<string, string>();
 
@@ -29,7 +30,14 @@ export function argumentsFor(
 
     const spelled = option.startsWith("--");
     const name = spelled ? option.slice(2) : (option[1] ?? "");
-    if (!(spelled ? long : names).includes(name) || options.has(name)) return undefined;
+    if (options.has(name)) return undefined;
+    if (spelled && flags.includes(name)) {
+      options.set(name, "");
+      index++;
+      continue;
+    }
+
+    if (!(spelled ? long : names).includes(name)) return undefined;
 
     const value = !spelled && option.length > 2 ? option.slice(2) : args[++index];
     if (value === undefined) return undefined;

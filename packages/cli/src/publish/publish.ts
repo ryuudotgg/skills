@@ -7,10 +7,11 @@ import { outgoingSetting } from "../review/outgoing-keys.ts";
 import { readDeclarations } from "../reviewers/declaration.ts";
 import { readSettingsSources } from "../reviewers/settings.ts";
 import type { ReadRunner } from "../round/types.ts";
+import { marked, owned, projectIndexes } from "../stack/layers.ts";
 import { findHolder, OPERATIONS } from "../stack/restack.ts";
 import { argumentsFor, git, run, type ProcessResult } from "../run.ts";
 import { commitStaged, messageProblem, selectedIndex, stageSelected } from "./commit.ts";
-import { defaultBranch } from "../project.ts";
+import { defaultBranch, gitOutput, repoKey } from "../project.ts";
 import { ownedKey, recordedBase } from "../stack/renga-base.ts";
 import {
   agentBodyAction,
@@ -106,19 +107,104 @@ async function checkAncestors(
   );
 }
 
-async function originTip(cwd: string, branch: string): Promise<string | undefined> {
+async function absentOnOrigin(cwd: string, branch: string): Promise<boolean> {
   const listed = await git(cwd, ["ls-remote", "--exit-code", "origin", `refs/heads/${branch}`], {
     capture: true,
     stderr: "ignore",
     timeout: NETWORK,
   });
 
-  if (listed.code === 2) return "";
-  if (listed.code !== 0) return undefined;
+  if (listed.code === 2) return true;
+  if (listed.code !== 0) throw new Error(`cannot read origin/${branch}`);
 
   const ref = `\trefs/heads/${branch}`;
-  const line = listed.output.split("\n").find((entry) => entry.endsWith(ref));
-  return line ? line.slice(0, -ref.length) : "";
+  return !listed.output.split("\n").some((entry) => entry.endsWith(ref));
+}
+
+const UNVERIFIABLE = "cannot verify pull request state";
+async function draftRepository(cwd: string): Promise<string> {
+  const remote = await gitOutput(cwd, ["remote", "get-url", "origin"]);
+  const push = await gitOutput(cwd, ["remote", "get-url", "--push", "--all", "origin"]);
+  const repo = remote && repoKey(remote);
+  if (
+    !repo ||
+    !/^[\w.-]+\/[\w.-]+\/[\w.-]+$/u.test(repo) ||
+    !push ||
+    push.trimEnd().includes("\n") ||
+    repoKey(push) !== repo
+  )
+    throw new Error(UNVERIFIABLE);
+
+  return repo;
+}
+
+function pullUrlIn(url: unknown, repo: string): url is string {
+  if (typeof url !== "string") return false;
+  const match = /^https:\/\/([^/]+\/[^/]+\/[^/]+)\/pull\/[1-9]\d*$/u.exec(url);
+  return match?.[1]?.toLowerCase() === repo;
+}
+
+function draftUrl(text: string, repo: string, branch: string, trunk: string): string {
+  let prs: unknown;
+  try {
+    prs = JSON.parse(text);
+  } catch {
+    throw new Error(UNVERIFIABLE);
+  }
+
+  if (!Array.isArray(prs) || prs.length > 1) throw new Error(UNVERIFIABLE);
+  if (prs.length === 0) return "";
+
+  const pr: Record<string, unknown> | undefined = prs[0];
+  if (
+    pr?.headRefName !== branch ||
+    pr.isCrossRepository !== false ||
+    pr.baseRefName !== trunk ||
+    typeof pr.isDraft !== "boolean" ||
+    !pullUrlIn(pr.url, repo)
+  )
+    throw new Error(UNVERIFIABLE);
+
+  if (!pr.isDraft) throw new Error("pull request is already ready");
+  return pr.url;
+}
+
+async function ownsDraftBranch(branch: string): Promise<boolean> {
+  const session = { ...processIo(), indexes: [], ownRows: new Set<string>() };
+  if (await marked(session, branch)) return true;
+
+  const { owners } = await projectIndexes(undefined, session);
+  return owned({ ...session, indexes: owners ?? [] }, branch);
+}
+
+async function draftTarget(cwd: string, branch: string, trunk: string) {
+  const repo = await draftRepository(cwd);
+  const result = await ghRead(cwd, [
+    "pr",
+    "list",
+    "--repo",
+    repo,
+    "--head",
+    branch,
+    "--state",
+    "open",
+    "--json",
+    "url,isDraft,baseRefName,headRefName,isCrossRepository",
+  ]);
+
+  const url = draftUrl(output(result, UNVERIFIABLE), repo, branch, trunk);
+  if (!url) {
+    const view = await ghRead(cwd, ["repo", "view", repo, "--json", "url", "--jq", ".url"]);
+    if (output(view, UNVERIFIABLE).toLowerCase() !== `https://${repo}`)
+      throw new Error(UNVERIFIABLE);
+  }
+
+  const absent = await absentOnOrigin(cwd, branch);
+  if (absent && url) throw new Error(UNVERIFIABLE);
+  if (!absent && !(await ownsDraftBranch(branch)))
+    throw new Error("draft requires an owned branch");
+
+  return { repo, absent, url };
 }
 
 async function pushBranch(cwd: string, branch: string, create: boolean): Promise<void> {
@@ -384,7 +470,7 @@ export async function publishVerb(
   usage: string,
   root: string,
 ): Promise<number> {
-  const options = argumentsFor(args, "mt", ["body"]);
+  const options = argumentsFor(args, "mt", ["body"], ["draft"]);
   const message = options?.options.get("m");
   if (!options || message === undefined || options.files.length === 0) {
     process.stderr.write(`usage: ${usage}\n`);
@@ -458,6 +544,11 @@ export async function publishVerb(
     if (!recorded.ok) throw new Error(recorded.reason);
 
     const prbase = (recorded.base ?? `origin/${trunk}`).replace(/^origin\//, "");
+    const draft = options.options.has("draft");
+    if (draft && prbase !== trunk) throw new Error("draft requires a standalone branch");
+
+    const target = draft ? await draftTarget(cwd, branch, trunk) : undefined;
+
     const baseref = prbase === trunk ? `origin/${trunk}` : prbase;
     const staging = await stageSelected(
       cwd,
@@ -510,11 +601,8 @@ export async function publishVerb(
     if (problem) throw new Error(`commit title "${title}": ${problem}, amend the commit`);
 
     const stack = prbase === trunk ? undefined : await stackVersion(cwd);
-    let url = await openPr(cwd, branch);
-    const tip = await originTip(cwd, branch);
-    if (tip === undefined) throw new Error(`cannot read origin/${branch}`);
-
-    const absent = tip === "";
+    let url = target?.url ?? (await openPr(cwd, branch));
+    const absent = target?.absent ?? (await absentOnOrigin(cwd, branch));
     if (stack !== undefined) {
       const old = oldStack(stack);
       if (old)
@@ -528,6 +616,12 @@ export async function publishVerb(
 
         const onTrunk = parent.base?.replace(/^origin\//, "") === trunk;
         await checkAncestors(cwd, [prbase, branch], trunk, onTrunk);
+      }
+
+      if (target) {
+        const current = await draftTarget(cwd, branch, trunk);
+        if (current.repo !== target.repo || current.url !== url || current.absent !== absent)
+          throw new Error(UNVERIFIABLE);
       }
 
       await pushBranch(cwd, branch, absent);
@@ -547,6 +641,7 @@ export async function publishVerb(
               title,
               "--body",
               agent ?? "",
+              ...(target ? ["--draft", "--repo", target.repo] : []),
             ],
             true,
           ),
@@ -555,6 +650,7 @@ export async function publishVerb(
 
         url = created.split("\n").at(-1) ?? "";
         if (!url) throw new Error("gh pr create returned no URL");
+        if (target && !pullUrlIn(url, target.repo)) throw new Error(UNVERIFIABLE);
       } else {
         const body = agent === undefined ? undefined : await agentBody(cwd, url, agent);
         if (
