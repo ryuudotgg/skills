@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fixtureGit, writeFixture } from "../test/fixtures.ts";
+import { breakStore, fixtureGit, writeFixture } from "../test/fixtures.ts";
 import { editView, settleViews } from "../test/plans-views.ts";
 import { disclosure } from "../review/outgoing.ts";
 import { removeTemporary, runCommand, suiteEnvironment } from "../test/process.ts";
@@ -668,6 +668,10 @@ esac
       await writeFixture(repo, "--draft", "next change\n");
       await bodyKey("renga.conf");
 
+      const plans = join(temporary, "plans");
+      await mkdir(plans);
+      await breakStore(plans);
+
       const title = "feat: both changes";
       const view = ["pr", "view", url, "--json", "body", "--jq", ".body"];
       const edit = ["pr", "edit", url, "--title", title, "--body", agentText];
@@ -688,7 +692,7 @@ esac
         "--draft",
       ]);
 
-      expect([retry.code, retry.stdout]).toEqual([0, `${url}\n`]);
+      expect([retry.code, retry.stdout], retry.stderr).toEqual([0, `${url}\n`]);
       expect(await writes()).toEqual([edit.join(" ")]);
       expect(await pushedHead(name)).toBe(await fixtureGit(repo, ["rev-parse", "HEAD"]));
       expect(await fixtureGit(origin, ["show", `${name}:--draft`])).toBe("next change\n");

@@ -7,7 +7,7 @@ import { outgoingSetting } from "../review/outgoing-keys.ts";
 import { readDeclarations } from "../reviewers/declaration.ts";
 import { readSettingsSources } from "../reviewers/settings.ts";
 import type { ReadRunner } from "../round/types.ts";
-import { owned, projectIndexes } from "../stack/layers.ts";
+import { marked, owned, projectIndexes } from "../stack/layers.ts";
 import { findHolder, OPERATIONS } from "../stack/restack.ts";
 import { argumentsFor, git, run, type ProcessResult } from "../run.ts";
 import { commitStaged, messageProblem, selectedIndex, stageSelected } from "./commit.ts";
@@ -169,6 +169,14 @@ function draftUrl(text: string, repo: string, branch: string, trunk: string): st
   return pr.url;
 }
 
+async function ownsDraftBranch(branch: string): Promise<boolean> {
+  const session = { ...processIo(), indexes: [], ownRows: new Set<string>() };
+  if (await marked(session, branch)) return true;
+
+  const { owners } = await projectIndexes(undefined, session);
+  return owned({ ...session, indexes: owners ?? [] }, branch);
+}
+
 async function draftTarget(cwd: string, branch: string, trunk: string) {
   const repo = await draftRepository(cwd);
   const result = await ghRead(cwd, [
@@ -193,13 +201,8 @@ async function draftTarget(cwd: string, branch: string, trunk: string) {
 
   const absent = await absentOnOrigin(cwd, branch);
   if (absent && url) throw new Error(UNVERIFIABLE);
-
-  if (!absent) {
-    const io = processIo();
-    const indexes = await projectIndexes(undefined, io);
-    if (!(await owned({ ...io, ...indexes, ownRows: new Set() }, branch)))
-      throw new Error("draft requires an owned branch");
-  }
+  if (!absent && !(await ownsDraftBranch(branch)))
+    throw new Error("draft requires an owned branch");
 
   return { repo, absent, url };
 }
