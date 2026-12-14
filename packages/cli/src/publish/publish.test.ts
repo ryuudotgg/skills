@@ -794,6 +794,28 @@ esac
       await unchanged(unverifiable);
     });
 
+    test("a clean retry stops if the draft becomes ready before the push", async () => {
+      await plainBranch();
+      await fixtureGit(repo, ["push", "--quiet", "origin", name]);
+      await fixtureGit(repo, ["config", `branch.${name}.renga-owned`, "true"]);
+      await fixtureGit(repo, ["commit", "--quiet", "-am", message]);
+
+      const key = list.join(" ").replace(/[^A-Za-z0-9._-]/gu, "_");
+      linkScript(
+        join(fixtures, key),
+        `#!/bin/sh
+if [ -f "$GH_STUB_DIR/seen" ]; then
+  echo '${JSON.stringify([{ ...draft, isDraft: false }])}'
+else
+  touch "$GH_STUB_DIR/seen"
+  echo '${JSON.stringify([draft])}'
+fi
+`,
+      );
+
+      await unchanged("pull request is already ready");
+    });
+
     test.each([
       ["ready", JSON.stringify([{ ...draft, isDraft: false }]), 0, "pull request is already ready"],
       ["failed list", "[]", 1, unverifiable],

@@ -45,7 +45,7 @@ When the operator asks for a draft, pass `--draft` to `renga publish` for that i
 
 Retry with `--draft` to push verified changes to the same draft. The usual title and body rules apply. If creation fails, never retry as ready. Before staging, `--draft` refuses a stack layer, an existing remote branch without ownership, a ready PR or a PR state it cannot verify.
 
-The fetch and push URLs of `origin` must match the host and repository name GitHub reports. An SSH alias or an old repository name can prevent verification. After a commit, `--draft` checks the repository and PR again. If either changed, the commit stays local.
+The fetch and push URLs of `origin` must match the host and repository name GitHub reports. An SSH alias or an old repository name can prevent verification. Before every push, `--draft` checks the repository and PR again, even on a retry with no new commit. If either changed, the commits stay local.
 
 When `renga round drive` reports `#<n> draft`, tell the operator. Leave the PR in draft and send no review request. The usual review flow applies once the operator marks it ready.
 

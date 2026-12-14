@@ -615,7 +615,7 @@ export async function publishVerb(
         await checkAncestors(cwd, [prbase, branch], trunk, onTrunk);
       }
 
-      if (target && committed) {
+      if (target) {
         const current = await draftTarget(cwd, branch, trunk);
         if (current.repo !== target.repo || current.url !== url || current.absent !== absent)
           throw new Error(UNVERIFIABLE);
