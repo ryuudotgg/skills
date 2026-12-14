@@ -39,6 +39,16 @@ Once the standing checks pass, commit the task's files, push the branch, and ope
 
 Then the same thread babysits it. Under `/plans do`, the plans skill's step d starts that babysit. Any other owner, once `publish` has printed the URL and the Linear step above has run where it applies, runs the Babysit playbook, `../playbooks/babysit.md` relative to this file, writing `drive` as the mode in its first line as that playbook's step 1 asks, on the stack `../bin/renga plans chain <branch>` prints, bottom first, the reviewer round included. It ends at that playbook's handoff state, as a `/plans do` babysit does, and writes no row for a rowless layer, only the ad hoc trail lines that playbook names; an owned layer below it that has a row gets that playbook's row writes. Asking this thread or a new one to babysit or address the review on an owned PR later runs the same playbook. A delegate never babysits, and hands-off mode starts none.
 
+### Draft pull requests
+
+When the operator asks for a draft, pass `--draft` to `renga publish` for that invocation. It opens a standalone PR against the remote default branch as a draft and prints its URL. Without the flag, new PRs open ready for review.
+
+Retry with `--draft` to push verified changes to the same draft. The usual title and body rules apply. If creation fails, never retry as ready. Before staging, `--draft` refuses a stack layer, an existing remote branch without ownership, a ready PR or a PR state it cannot verify.
+
+The fetch and push URLs of `origin` must match the host and repository name GitHub reports. An SSH alias or an old repository name can prevent verification. After a commit, `--draft` checks the repository and PR again. If either changed, the commit stays local.
+
+When `renga round drive` reports `#<n> draft`, tell the operator. Leave the PR in draft and send no review request. The usual review flow applies once the operator marks it ready.
+
 ### Delegates
 
 In both modes, leave every change unstaged. No `git add`, commit, push, `gh` write or PR. The owner reads the delegate's diff and publishes it as its own work.

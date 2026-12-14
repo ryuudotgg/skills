@@ -43,7 +43,7 @@ export const stack: Area = {
     {
       name: ["publish"],
       allow: false,
-      usage: 'renga publish -m "<message>" [-t "<title>"] [--body <file>] <file>...',
+      usage: 'renga publish -m "<message>" [-t "<title>"] [--body <file>] [--draft] <file>...',
       grammar: ["<pr url>"],
       async run(args, ctx) {
         const { publishVerb } = await import("../publish/publish.ts");

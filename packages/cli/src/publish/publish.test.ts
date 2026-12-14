@@ -1,8 +1,18 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rename, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fixtureGit, writeFixture } from "../test/fixtures.ts";
+import { editView, settleViews } from "../test/plans-views.ts";
 import { disclosure } from "../review/outgoing.ts";
 import { removeTemporary, runCommand, suiteEnvironment } from "../test/process.ts";
 import { publishRepo } from "../test/repo-fixtures.ts";
@@ -127,6 +137,7 @@ describe("publish CLI", () => {
       PATH: `${testBin}:${process.env.PATH ?? ""}`,
       GH_STUB_DIR: fixtures,
       GH_STUB_LOG: log,
+      PLANS_DIR: join(temporary, "plans"),
       RENGA_CONF: join(temporary, "renga.conf"),
       GIT_CONFIG_GLOBAL: "/dev/null",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -232,7 +243,7 @@ if (args.join(" ") === "stack submit --auto --open") {
     expect(await pushedHead("feat/plain")).toBe(await fixtureGit(repo, ["rev-parse", "HEAD"]));
 
     const recorded = await calls();
-    expect(recorded).toContain(create.join(" "));
+    expect(recorded).toEqual([prArgs("feat/plain").join(" "), create.join(" ")]);
     expect(recorded.some((call) => /^(stack|extension) /.test(call))).toBe(false);
   });
 
@@ -569,7 +580,7 @@ if (args.join(" ") === "stack submit --auto --open") {
   });
 
   const usageLine =
-    'usage: renga publish -m "<message>" [-t "<title>"] [--body <file>] <file>...\n';
+    'usage: renga publish -m "<message>" [-t "<title>"] [--body <file>] [--draft] <file>...\n';
 
   const agentText = "Readers lost the base. This records it in git config.";
   async function agentBodyFile(text = agentText): Promise<string> {
@@ -583,6 +594,235 @@ if (args.join(" ") === "stack submit --auto --open") {
       await writeFile(env.RENGA_CONF ?? "", "DELIVERY=prs\nPR_BODY=agent\n");
     else await fixtureGit(repo, ["config", "--local", "renga.pr-body", "agent"]);
   }
+
+  describe("--draft", () => {
+    const name = "feat/plain";
+    const args = ["--draft", "-m", message, "a"];
+    const scope = ["--repo", "github.com/test/repo"];
+    const repository = ["repo", "view", "github.com/test/repo", "--json", "url", "--jq", ".url"];
+    const list = [
+      "pr",
+      "list",
+      ...scope,
+      "--head",
+      name,
+      "--state",
+      "open",
+      "--json",
+      "url,isDraft,baseRefName,headRefName,isCrossRepository",
+    ];
+
+    const draft = {
+      url,
+      isDraft: true,
+      baseRefName: "main",
+      headRefName: name,
+      isCrossRepository: false,
+    };
+
+    beforeEach(async () => {
+      await fixture(repository, "https://github.com/Test/Repo\n");
+      env.GH_REPO = "other/repo";
+      env.PUSH_URL = "https://github.com/test/repo.git";
+      linkScript(
+        join(testBin, "git"),
+        `#!/bin/sh
+case "$*" in
+  "remote get-url origin") echo git@github.com:Test/Repo.git ;;
+  "remote get-url --push --all origin") echo "$PUSH_URL" ;;
+  *) exec ${JSON.stringify(Bun.which("git"))} "$@" ;;
+esac
+`,
+      );
+    });
+
+    async function writes(): Promise<string[]> {
+      return (await calls()).filter((call) => !/^(pr list|pr view|repo view) /.test(call));
+    }
+
+    async function unchanged(reason: string): Promise<void> {
+      const snapshot = async () => [
+        await fixtureGit(repo, ["rev-parse", "HEAD"]),
+        await fixtureGit(repo, ["ls-files", "--stage"]),
+        await fixtureGit(origin, ["show-ref"]),
+      ];
+
+      const before = await snapshot();
+      await refuse(reason, args);
+      expect(await snapshot()).toEqual(before);
+      expect(await writes()).toEqual([]);
+    }
+
+    test("opens a draft on the only create call and updates it without changing readiness", async () => {
+      const create = [...(await plainBranch()), "--draft", ...scope];
+      await fixture(list, "[]");
+      await fixture(create, `progress\n${url}\n`);
+
+      const first = await publish(args);
+      expect([first.code, first.stdout]).toEqual([0, `${url}\n`]);
+      expect(await writes()).toEqual([create.join(" ")]);
+      expect(await mark(name)).toBe("true");
+      expect(await pushedHead(name)).toBe(await fixtureGit(repo, ["rev-parse", "HEAD"]));
+
+      await writeFile(log, "");
+      await writeFixture(repo, "--draft", "next change\n");
+      await bodyKey("renga.conf");
+
+      const title = "feat: both changes";
+      const view = ["pr", "view", url, "--json", "body", "--jq", ".body"];
+      const edit = ["pr", "edit", url, "--title", title, "--body", agentText];
+
+      await fixture(list, JSON.stringify([draft]));
+      await fixture(view, "\n");
+      await fixture(edit);
+
+      const retry = await publish([
+        "-m",
+        "fix: next change",
+        "--body",
+        await agentBodyFile(),
+        "-t",
+        title,
+        "--draft",
+        "--",
+        "--draft",
+      ]);
+
+      expect([retry.code, retry.stdout]).toEqual([0, `${url}\n`]);
+      expect(await writes()).toEqual([edit.join(" ")]);
+      expect(await pushedHead(name)).toBe(await fixtureGit(repo, ["rev-parse", "HEAD"]));
+      expect(await fixtureGit(origin, ["show", `${name}:--draft`])).toBe("next change\n");
+    });
+
+    test("a failed create never falls back to ready and can retry the same commit", async () => {
+      const create = [...(await plainBranch()), "--draft", ...scope];
+      await fixture(list, "[]");
+      await fixture(create, "", 1);
+      await refuse("gh pr create failed", args);
+      expect(await writes()).toEqual([create.join(" ")]);
+
+      const head = await pushedHead(name);
+      await fixture(create, `${url}\n`);
+      const result = await publish(args);
+      expect([result.code, result.stdout]).toEqual([0, `${url}\n`]);
+      expect(await pushedHead(name)).toBe(head);
+    });
+
+    test("refuses a stack before any write", async () => {
+      await fixtureGit(repo, ["add", "a"]);
+      await writeFixture(repo, "a", "unstaged change\n");
+      await unchanged("draft requires a standalone branch");
+    });
+
+    test("respects hands-off delivery", async () => {
+      await plainBranch();
+      await writeFile(env.RENGA_CONF ?? "", "DELIVERY=hands-off\n");
+      await unchanged("delivery mode is not prs");
+    });
+
+    test("refuses an unowned remote even when a current mark overrides a legacy grant", async () => {
+      await plainBranch();
+      await fixtureGit(repo, ["push", "--quiet", "origin", name]);
+      await fixture(list, "[]");
+      await unchanged("draft requires an owned branch");
+
+      await fixtureGit(repo, ["config", `branch.${name}.skills-owned`, "true"]);
+      await fixtureGit(repo, ["config", `branch.${name}.renga-owned`, "false"]);
+      await unchanged("draft requires an owned branch");
+    });
+
+    test.each(["legacy mark", "project row"])("accepts ownership through a %s", async (source) => {
+      const create = [...(await plainBranch()), "--draft", ...scope];
+      await fixtureGit(repo, ["push", "--quiet", "origin", name]);
+
+      if (source === "legacy mark")
+        await fixtureGit(repo, ["config", `branch.${name}.skills-owned`, "true"]);
+      else {
+        await editView(
+          env,
+          join(temporary, "plans", "repo", "index.tsv"),
+          () =>
+            `id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote\n001\tplain\tDOING\tP1\tM\t-\t-\t${name}\t2026-12-15\t-\n`,
+        );
+
+        await settleViews(env);
+      }
+
+      await fixture(list, "[]");
+      await fixture(create, `${url}\n`);
+      const result = await publish(args);
+      expect([result.code, result.stdout]).toEqual([0, `${url}\n`]);
+    });
+
+    const unverifiable = "cannot verify pull request state";
+    test("refuses a redirected repository before creating a draft", async () => {
+      await plainBranch();
+      await fixture(list, "[]");
+      await fixture(repository, "https://github.com/test/renamed\n");
+      await unchanged(unverifiable);
+    });
+
+    test("refuses a push destination outside the repository checked for drafts", async () => {
+      await plainBranch();
+      env.PUSH_URL = "git@github.com:other/repo.git";
+      await fixture(list, "[]");
+      await unchanged(unverifiable);
+    });
+
+    test("stops before pushing if a draft becomes ready during the commit", async () => {
+      await plainBranch();
+      await fixtureGit(repo, ["push", "--quiet", "origin", name]);
+      await fixtureGit(repo, ["config", `branch.${name}.renga-owned`, "true"]);
+      const before = await pushedHead(name);
+
+      await fixture(list, JSON.stringify([draft]));
+      const key = list.join(" ").replace(/[^A-Za-z0-9._-]/gu, "_");
+      const ready = JSON.stringify([{ ...draft, isDraft: false }]);
+      linkScript(
+        join(repo, ".git/hooks/post-commit"),
+        `#!/bin/sh\necho '${ready}' > "$GH_STUB_DIR/${key}"\n`,
+      );
+
+      await refuse("pull request is already ready", args);
+      expect(await pushedHead(name)).toBe(before);
+      expect(await writes()).toEqual([]);
+    });
+
+    test("refuses an open draft whose branch is missing from origin", async () => {
+      await plainBranch();
+      await fixture(list, JSON.stringify([draft]));
+      await unchanged(unverifiable);
+    });
+
+    test.each([
+      ["ready", JSON.stringify([{ ...draft, isDraft: false }]), 0, "pull request is already ready"],
+      ["failed list", "[]", 1, unverifiable],
+      ["empty output", "", 0, unverifiable],
+      ["invalid JSON", "[", 0, unverifiable],
+      ["non-list", "{}", 0, unverifiable],
+      ["missing readiness", JSON.stringify([{ ...draft, isDraft: undefined }]), 0, unverifiable],
+      ["missing URL", JSON.stringify([{ ...draft, url: "" }]), 0, unverifiable],
+      [
+        "another repository",
+        JSON.stringify([{ ...draft, url: url.replace("/test/", "/other/") }]),
+        0,
+        unverifiable,
+      ],
+      ["fork", JSON.stringify([{ ...draft, isCrossRepository: true }]), 0, unverifiable],
+      ["multiple matches", JSON.stringify([draft, draft]), 0, unverifiable],
+      ["another base", JSON.stringify([{ ...draft, baseRefName: "dev" }]), 0, unverifiable],
+    ] as const)("refuses before any write for %s", async (_, output, code, reason) => {
+      await plainBranch();
+      await fixtureGit(repo, ["push", "--quiet", "origin", name]);
+      await fixtureGit(repo, ["config", `branch.${name}.renga-owned`, "true"]);
+
+      const plans = join(temporary, "plans");
+      await mkdir(plans);
+      await fixture(list, output, code);
+      await unchanged(reason);
+      expect(await readdir(plans)).toEqual([]);
+    });
+  });
 
   test("--body with the body key unset is a usage error before any gh call", async () => {
     const result = await publish(["-m", "feat: x", "--body", await agentBodyFile(), "a"]);
@@ -1166,6 +1406,8 @@ if (args.join(" ") === "stack submit --auto --open") {
       ["-m", message, "-m", message, "a"],
       ["-x", "a"],
       ["-m", message, "-t", message, "-t", message, "a"],
+      ["--draft", "-m", message, "--draft", "a"],
+      ["-m", message, "--draft=false", "a"],
     ].map((args) => [args] as const),
   )("usage: %j", async (args) => {
     const result = await publish(args);
