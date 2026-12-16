@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { localPath } from "./folders.ts";
 import { isCopyKey } from "./copies.ts";
 import { STAGING } from "./staging.ts";
 
@@ -155,25 +156,35 @@ function readRules(path: string): Rule[] {
   return rulesOf(text.split("\n"));
 }
 
-function matches(scopes: readonly Scope[], path: string, dir: boolean): boolean {
+function matches(scopes: readonly Scope[], path: string, local: string, dir: boolean): boolean {
   let ignored = false;
   for (const scope of scopes) {
     if (scope.base !== "" && !path.startsWith(`${scope.base}/`)) continue;
 
     const relative = scope.base === "" ? path : path.slice(scope.base.length + 1);
-    for (const rule of scope.rules)
-      if ((dir || !rule.dirOnly) && rule.regex.test(relative)) ignored = !rule.negate;
+    for (const rule of scope.rules) {
+      if (rule.dirOnly && !dir) continue;
+      if (
+        rule.regex.test(relative) ||
+        (scope.base === "" && local !== path && rule.regex.test(local))
+      )
+        ignored = !rule.negate;
+    }
   }
 
   return ignored;
 }
 
 export function projectIgnore(root: string, project: string): Ignore {
+  const directory = localPath(root, project);
+  const folder = basename(directory);
   const scopes: Scope[] = [
     { base: "", rules: rulesOf(DEFAULT_IGNORES) },
     { base: "", rules: readRules(join(root, IGNORE_FILE)) },
-    { base: project, rules: readRules(join(root, project, IGNORE_FILE)) },
+    { base: project, rules: readRules(join(directory, IGNORE_FILE)) },
   ];
 
-  return { ignores: (path, dir) => matches(scopes, path, dir) };
+  return {
+    ignores: (path, dir) => matches(scopes, path, folder + path.slice(project.length), dir),
+  };
 }

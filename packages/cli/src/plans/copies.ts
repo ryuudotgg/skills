@@ -1,5 +1,6 @@
-import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { basename, isAbsolute, join, sep } from "node:path";
 import type { EventRecord } from "@renga/core";
+import { storedPath } from "./folders.ts";
 
 export const PLAN_FILE = /^\d{3}-.*\.md$/;
 export const CTX_FILE = /^ctx-.*\.md$/;
@@ -30,7 +31,7 @@ export function isCopyKey(stored: string): boolean {
 }
 
 export function workingCopyKey(root: string, path: string): string | undefined {
-  const stored = relative(root, path);
+  const stored = storedPath(root, path);
   return isCopyKey(stored) ? stored : undefined;
 }
 

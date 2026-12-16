@@ -13,6 +13,7 @@ import {
 import type { Io } from "../io.ts";
 import { withLock } from "../lock.ts";
 import { openPlansStore } from "../plans/commit.ts";
+import { listedProject } from "../plans/folders.ts";
 import { Refusal } from "../plans/import.ts";
 import { plansDir } from "../plans/index-tsv.ts";
 import { readStore } from "../plans/projection.ts";
@@ -128,15 +129,17 @@ export async function showVerb(args: readonly string[], usage: string, io: Io): 
 function projectRefusal(root: string, name: string): string | undefined {
   let entries: string[];
   try {
-    entries = readdirSync(root).filter((entry) => {
-      if (entry.startsWith(".")) return false;
+    entries = readdirSync(root)
+      .filter((entry) => {
+        if (entry.startsWith(".")) return false;
 
-      try {
-        return statSync(join(root, entry)).isDirectory();
-      } catch {
-        return false;
-      }
-    });
+        try {
+          return statSync(join(root, entry)).isDirectory();
+        } catch {
+          return false;
+        }
+      })
+      .flatMap((name) => listedProject(root, name));
   } catch {
     entries = [];
   }

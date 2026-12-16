@@ -11,6 +11,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { captureIo } from "../test/fixtures.ts";
+import { renameVerb } from "../plans/rename.ts";
+import { updateIndex } from "../plans/commit.ts";
 import { counts } from "../plans/outbox.ts";
 import { landFiles } from "../plans/files.ts";
 import { appendEvent, insertFileRevision, sha256, write, type Store } from "../plans/store.ts";
@@ -538,4 +541,49 @@ test("refuses a pulled file over the size cap", async () => {
   expect(await sync(b, fixture.url)).toContain(
     "refused path Skills/huge.bin: the event does not validate",
   );
+});
+
+test("a local folder rename keeps the same signed history and syncs in both directions", async () => {
+  const fixture = await hub();
+  const { a, b } = await syncedPair(fixture);
+  const io = captureIo({ PLANS_DIR: a.root });
+  const signed = () =>
+    a.store.db.query("SELECT id, project, envelope, signature FROM events ORDER BY seq").all();
+
+  const original = signed();
+  expect(original.length).toBeGreaterThan(0);
+
+  expect(await renameVerb(["Skills", "Work"], "usage", io)).toBe(0);
+  expect(signed()).toEqual(original);
+  expect((await sync(a, fixture.url)).at(-1)).toStartWith("pushed 0 events");
+
+  put(a, "Work/001-one.md", "local change\n");
+  put(a, "Work/research/map.txt", "first\n");
+  await updateIndex(join(a.root, "Work", "index.tsv"), (rows) => {
+    rows[0]!.note = "changed on A";
+  });
+
+  await sync(a, fixture.url);
+  await sync(b, fixture.url);
+  expect(readFileSync(join(b.root, "Skills", "001-one.md"), "utf8")).toBe("local change\n");
+  expect(readFileSync(join(b.root, "Skills/research/map.txt"), "utf8")).toBe("first\n");
+  expect(readFileSync(join(b.root, "Skills/index.tsv"), "utf8")).toContain("changed on A");
+
+  put(b, "Skills/ctx-x.md", "remote change\n");
+  put(b, "Skills/research/map.txt", "second\n");
+  await updateIndex(join(b.root, "Skills", "index.tsv"), (rows) => {
+    rows[1]!.note = "changed on B";
+  });
+
+  await sync(b, fixture.url);
+  await sync(a, fixture.url);
+  expect(readFileSync(join(a.root, "Work/ctx-x.md"), "utf8")).toBe("remote change\n");
+  expect(readFileSync(join(a.root, "Work/research/map.txt"), "utf8")).toBe("second\n");
+  expect(readFileSync(join(a.root, "Work/index.tsv"), "utf8")).toContain("changed on B");
+
+  expect(existsSync(join(a.root, "Skills"))).toBe(false);
+  expect(existsSync(join(b.root, "Work"))).toBe(false);
+
+  for (const m of [a, b])
+    expect(m.store.db.query("SELECT 1 FROM events WHERE project = 'Work'").get()).toBeNull();
 });

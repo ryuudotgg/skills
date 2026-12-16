@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type IndexRow, issuesByRef, type TrailEntry, type World } from "@renga/core";
+import { localPath, listedProject } from "./folders.ts";
 import { verifyRecordedViews } from "./commit.ts";
 import { importRoot, Refusal } from "./import.ts";
 import {
@@ -82,7 +83,7 @@ export function plansIndexes(store: Store, root: string): PlansIndex[] {
   const rows = projectedRows(store);
   return indexedProjects(store).map((project) => ({
     project,
-    index: indexIn(join(root, project)),
+    index: indexIn(localPath(root, project)),
     rows: [...(rows.get(project)?.values() ?? [])],
   }));
 }
@@ -91,7 +92,8 @@ function projectDirectories(root: string): string[] {
   return readdirSync(root)
     .filter((name) => !name.startsWith("."))
     .sort()
-    .filter((name) => statSync(join(root, name), { throwIfNoEntry: false })?.isDirectory());
+    .filter((name) => statSync(join(root, name), { throwIfNoEntry: false })?.isDirectory())
+    .flatMap((name) => listedProject(root, name));
 }
 
 function unrecordedIndex(path: string): "none" | "empty" | "unimported" {
@@ -120,7 +122,7 @@ function world(store: Store, root: string, checked: boolean): Projected {
   const projects = new Map<string, IndexRow[]>();
   const unimported = new Map<string, string>();
   for (const name of projectDirectories(root)) {
-    const index = indexIn(join(root, name));
+    const index = indexIn(localPath(root, name));
     if (recorded.has(name)) projects.set(name, [...(rows.get(name)?.values() ?? [])]);
     else {
       const state = unrecordedIndex(index);
@@ -137,7 +139,7 @@ function world(store: Store, root: string, checked: boolean): Projected {
 
 export function rowsOfProject(store: Store, root: string, project: string): IndexRow[] | undefined {
   if (indexedProjects(store).includes(project)) return projectRows(store, project);
-  return unrecordedIndex(indexIn(join(root, project))) === "empty" ? [] : undefined;
+  return unrecordedIndex(indexIn(localPath(root, project))) === "empty" ? [] : undefined;
 }
 
 export async function readPlans(

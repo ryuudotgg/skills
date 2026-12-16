@@ -55,7 +55,7 @@ Before it drafts a plan, `/plans new` searches every project's plans with [recal
 
 ## The Plans Directory
 
-Plans live in `~/Plans` by default. Set [`PLANS_DIR`](/reference/configuration) to move the directory. Projects are the directories found there at runtime, with no list to keep.
+Plans live in `~/Plans` by default. Set [`PLANS_DIR`](/reference/configuration) to move the directory. Run `renga plans dir <Project>` to find the local path shown as `<project-dir>` below.
 
 <PlansLayout />
 
@@ -71,6 +71,16 @@ Inside a git repository a checkout finds its project in four steps, and the firs
 Outside a repository the current directory's name is the only candidate. When no step answers, the agent asks which project instead of guessing, and in a git checkout it then binds the checkout to your answer.
 
 The pin is `renga.project` in the checkout's local git config, the one file a main checkout shares with its linked worktrees, so one pin covers all of them. Beside it, `renga.repo` names the repository the pin was written for, taken from `origin` when its URL names a host and a path, else from the first remote whose URL does, and left out when none does. Run `renga plans bind <Project>` in a checkout to set the pin, and `renga plans bind --clear` to remove it. It prints `bound <path> to <Project>` or `unbound <path>`, and refuses outside a git repository or for a project with no directory here. The session start hook and `renga plans start` also write the pin when the project came from the main checkout's name or the remote rule, so a main checkout keeps that project when its folder is renamed later.
+
+## Rename a plans folder
+
+Run `renga plans rename Library Books --dry-run` to preview the move, then `renga plans rename Library Books` to move the folder. Both `renga plans history Books 001` and `renga plans history Library 001` read the same revisions. To undo the move, run `renga plans rename Books Library`.
+
+Use `renga plans dir Library` or `renga plans dir Books` to find the current directory before writing a file. If another tool recreates the original directory, move that extra directory aside and compare its files with the current ones before renaming again. Renga never combines the two directories.
+
+Choose a name that no other project uses on any machine. If a remote project later takes the local name, run `renga plans rename Library Shelf` with an unused name and sync again.
+
+The folder name is local to this machine. Renga keeps the original project name in the store, signed events, trail, checkout pins and shared references. Other machines can keep their own folder names. Rules in the root `.plansignore` match both names in file order. Keep `.project-folders.json` with the plans directory in backups. Undo the rename before using an older CLI on the same directory.
 
 ## The Store
 

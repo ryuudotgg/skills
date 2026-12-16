@@ -25,6 +25,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ADOPTED, moveRefusal, type IndexRow, type LeaseHeld } from "@renga/core";
+import { localPath } from "./folders.ts";
 import type { MoveHub, MoveIo } from "../hub/move.ts";
 import type { LeaseSession } from "../hub/plan-leases.ts";
 import type { Io } from "../io.ts";
@@ -413,7 +414,7 @@ async function check(
 
     await checkTree(checkout, pack.manifest.branch, env);
 
-    const note = join(root, project, `.resume-${id}.md`);
+    const note = localPath(root, project, `.resume-${id}.md`);
     if (existsSync(note)) refuse(`${note} already exists, move it aside first`);
 
     const baseRef = await ensureBase(checkout, pack, env);

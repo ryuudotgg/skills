@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 The backlog the operator addresses by name across sessions. The plans directory is the continuity, the transcript is not.
 
-Every path below lives under the plans directory: `${PLANS_DIR:-$HOME/Plans}`, written as `<plans>` from here on. Default `~/Plans`, override with `PLANS_DIR`.
+`<plans>` means `${PLANS_DIR:-$HOME/Plans}`.
 
 ## Rules that override everything below
 
@@ -39,13 +39,15 @@ Outside a repo, use the basename of `$PWD` as the only candidate. No match means
 ```
 <plans>/plans.db                      the store: every row change and trail event, one SQLite file per machine
 <plans>/log.tsv                       view of the global append only trail, written by the store
-<plans>/<Project>/index.tsv           view of status only, tab separated, note capped at 100 chars
-<plans>/<Project>/NNN-slug.md         open plans, intent only, 4 KB cap above ## Landed
-<plans>/<Project>/ctx-<batch>.md      shared model for a batch, referenced never copied
-<plans>/<Project>/done/NNN-slug.md    closed plans, each carrying a ## Landed section
-<plans>/<Project>/_archive/README.md  an older prose index, never read by an agent
+<project-dir>/index.tsv               view of status only, tab separated, note capped at 100 chars
+<project-dir>/NNN-slug.md             open plans, intent only, 4 KB cap above ## Landed
+<project-dir>/ctx-<batch>.md          shared model for a batch, referenced never copied
+<project-dir>/done/NNN-slug.md        closed plans, each carrying a ## Landed section
+<project-dir>/_archive/README.md      an older prose index, never read by an agent
 <plans>/audit/<repo>/YYYY-MM-DD.json  one saved `renga audit --digest` run per repository and UTC date
 ```
+
+Before reading or writing files, get `<project-dir>` from `<playbook>/bin/renga plans dir <Project>`. Both names work after a rename. Use the original name for shared references.
 
 `index.tsv` and `log.tsv` are views: the store rewrites them after every write, byte for byte what they held before the store existed, so reading them works as it always has. Never edit either by hand. A write that finds a view changed outside the store refuses, naming the file and `renga plans import`, which takes the edit into the store.
 

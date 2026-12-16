@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { CHUNK_SIZE, compareEvents, MAX_FILE_SIZE, type FileRevisionRecord } from "@renga/core";
+import { localPath, listedProject } from "./folders.ts";
 import { workingCopyKey } from "./copies.ts";
 import { FILE_PLAN, isOwnFile, projectIgnore } from "./ignore.ts";
 import { createDurably, replaceDurably } from "./index-tsv.ts";
@@ -70,8 +71,8 @@ export function projectsOf(store: Store, root: string): string[] {
   try {
     return readdirSync(root, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
-      .map((entry) => entry.name)
-      .filter((name) => recorded.has(name) || existsSync(join(root, name, "index.tsv")))
+      .flatMap((entry) => listedProject(root, entry.name))
+      .filter((name) => recorded.has(name) || existsSync(localPath(root, name, "index.tsv")))
       .sort();
   } catch {
     return [];
@@ -103,7 +104,7 @@ function* listed(store: Store, root: string, after: string): Generator<Listed> {
 
       let entries: Dirent[];
       try {
-        entries = readdirSync(join(root, dir), { withFileTypes: true });
+        entries = readdirSync(localPath(root, dir), { withFileTypes: true });
       } catch {
         return;
       }
@@ -263,9 +264,10 @@ function readChanged(
   cached: Shape | undefined,
   allowance: number,
 ): Read {
-  if (unchanged(lstatSync(join(root, path)), cached)) return { kind: "same" };
+  const file = localPath(root, path);
+  if (unchanged(lstatSync(file), cached)) return { kind: "same" };
 
-  const fd = openSync(join(root, path), constants.O_RDONLY | constants.O_NOFOLLOW);
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const stat = fstatSync(fd);
     if (unchanged(stat, cached)) return { kind: "same" };
@@ -478,7 +480,10 @@ function byPath<T extends Node>(nodes: readonly T[]): Map<string, T[]> {
 
 function reopen(store: Store, root: string): void {
   write(store, () => {
-    const resolved = settled(store, "conflict").filter(({ path }) => isMissing(join(root, path)));
+    const resolved = settled(store, "conflict").filter(({ path }) =>
+      isMissing(localPath(root, path)),
+    );
+
     for (const { event } of [...resolved, ...settled(store, "blocked")]) settle(store, event, null);
 
     for (const { event } of settled(store, null)) requeue(store, event);
@@ -557,7 +562,7 @@ function containment(root: string, path: string): string | undefined {
 
     let stat: Stats;
     try {
-      stat = lstatSync(join(root, here));
+      stat = lstatSync(localPath(root, here));
     } catch {
       return undefined;
     }
@@ -611,7 +616,7 @@ function land(store: Store, root: string, node: Pending, bytes: Uint8Array): Out
   const blocked = containment(root, node.path);
   if (blocked !== undefined) return { kind: "blocked", reason: blocked };
 
-  const target = join(root, node.path);
+  const target = localPath(root, node.path);
   const executable = node.executable === 1;
   const contained = () => {
     const reason = containment(root, node.path);

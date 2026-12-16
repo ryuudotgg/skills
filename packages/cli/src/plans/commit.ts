@@ -10,6 +10,7 @@ import {
   trailEntry,
   type World,
 } from "@renga/core";
+import { localPath, projectKey } from "./folders.ts";
 import { createView, importRoot, Refusal } from "./import.ts";
 import {
   decodeUtf8,
@@ -86,7 +87,7 @@ function textOf(disk: Uint8Array): string | undefined {
 function indexView(root: string, project: string): View {
   return {
     relative: indexIn(project),
-    absolute: join(root, project, "index.tsv"),
+    absolute: localPath(root, project, "index.tsv"),
   };
 }
 
@@ -205,7 +206,7 @@ function publish(
 ): void {
   write(store, () => {
     const missing = importedViews(store).filter(
-      (path) => existsSync(dirname(join(root, path))) && !existsSync(join(root, path)),
+      (path) => existsSync(dirname(localPath(root, path))) && !existsSync(localPath(root, path)),
     );
 
     for (const relative of new Set([...touched, ...pendingViews(store), ...missing])) {
@@ -381,7 +382,7 @@ export async function commitPlans<T>(
       const world = (): World => {
         stored ??= new Map(
           [...rowsUntil(store, Number.MAX_SAFE_INTEGER)].filter(([name]) =>
-            existsSync(join(root, name)),
+            existsSync(localPath(root, name)),
           ),
         );
 
@@ -428,7 +429,7 @@ export async function updateIndex<T>(
   const directory = dirname(path);
   return commitPlans(
     dirname(directory),
-    { index: basename(directory), trail: touchesTrail },
+    { index: projectKey(dirname(directory), basename(directory)), trail: touchesTrail },
     (trail, rows, record, world, tx) => edit(rows, trail, record, world, tx),
   );
 }

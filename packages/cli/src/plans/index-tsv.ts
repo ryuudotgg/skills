@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { COLUMNS, flatten, type IndexRow } from "@renga/core";
+import { localPath } from "./folders.ts";
 import { LOCK_WAIT, withLock } from "../lock.ts";
 import { plansDir } from "./paths.ts";
 import { stagingName } from "./staging.ts";
@@ -29,7 +30,7 @@ export function projectDir(project: string, env: NodeJS.ProcessEnv = process.env
   if (project === "." || project === ".." || /[/\\]/.test(project))
     throw new Error(`invalid project: ${project}`);
 
-  return `${plansDir(env)}/${project}`;
+  return localPath(plansDir(env), project);
 }
 
 export function scratchRoot(env: NodeJS.ProcessEnv = process.env): string {

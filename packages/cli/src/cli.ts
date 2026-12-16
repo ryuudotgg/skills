@@ -1,6 +1,8 @@
 import { dirname, join, resolve } from "node:path";
 import { hooks } from "./areas/hooks.ts";
 import { syncAbandoned } from "./hub/abandoned.ts";
+import { projectArguments } from "./plans/project-arguments.ts";
+import { plansDir } from "./plans/paths.ts";
 import type { Area, Context } from "./registry.ts";
 
 const entryArgs = process.argv.slice(2);
@@ -74,7 +76,7 @@ export async function main(argv: readonly string[]): Promise<number> {
 
   let code: number;
   try {
-    code = await verb.run(rest, ctx);
+    code = await verb.run(projectArguments(plansDir(), verb.name, rest), ctx);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     code = 1;

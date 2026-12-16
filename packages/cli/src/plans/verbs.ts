@@ -42,6 +42,7 @@ import {
 } from "./index-tsv.ts";
 import { appendLog, recordWorkingCopies, updateIndex } from "./commit.ts";
 import { Refusal as StoreRefusal } from "./import.ts";
+import { folderName, localPath, projectFolders, projectKey } from "./folders.ts";
 import { readPlans, readProject, readProjectAt, readStore, writableIndex } from "./projection.ts";
 import { sha256, trailHistory } from "./store.ts";
 import { landedHeading, landedLine, lint, lintedFiles } from "./lint.ts";
@@ -62,6 +63,14 @@ function isFile(path: string): boolean {
 
 function dash(value: string | undefined): string {
   return value === undefined || value === "" ? "-" : value;
+}
+
+export async function dirVerb(args: readonly string[], usage: string, io: Io): Promise<number> {
+  const [project] = args;
+  if (args.length !== 1 || !folderName(project)) return usageError(usage, io);
+
+  io.out(`${projectDir(project, io.env)}\n`);
+  return 0;
 }
 
 export async function frontierVerb(
@@ -109,7 +118,7 @@ export async function frontierVerb(
 
   const plans = plansDir(io.env);
 
-  let project = rest[0] ?? "";
+  let project = rest[0] ? projectKey(plans, rest[0]) : "";
   if (project === "") {
     const detected = await detectProject(io.cwd, plans, false, io);
     if (!detected) {
@@ -129,6 +138,13 @@ export async function frontierVerb(
     }
 
     project = detected;
+  }
+
+  if (projectFolders(plans).has(project) && existsSync(join(plans, project))) {
+    const current = localPath(plans, project);
+    io.err(
+      `frontier: using ${current}, check the extra directory ${join(plans, project)} for unsaved work\n`,
+    );
   }
 
   const read =
@@ -968,11 +984,13 @@ export async function closeVerb(
     } else positional.push(arg);
   }
 
-  const [project = "", id = "", status = "", note = ""] = positional;
+  const [name = "", id = "", status = "", note = ""] = positional;
   if (positional.length !== 4 || (status !== "DONE" && status !== "DROPPED") || !note)
     return usageError(usage, io);
 
   if (proof.kind === "none" && status !== "DONE") return usageError(usage, io);
+
+  const project = projectKey(plansDir(io.env), name);
 
   const refuse = (reason: string): number => {
     io.err(`close: ${reason}\n`);

@@ -1,6 +1,6 @@
 import { formerKey } from "../former.ts";
-import { join } from "node:path";
 import { AD_HOC_ID, bookkeepingEvents, trailVerbs, type TrailEntry } from "@renga/core";
+import { localPath } from "./folders.ts";
 import { readDeliveryConfig } from "../delivery.ts";
 import { ghOutput } from "../gh.ts";
 import { processIo, type Io } from "../io.ts";
@@ -32,7 +32,7 @@ function indexedIn(branch: string, plans: Plans, env: NodeJS.ProcessEnv): string
   const projects = [...plans.projects].sort(([left], [right]) => (left < right ? -1 : 1));
   for (const [project, rows] of projects)
     if (rows.some((row) => row.branch === branch))
-      return `${branch} is in ${indexIn(join(plansDir(env), project))}, so its row keeps the trail`;
+      return `${branch} is in ${indexIn(localPath(plansDir(env), project))}, so its row keeps the trail`;
 
   return undefined;
 }

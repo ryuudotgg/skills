@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join, sep } from "node:path";
+import { localPath } from "../plans/folders.ts";
 import {
   drainSpool,
   latestRevision,
@@ -17,7 +18,7 @@ type Copy = { key: string; bytes: Uint8Array; digest: string };
 function copiesOf(root: string, keys: readonly string[]): Copy[] {
   return keys.flatMap((key) => {
     try {
-      const bytes = readFileSync(join(root, key));
+      const bytes = readFileSync(localPath(root, key));
       return [{ key, bytes, digest: sha256(bytes) }];
     } catch {
       return [];

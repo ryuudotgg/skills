@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { compareEvents, type Stamp } from "@renga/core";
+import { localPath } from "./folders.ts";
 import { createDurably, readIfPresent, replaceDurably, syncDirectory } from "./index-tsv.ts";
 import { recordConflict } from "./outbox.ts";
 import { stagingName } from "./staging.ts";
@@ -143,9 +144,9 @@ function land(
 ): Outcome {
   const [project = "", folder] = pulled.path.split(sep);
   const name = basename(pulled.path);
-  const target = join(root, pulled.path);
-  const rootCopy = join(root, project, name);
-  const doneCopy = join(root, project, "done", name);
+  const target = localPath(root, pulled.path);
+  const rootCopy = localPath(root, project, name);
+  const doneCopy = localPath(root, project, "done", name);
 
   recoverAsides(store, pulled, rootCopy);
 
