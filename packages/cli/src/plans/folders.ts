@@ -18,12 +18,12 @@ export function folderName(name: unknown): name is string {
   );
 }
 
-function currentFolder(root: string, value: unknown): string {
+function currentFolder(root: string, value: unknown): string | undefined {
   if (folderName(value)) return value;
 
   if (Array.isArray(value) && value.length === 2 && value.every(folderName)) {
     const present = value.filter((name) => lstatSync(join(root, name), { throwIfNoEntry: false }));
-    if (present.length === 1) return present[0]!;
+    return present.length === 1 ? present[0] : undefined;
   }
 
   throw new Error(`cannot determine the current project folder in ${join(root, FOLDER_MAP)}`);
@@ -36,6 +36,10 @@ let cached:
   | undefined;
 
 export function projectFolders(root: string): Folders {
+  return readFolders(root, true);
+}
+
+function readFolders(root: string, retry: boolean): Folders {
   const path = join(root, FOLDER_MAP);
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (!stat) return empty;
@@ -59,6 +63,11 @@ export function projectFolders(root: string): Folders {
   for (const [project, value] of Object.entries(data)) {
     if (Array.isArray(value)) moving = true;
     const folder = currentFolder(root, value);
+    if (folder === undefined) {
+      if (retry) return readFolders(root, false);
+      throw new Error(`cannot determine the current project folder in ${path}`);
+    }
+
     if (!folderName(project)) throw new Error(`invalid project in ${path}`);
     if (folder === project) continue;
 

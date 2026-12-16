@@ -26,8 +26,8 @@ export function projectArguments(
   };
 
   const flag = (name: string, ref = false) => {
-    const index = args.indexOf(name);
-    if (index !== -1) (ref ? references : resolve)(index + 1);
+    for (let index = 0; index < args.length; index++)
+      if (args[index] === name) (ref ? references : resolve)(++index);
   };
 
   if (area === "plans" && verb === "add") {
@@ -41,9 +41,17 @@ export function projectArguments(
     flag("--resolves", true);
   } else if (
     area === "plans" &&
-    !["chain", "rename", "frontier", "import", "show", "close", "history", "checkout"].includes(
-      verb ?? "",
-    )
+    ![
+      "chain",
+      "rename",
+      "frontier",
+      "import",
+      "show",
+      "close",
+      "history",
+      "checkout",
+      "pin",
+    ].includes(verb ?? "")
   )
     resolve(args.findIndex((arg) => !arg.startsWith("-")));
   else if (area === "brief" || area === "reap") resolve(0);

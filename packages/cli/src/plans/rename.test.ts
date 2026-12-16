@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
   existsSync,
   mkdirSync,
@@ -141,6 +142,29 @@ test("a restore to the old name cannot bootstrap an empty replacement", async ()
   expect(localPath(root, "Other")).toBe(join(root, "Other"));
 });
 
+test("a rename cannot hide a second spelling of the source project", async () => {
+  const twin = join(root, "library");
+  if (!existsSync(twin)) {
+    mkdirSync(twin);
+    writeFileSync(join(twin, "index.tsv"), COLUMNS.join("\t") + "\n");
+    expect(await renameVerb(["Library", "Books", "--dry-run"], "usage", captureIo(env))).toBe(1);
+    renameSync(twin, join(home, "saved"));
+  }
+
+  const store = openStore(join(root, "plans.db"));
+  try {
+    recordView(store, "library/index.tsv");
+  } finally {
+    store.db.close();
+  }
+
+  const io = captureIo(env);
+  expect(await renameVerb(["Library", "Books"], "usage", io)).toBe(1);
+  expect(io.stderr).toContain("library");
+  expect(existsSync(join(root, FOLDER_MAP))).toBe(false);
+  expect(await run("show", "Library", "001")).toBe("first\n");
+});
+
 test("a conflicting remote project can reclaim its name after another move", async () => {
   await run("rename", "Library", "Books");
   const store = openStore(join(root, "plans.db"));
@@ -213,6 +237,30 @@ test("refuses unsafe folders, symlinks, occupied names and retired projects", as
   expect(existsSync(join(root, "Library", "001-book.md"))).toBe(true);
 });
 
+test("a move between the two folder checks resolves the new name", () => {
+  const file = join(root, FOLDER_MAP);
+  const from = join(root, "Library");
+  const to = join(root, "Books");
+  writeFileSync(file, JSON.stringify({ Library: ["Library", "Books"] }));
+
+  const read = fs.lstatSync;
+  const stats = spyOn(fs, "lstatSync").mockImplementation(((path, options) => {
+    const stat = read(path, options);
+    if (path === from && stat) {
+      renameSync(from, to);
+      writeFileSync(file, JSON.stringify({ Library: "Books" }));
+    }
+
+    return stat;
+  }) as typeof fs.lstatSync);
+
+  try {
+    expect(localPath(root, "Library")).toBe(to);
+  } finally {
+    stats.mockRestore();
+  }
+});
+
 test("an interrupted move uses the only existing folder on either side of the rename", () => {
   writeFileSync(join(root, FOLDER_MAP), JSON.stringify({ Library: ["Library", "Books"] }));
   expect(localPath(root, "Library/index.tsv")).toBe(join(root, "Library/index.tsv"));
@@ -241,9 +289,7 @@ test("only project arguments and references use the history name", async () => {
     projectArguments(root, ["issues", "file"], ["Books", "Books", "--from", "Books/001"]),
   ).toEqual(["Library", "Books", "--from", "Library/001"]);
 
-  expect(projectArguments(root, ["recall"], ["Books", "--project", "Books"])).toEqual([
-    "Books",
-    "--project",
-    "Library",
-  ]);
+  expect(
+    projectArguments(root, ["recall"], ["Books", "--project", "Books", "--project", "Books"]),
+  ).toEqual(["Books", "--project", "Library", "--project", "Library"]);
 });

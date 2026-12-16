@@ -6,23 +6,41 @@ import { FOLDER_MAP, folderName, localPath, projectFolders, projectKey } from ".
 import { plansDir, replaceDurably, syncDirectory } from "./index-tsv.ts";
 import { openReadOnly, openStore } from "./store.ts";
 
-function checkDestination(db: Database, root: string, project: string, target: string): void {
+function checkNames(
+  db: Database,
+  root: string,
+  entries: readonly string[],
+  project: string,
+  target: string,
+): void {
+  const destination = target.toLowerCase();
+
   if (
     lstatSync(join(root, target), { throwIfNoEntry: false }) ||
-    readdirSync(root).some((name) => name.toLowerCase() === target.toLowerCase())
+    entries.some((name) => name.toLowerCase() === destination)
   )
     throw new Error(`${join(root, target)} already exists`);
 
   if (target === project) return;
 
-  const taken = db
-    .query(
-      `SELECT 1 FROM views WHERE path = ? COLLATE NOCASE
-     UNION ALL SELECT 1 FROM events WHERE project = ? COLLATE NOCASE LIMIT 1`,
-    )
-    .get(`${target}/index.tsv`, target);
+  const source = project.toLowerCase();
+  const checkSource = (name: string) => {
+    if (name !== project && name.toLowerCase() === source)
+      throw new Error(`renaming ${project} would hide ${name}, which differs only by case`);
+  };
 
-  if (taken) throw new Error(`${target} already has a history`);
+  for (const name of entries) checkSource(name);
+
+  const histories = db.query<{ project: string }, []>(
+    `SELECT DISTINCT project FROM events
+     UNION ALL SELECT substr(path, 1, instr(path, '/') - 1) AS project
+     FROM views WHERE path LIKE '%/index.tsv'`,
+  );
+
+  for (const { project: name } of histories.all()) {
+    checkSource(name);
+    if (name.toLowerCase() === destination) throw new Error(`${target} already has a history`);
+  }
 }
 
 function move(db: Database, root: string, from: string, to: string, dryRun: boolean): string {
@@ -30,7 +48,8 @@ function move(db: Database, root: string, from: string, to: string, dryRun: bool
   const project = projectKey(root, from);
   const current = folders.get(project) ?? project;
   const source = localPath(root, project);
-  if (!readdirSync(root).includes(current) || !lstatSync(source).isDirectory())
+  const entries = readdirSync(root);
+  if (!entries.includes(current) || !lstatSync(source).isDirectory())
     throw new Error(`no project directory at ${source}`);
 
   const view = db.query("SELECT pending FROM views WHERE path = ?").get(`${project}/index.tsv`) as {
@@ -54,7 +73,7 @@ function move(db: Database, root: string, from: string, to: string, dryRun: bool
 
   if (current.toLowerCase() === to.toLowerCase()) throw new Error("choose a different folder name");
 
-  checkDestination(db, root, project, to);
+  checkNames(db, root, entries, project, to);
   const target = join(root, to);
   if (dryRun) return `would move ${source} to ${target} (history ${project})`;
 
