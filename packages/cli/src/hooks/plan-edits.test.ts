@@ -14,6 +14,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { COLUMNS, LOG_HEADER } from "@renga/core";
 import { createPlugin } from "../../../../skills/playbook/opencode/plugin.ts";
+import { captureIo } from "../test/fixtures.ts";
+import { renameVerb } from "../plans/rename.ts";
 import { importStore } from "../plans/import.ts";
 import { recordWorkingCopies } from "../plans/commit.ts";
 import {
@@ -202,6 +204,26 @@ test("every guarded edit of a plan file adds one revision in each host", async (
 
   const lines = await history(env);
   expect(lines.slice(1).map((line) => line[1])).toEqual(texts.map((text) => sha256(text)));
+});
+
+test("a stale path in a patch does not discard edits under the renamed folder", async () => {
+  const { env, plan, root } = await fixture();
+  expect(await renameVerb(["Skills", "Books"], "usage", captureIo(env))).toBe(0);
+
+  const current = join(root, "Books", "007-seven.md");
+  const text = "saved under the new name\n";
+  writeFileSync(current, text);
+  const command = `*** Begin Patch
+*** Add File: ${plan}
++stale
+*** Add File: ${current}
++${text.trimEnd()}
+*** End Patch`;
+
+  await recordPlanEdits({ tool_name: "apply_patch", tool_input: { command }, cwd: root }, env);
+  const lines = await history(env);
+  expect(lines).toHaveLength(2);
+  expect(lines[1]![1]).toBe(sha256(text));
 });
 
 test("the second patch on one command line records its plan revision", async () => {

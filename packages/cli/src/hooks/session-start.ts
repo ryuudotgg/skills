@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type IndexRow, inInbox, issuesByRef, type TrailEntry } from "@renga/core";
+import { localPath } from "../plans/folders.ts";
 import { readDelivery } from "../delivery.ts";
 import { readStaleMarks } from "../plans/leases.ts";
 import { learnCheckout } from "../plans/machine.ts";
@@ -145,7 +146,7 @@ async function collect(lines: string[], ctx: Context): Promise<void> {
     ["TODO", "DOING", "BLOCKED", "REVIEW"].includes(row.status),
   ).length;
 
-  lines.push(`${plansDir}/${project}: ${open} open. Run /plans for the frontier.`);
+  lines.push(`${localPath(plansDir, project)}: ${open} open. Run /plans for the frontier.`);
 
   if (inbox > 0) lines.push(`Inbox: ${inbox} open, run renga issues list ${project}`);
   if (trail.length) lines.push("Recent trail:", ...trail.map((entry) => entry.line));

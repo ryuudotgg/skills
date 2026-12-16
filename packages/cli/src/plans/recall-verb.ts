@@ -1,6 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { flatten } from "@renga/core";
+import { localPath, listedProject, projectFolders } from "./folders.ts";
 import type { Io } from "../io.ts";
 import { asciiLower } from "../project.ts";
 import { openPlansStore } from "./commit.ts";
@@ -67,14 +68,17 @@ function names(directory: string): string[] {
 }
 
 function projectsIn(root: string): string[] {
-  return names(root).filter(
-    (name) =>
-      !name.startsWith(".") && statSync(join(root, name), { throwIfNoEntry: false })?.isDirectory(),
-  );
+  return names(root)
+    .filter(
+      (name) =>
+        !name.startsWith(".") &&
+        statSync(join(root, name), { throwIfNoEntry: false })?.isDirectory(),
+    )
+    .flatMap((name) => listedProject(root, name));
 }
 
 function workingCopies(root: string, project: string): string[] {
-  const directory = join(root, project);
+  const directory = localPath(root, project);
   const done = join(directory, "done");
   return [
     ...names(directory)
@@ -222,8 +226,16 @@ export async function recallVerb(args: readonly string[], usage: string, io: Io)
     return refuse(io, `cannot read ${target}: ${reason}`);
   }
 
-  for (const hit of hits.slice(0, request.limit))
-    io.out(`${request.json ? json(hit) : line(hit)}\n`);
+  const folders = projectFolders(root);
+  for (const hit of hits.slice(0, request.limit)) {
+    const folder = folders.get(hit.project);
+    const shown =
+      folder && hit.path.startsWith(hit.project + "/")
+        ? { ...hit, path: folder + hit.path.slice(hit.project.length) }
+        : hit;
+
+    io.out(`${request.json ? json(shown) : line(shown)}\n`);
+  }
 
   return 0;
 }

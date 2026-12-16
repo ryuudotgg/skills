@@ -3,6 +3,7 @@ import { existsSync, linkSync, lstatSync, realpathSync, rmSync, writeFileSync } 
 import { hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { HEARTBEAT, leasePlan, MOVED, projectPolicy, type IndexRow, type Moved } from "@renga/core";
+import { localPath } from "./folders.ts";
 import type { MoveHub, MoveIo, Party } from "../hub/move.ts";
 import type { Io } from "../io.ts";
 import { withLock } from "../lock.ts";
@@ -356,7 +357,7 @@ async function move(project: string, id: string, to: Destination, io: MoveIo): P
 
     const base = await baseOf(checkout, branch, io);
 
-    const resume = join(root, project, `.resume-${id}.md`);
+    const resume = localPath(root, project, `.resume-${id}.md`);
     if (plan.heldBy !== undefined) refuse(`${id} is held by ${plan.heldBy}`);
     if (!existsSync(resume)) refuse(`${resume} is missing, write the resume note first`);
 

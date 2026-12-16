@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname } from "node:path";
 import { parseTime } from "@renga/core";
+import { localPath, projectKey } from "./folders.ts";
 import type { Io } from "../io.ts";
 import { isCtxSlug } from "./batch.ts";
 import { createDurably, decodeUtf8, plansDir, projectDir, readIfPresent } from "./index-tsv.ts";
@@ -45,13 +46,13 @@ function diskCopies(root: string, copies: Copies): string[] {
   return copies.folders.flatMap((folder) => {
     let names: string[];
     try {
-      names = readdirSync(join(root, folder));
+      names = readdirSync(localPath(root, folder));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw error;
     }
 
-    return names.filter(copies.matches).map((name) => join(root, folder, name));
+    return names.filter(copies.matches).map((name) => localPath(root, folder, name));
   });
 }
 
@@ -86,12 +87,12 @@ async function readRevisions(
   return read.value;
 }
 
-function parseKey(args: readonly string[]): { project: string; key: string } | undefined {
+function parseKey(args: readonly string[], io: Io): { project: string; key: string } | undefined {
   const [project, key] = args;
   if (!project || !key || args.length !== 2) return undefined;
   if (!/^[0-9]{3}$/.test(key) && !isCtxSlug(key)) return undefined;
 
-  return { project, key };
+  return { project: projectKey(plansDir(io.env), project), key };
 }
 
 function refuse(io: Io, verb: string, reason: string): number {
@@ -121,7 +122,7 @@ function newestConflict(store: Store, project: string, key: string): Conflict | 
 }
 
 async function showConflict(args: readonly string[], text: string, io: Io): Promise<number> {
-  const parsed = parseKey(args);
+  const parsed = parseKey(args, io);
   if (!parsed) return usage(io, text);
 
   try {
@@ -158,7 +159,7 @@ export async function showVerb(args: readonly string[], text: string, io: Io): P
   const at = args.indexOf("--at");
   const time = at < 0 ? undefined : args[at + 1];
   const rest = at < 0 ? args : args.filter((_, index) => index !== at && index !== at + 1);
-  const parsed = parseKey(rest);
+  const parsed = parseKey(rest, io);
   if (!parsed || (at >= 0 && time === undefined)) return usage(io, text);
 
   const until = time === undefined ? Infinity : parseTime(time);
@@ -186,7 +187,7 @@ export async function showVerb(args: readonly string[], text: string, io: Io): P
 }
 
 export async function historyVerb(args: readonly string[], text: string, io: Io): Promise<number> {
-  const parsed = parseKey(args);
+  const parsed = parseKey(args, io);
   if (!parsed) return usage(io, text);
 
   const read = await readRevisions(parsed.project, parsed.key, io);
@@ -243,7 +244,7 @@ function restoreNewest(store: Store, root: string, key: string, copies: Copies):
   const entry = storedCopies(store, copies).at(-1);
   if (!entry) return { refusal: `no revisions of ${key} in ${copies.folders[0]}` };
 
-  const path = join(root, entry.path);
+  const path = localPath(root, entry.path);
   try {
     const elsewhere = diskCopies(root, copies).filter((copy) => copy !== path);
     if (elsewhere.length > 0)
@@ -265,7 +266,7 @@ function restoreNewest(store: Store, root: string, key: string, copies: Copies):
 }
 
 export async function checkoutVerb(args: readonly string[], text: string, io: Io): Promise<number> {
-  const parsed = parseKey(args);
+  const parsed = parseKey(args, io);
   if (!parsed) return usage(io, text);
 
   try {

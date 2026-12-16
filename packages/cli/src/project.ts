@@ -1,5 +1,6 @@
 import { readdirSync, statSync } from "node:fs";
 import { basename, dirname } from "node:path";
+import { listedProject, localPath, projectKey } from "./plans/folders.ts";
 import { formerKey } from "./former.ts";
 import { processIo, type Io } from "./io.ts";
 import { plansDir } from "./plans/paths.ts";
@@ -223,21 +224,21 @@ export function answersAmong(
 }
 
 export function projectDirectories(plansDir: string, names: readonly Name[]): string[] {
-  const wanted = new Set(names.map(({ name }) => asciiLower(name)));
+  const wanted = new Set(names.map(({ name }) => asciiLower(projectKey(plansDir, name))));
   if (wanted.size === 0) return [];
 
   let entries: string[];
   try {
-    entries = readdirSync(plansDir).filter(
-      (name) => !name.startsWith(".") && wanted.has(asciiLower(name)),
-    );
+    entries = readdirSync(plansDir)
+      .flatMap((name) => listedProject(plansDir, name))
+      .filter((name) => !name.startsWith(".") && wanted.has(asciiLower(name)));
   } catch {
     return [];
   }
 
   return entries.filter((name) => {
     try {
-      return statSync(`${plansDir}/${name}`).isDirectory();
+      return statSync(localPath(plansDir, name)).isDirectory();
     } catch {
       return false;
     }
@@ -357,9 +358,14 @@ export async function answersFor(
   readGit: ReadGit,
   projects?: readonly string[],
 ): Promise<Answer[]> {
-  const directories = projectDirectories(plansDir, checkout.names);
-  const found = answersAmong(checkout.names, projects ?? directories, directories);
-  const pinned = checkout.names.some(
+  const names = checkout.names.map(({ step, name }) => ({
+    step,
+    name: projectKey(plansDir, name),
+  }));
+
+  const directories = projectDirectories(plansDir, names);
+  const found = answersAmong(names, projects ?? directories, directories);
+  const pinned = names.some(
     ({ step, name }) =>
       step === "pin" && directories.some((directory) => asciiLower(directory) === asciiLower(name)),
   );
@@ -378,10 +384,15 @@ export async function checkoutIs(
   const checkout = await readCheckout(cwd, false, io);
   if (!checkout.inside) return `not inside a git repository, not a checkout of ${project}`;
 
-  const wanted = asciiLower(project);
-  const pins = checkout.names.filter(({ step }) => step === "pin");
+  const wanted = asciiLower(projectKey(plansDir(io.env), project));
+  const names = checkout.names.map(({ step, name }) => ({
+    step,
+    name: projectKey(plansDir(io.env), name),
+  }));
+
+  const pins = names.filter(({ step }) => step === "pin");
   const pin = answersAmong(pins, projectDirectories(plansDir(io.env), pins))[0]?.project;
-  const passes = checkout.names.some(({ step, name }) =>
+  const passes = names.some(({ step, name }) =>
     step === "pin"
       ? pin !== undefined && asciiLower(pin) === wanted
       : (step === "folder" || pin === undefined) && asciiLower(name) === wanted,

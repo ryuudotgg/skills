@@ -1,6 +1,8 @@
 import { breakLease, pinPlans } from "../hub/plan-leases.ts";
 import { PIN_DEFAULT } from "../hub/leases.ts";
 import type { Io } from "../io.ts";
+import { projectKey } from "./folders.ts";
+import { plansDir } from "./paths.ts";
 
 export async function pinVerb(args: readonly string[], usage: string, io: Io): Promise<number> {
   const ids: string[] = [];
@@ -15,12 +17,13 @@ export async function pinVerb(args: readonly string[], usage: string, io: Io): P
     } else ids.push(arg);
   }
 
-  const [project, ...plans] = ids;
-  if (project === undefined || plans.length === 0) {
+  const [name, ...plans] = ids;
+  if (name === undefined || plans.length === 0) {
     io.err(`usage: ${usage}\n`);
     return 2;
   }
 
+  const project = projectKey(plansDir(io.env), name);
   const lines = await pinPlans(project, plans, lasts ?? PIN_DEFAULT, io.env);
   for (const { line } of lines) io.out(`${line}\n`);
   return lines.every((line) => line.ok) ? 0 : 1;

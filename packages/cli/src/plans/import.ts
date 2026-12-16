@@ -10,8 +10,9 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { formatRow, type IndexRow, renderTrail, rowKey, type TrailEntry } from "@renga/core";
+import { localPath, listedProject, storedPath } from "./folders.ts";
 import { isDirectory, isFile, type Io } from "../io.ts";
 import { withLock } from "../lock.ts";
 import {
@@ -90,14 +91,15 @@ function workingCopies(root: string, project: string): WorkingCopy[] {
   ];
 
   return folders.flatMap(({ folder, pattern }) => {
-    if (!isDirectory(join(root, folder))) return [];
+    const directory = localPath(root, folder);
+    if (!isDirectory(directory)) return [];
 
-    return readdirSync(join(root, folder))
-      .filter((name) => pattern(name) && isFile(join(root, folder, name)))
+    return readdirSync(directory)
+      .filter((name) => pattern(name) && isFile(join(directory, name)))
       .sort()
       .map((name) => {
         const path = join(folder, name);
-        const bytes = readBytes(join(root, path));
+        const bytes = readBytes(join(directory, name));
         return { project, path, bytes, sha256: sha256(bytes) };
       });
   });
@@ -106,12 +108,13 @@ function workingCopies(root: string, project: string): WorkingCopy[] {
 function readSnapshot(root: string): Snapshot {
   const projects = readdirSync(root)
     .filter((name) => !name.startsWith(".") && isDirectory(join(root, name)))
+    .flatMap((name) => listedProject(root, name))
     .sort();
 
   const indexes = projects
-    .filter((project) => isView(indexIn(join(root, project))))
+    .filter((project) => isView(indexIn(localPath(root, project))))
     .map((project) => {
-      const path = indexIn(join(root, project));
+      const path = indexIn(localPath(root, project));
       const text = readText(path);
       return { project, path, text, rows: parseIndexText(text) };
     });
@@ -200,7 +203,7 @@ function importFiles(store: Store, files: readonly WorkingCopy[]): number {
 
 function roundTrip(store: Store, snapshot: Snapshot, recorded: readonly string[] = []): void {
   for (const view of [...snapshot.indexes, ...(snapshot.trail ? [snapshot.trail] : [])]) {
-    const path = relative(snapshot.root, view.path);
+    const path = storedPath(snapshot.root, view.path);
     const rendered = renderView(store, path);
     if (rendered !== view.text) {
       const known = recorded.includes(path);
@@ -213,11 +216,11 @@ function roundTrip(store: Store, snapshot: Snapshot, recorded: readonly string[]
 
 function importViews(store: Store, snapshot: Snapshot): void {
   const present = [...snapshot.indexes, ...(snapshot.trail ? [snapshot.trail] : [])].map((view) =>
-    relative(snapshot.root, view.path),
+    storedPath(snapshot.root, view.path),
   );
 
   for (const path of importedViews(store)) {
-    const absolute = join(snapshot.root, path);
+    const absolute = localPath(snapshot.root, path);
     if (present.includes(path) || !isDirectory(dirname(absolute))) continue;
     throw new Refusal(`${absolute} is missing, the store imported it`);
   }
@@ -227,7 +230,7 @@ function importViews(store: Store, snapshot: Snapshot): void {
 
 function recordHashes(store: Store, snapshot: Snapshot): void {
   for (const view of [...snapshot.indexes, ...(snapshot.trail ? [snapshot.trail] : [])])
-    publishedView(store, relative(snapshot.root, view.path), sha256(view.text));
+    publishedView(store, storedPath(snapshot.root, view.path), sha256(view.text));
 }
 
 export const MOVE_ASIDE =
@@ -237,7 +240,7 @@ function unfinishedWrites(store: Store, snapshot: Snapshot): void {
   const views = [...snapshot.indexes, ...(snapshot.trail ? [snapshot.trail] : [])];
   const pending = new Set(pendingViews(store));
   for (const view of views) {
-    const path = relative(snapshot.root, view.path);
+    const path = storedPath(snapshot.root, view.path);
     if (!pending.has(path)) continue;
     if (view.text === renderView(store, path)) continue;
 
@@ -277,7 +280,7 @@ export function createView(path: string, text: string, check: () => void): void 
 
 function restoreMissing(store: Store, root: string): void {
   for (const path of importedViews(store)) {
-    const absolute = join(root, path);
+    const absolute = localPath(root, path);
     if (!isDirectory(dirname(absolute)) || isFile(absolute)) continue;
 
     const changed = new Refusal(`${absolute} changed during the import, run it again`);

@@ -186,6 +186,7 @@ export const plans: Area = {
         return scheduleVerb(args, this.usage, processIo());
       },
     },
+    verb("dir", "renga plans dir <Project>", ["<path>"], "dirVerb", true),
     verb(
       "frontier",
       "renga plans frontier [--next | --stacks-on <id>] [--at <time>] [Project]",
@@ -230,6 +231,19 @@ export const plans: Area = {
     {
       ...verb("log", "renga plans log <Project> <id> <event> [detail]", [], "logVerb", true),
       sync: true,
+    },
+    {
+      name: ["plans", "rename"],
+      allow: false,
+      usage: "renga plans rename <Project> <folder> [--dry-run]",
+      grammar: [
+        "would move <from> to <to> (history <Project>)",
+        "moved <from> to <to> (history <Project>)",
+      ],
+      async run(args) {
+        const { renameVerb } = await import("../plans/rename.ts");
+        return renameVerb(args, this.usage, processIo());
+      },
     },
     {
       name: ["plans", "import"],

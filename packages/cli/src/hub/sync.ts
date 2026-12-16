@@ -12,6 +12,7 @@ import {
   type Id,
   type TranscriptRecord,
 } from "@renga/core";
+import { localPath } from "../plans/folders.ts";
 import { tryLock } from "../lock.ts";
 import { MISSING, type Tailnet } from "./tailscale.ts";
 import { Refusal } from "../plans/import.ts";
@@ -459,12 +460,12 @@ function copiesIn(store: Store, root: string): string[] {
   };
 
   return projectsOf(store, root).flatMap((project) => [
-    ...names(join(root, project))
+    ...names(localPath(root, project))
       .filter((name) => PLAN_FILE.test(name) || CTX_FILE.test(name))
-      .map((name) => join(root, project, name)),
-    ...names(join(root, project, "done"))
+      .map((name) => localPath(root, project, name)),
+    ...names(localPath(root, project, "done"))
       .filter((name) => PLAN_FILE.test(name))
-      .map((name) => join(root, project, "done", name)),
+      .map((name) => localPath(root, project, "done", name)),
   ]);
 }
 

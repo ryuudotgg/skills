@@ -1,6 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { resolve } from "node:path";
 import { plans } from "../areas/plans.ts";
-import { capture, envOf } from "../test/hub-checkout.ts";
+import { capture, envOf, holderOf, must } from "../test/hub-checkout.ts";
 import { DAY, enrolledPair, hub, runCleanup } from "../test/hub-machines.ts";
 import { leaseBreakVerb, pinVerb } from "./lease-verbs.ts";
 
@@ -57,6 +58,18 @@ test("pin refuses a lease over 30 days before it looks for a hub", async () => {
   expect(await pinVerb(["Skills", "002", "--for", "31d"], pinUsage, io)).toBe(1);
   expect(out.join("")).toBe("pin 002 refused: at most 30d\n");
   expect(err).toEqual([]);
+});
+
+test("pin accepts a leading duration and leases the original project after a rename", async () => {
+  const fixture = await hub();
+  const { a } = await enrolledPair(fixture);
+  const env = envOf(a, fixture);
+  const cli = [process.execPath, resolve(import.meta.dir, "../cli.ts"), "plans"];
+
+  await must([...cli, "rename", "Skills", "Books"], a.root, env);
+  const line = await must([...cli, "pin", "--for", "1h", "Books", "001"], a.root, env);
+  expect(line).toStartWith("pinned 001 until ");
+  expect(await holderOf(a, fixture.url, "001")).toBeDefined();
 });
 
 test("pin takes a seven day lease by default, and lease break refuses a plan nobody holds", async () => {

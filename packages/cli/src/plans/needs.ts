@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { lacking, meets, planNeeds, type IndexRow } from "@renga/core";
+import { localPath } from "./folders.ts";
 import { recordWorkingCopies } from "./commit.ts";
 import { plansDir } from "./index-tsv.ts";
 import { newestFacts, otherMachineFacts } from "./machine.ts";
@@ -52,7 +53,7 @@ export async function readNeeds(
   try {
     copies = await recordWorkingCopies(
       root,
-      paths.map((path) => join(root, path)),
+      paths.map((path) => localPath(root, path)),
     );
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -63,7 +64,7 @@ export async function readNeeds(
     own: newestFacts(store),
     others: otherMachineFacts(store),
     texts: paths.map((path): RevisionText => {
-      const copy = copies.get(join(root, path));
+      const copy = copies.get(localPath(root, path));
       return copy ? { kind: "bytes", bytes: copy } : latestRevisionText(store, path);
     }),
   }));

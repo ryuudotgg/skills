@@ -9,9 +9,13 @@ export async function recordPlanEdits(
 ): Promise<void> {
   try {
     const root = resolve(plansDir(env));
-    const keys = new Set(
-      parsePayload(payload).paths.flatMap((path) => workingCopyKey(root, resolve(path)) ?? []),
-    );
+    const keys = new Set<string>();
+    for (const path of parsePayload(payload).paths) {
+      try {
+        const key = workingCopyKey(root, resolve(path));
+        if (key) keys.add(key);
+      } catch {}
+    }
 
     if (keys.size === 0) return;
 
