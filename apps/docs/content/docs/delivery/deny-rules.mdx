@@ -29,7 +29,9 @@ Keep that deny in hands-off mode.
 
 ## Installer and settings guards
 
-Agents can no longer run the installer, including in this repository. Run `./install.sh` yourself in your terminal. Tests still reach it through `bun test`; reading `install.sh` and searching for `install` stay allowed.
+If the installer group is set to deny, [setup in chat](https://github.com/ryuudotgg/skills#set-up-with-an-agent) gives you the command to run in your own terminal. Confirmation in chat never overrides that rule.
+
+The installer group still allows reading `install.sh`, searching for `install` and testing through `bun test`.
 
 Editing Claude's `settings.json` prompts even in bypassPermissions. Approve an edit you requested before the agent applies it.
 

@@ -1543,6 +1543,11 @@ test("managed prs writes owned Codex rules, names skipped entries and reruns byt
   expect(text).not.toContain('["gh", "pr", "comment"]');
   expect(text).toContain('"--force-with-lease"');
   expect(text).toContain('"skills/playbook/bin/renga"');
+  expect(text).toContain(
+    '["curl", "-fsSL", "https://renga.ryuu.gg/install"], decision = "forbidden"',
+  );
+
+  expect(text).toContain('"renga"], ["install", "update"]], decision = "forbidden"');
 
   expect(first.stdout).toContain("codex  merge add forbidden\n");
   expect(first.stdout).toContain(`codex  ${value.rules} (restart Codex to load the rules)\n`);
@@ -1565,6 +1570,11 @@ test("managed prs writes owned Codex rules, names skipped entries and reruns byt
     "forbidden",
   );
 
+  expect(execpolicy(value.rules, "curl", "-fsSL", "https://renga.ryuu.gg/install")).toBe(
+    "forbidden",
+  );
+
+  expect(execpolicy(value.rules, "renga", "install", "--agents", "codex,claude")).toBe("forbidden");
   expect(execpolicy(value.rules, "skills/playbook/bin/renga", "install")).toBe("forbidden");
   expect(execpolicy(value.rules, "skills/playbook/bin/renga", "update")).toBe("forbidden");
   expect(execpolicy(value.rules, "git", "push", "origin", "feat/x")).toBe("none");

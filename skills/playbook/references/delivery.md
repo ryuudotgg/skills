@@ -103,6 +103,10 @@ The same rules bind a reply a reviewer's extension posts, except the hand over b
 
 Hand each draft over as its thread URL on one line, then the draft alone in a fenced block with the info string `text`, so the operator copies it as is. Never a blockquote. Inside the block, write no backtick and no path shaped token: a word with a slash and a dotted file name, or one starting with `~` or `/`. The operator's chat renders those as links to files on this machine, even in inline code, so name the code by what it does and point at the commit sha instead. The Stop hook's reply guard blocks a reply that breaks this.
 
+## Setup from chat
+
+In either delivery mode, only the lead may run the command in the [agent setup instructions](../../../README.md#agent-setup-instructions) on the operator's computer. Each confirmation of the apps and changes in chat covers one run. Host restrictions still apply. Leave trust decisions to the operator.
+
 ## Never, in either mode
 
 - Merge, by any command.
@@ -111,7 +115,7 @@ Hand each draft over as its thread URL on one line, then the draft alone in a fe
 - Resolve a review thread. The one exception is a reviewer thread that a pushed commit fixed or a posted reply answered, resolved in prs mode by that reviewer's extension.
 - Comment, review or reply on a PR or issue. The exceptions, both posted in prs mode by an active reviewer's extension: a comment whose whole body is that reviewer's trigger (`@greptileai` for Greptile), under its review budget, and a reply in a reviewer thread, through `bin/renga review reply`.
 - Commit, push or post from a delegate.
-- Set `RENGA_CONF`, write `~/.agents/renga.conf`, or run the installer through `https://renga.ryuu.gg/install`, `install.sh`, `renga install`, `renga update` or a `renga relocate` of the Renga checkout, which reruns it. The operator owns the config and runs the installer.
+- Set `RENGA_CONF` or edit the operator's Renga settings directly. Outside [setup from chat](#setup-from-chat), leave all installer runs to the operator. This includes `install.sh`, `renga install`, `renga update` and relocating the Renga checkout.
 - Write a `renga.*` git config value, by any command or by editing a config file, in any letter case. Reviewer settings are the operator's.
 
 ## The deny set

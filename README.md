@@ -46,20 +46,21 @@ git clone https://github.com/ryuudotgg/skills && cd skills && ./install.sh
 
 ### Set up with an agent
 
-Paste this into your chat.
+Paste this into your chat. Your agent asks before it runs setup on your computer. You decide which checks to trust in Codex.
 
 ```text
-Help me set up Renga using these instructions.
+Set up Renga for me using these instructions.
 https://github.com/ryuudotgg/skills#agent-setup-instructions
-Explain the changes in plain language and give me one command to run.
+Explain what will change and wait for my confirmation before you run setup.
 ```
 
 #### Agent setup instructions
 
-1. Offer any combination of Codex, Claude Code and OpenCode in one question. Select all three for a first install. For an existing install, check `INSTALL_AGENTS` in [Renga's settings](https://renga.ryuu.gg/reference/configuration#installer). Start with the saved choice or, on older installs without one, the apps already present. If you can't check locally, ask in the same question whether Renga is installed and which apps to use.
-2. Keep the explanation short. Renga adds planning tools and checks that can stop risky commands. It remembers the selection and keeps personal settings. On a first install, the person handles commits and publishing. Show file paths, setting names and other technical details only on request.
-3. Give them one command to run in their terminal. Keep only the chosen names in the example below. For an existing install, use `renga install --agents` with the same list. Never run setup, edit settings or approve checks for them.
-4. Tell them to follow the steps their terminal shows. If they want help or confirmation, ask for just the final summary or error message. Confirm success only if the summary says Renga is installed or already set up. Mention only the steps it lists for their apps.
+1. Offer any combination of Codex, Claude Code and OpenCode in one question. If you find [Renga's settings](https://renga.ryuu.gg/reference/configuration#installer) or its installed playbook, start with `INSTALL_AGENTS` or, if unset, the apps already present. For a first install, select all three. If you can't tell, ask in the same question whether Renga is installed.
+2. Name the chosen apps. Explain briefly that Renga adds planning tools and checks that can stop risky commands across their projects. It saves the selection and keeps personal settings. On a first install, setup downloads Renga and leaves commits and publishing to them. On a rerun, unchecking an app leaves its existing setup in place. Show paths and technical details only on request.
+3. Ask "Should I set up Renga now?" Wait for an explicit yes in chat. App choices and tool permissions alone don't count. Confirm again for a changed list or a retry. If they decline in chat or at a permission prompt, stop.
+4. Run one noninteractive command on their computer. For a first install, use the command below. For an existing install, use `renga install --agents` with the same comma-separated list. Pass only the chosen names from `codex`, `claude` and `opencode`. If you lack local access or a rule or sandbox blocks setup, explain why and give them the command to run in their terminal. Never bypass a rule, edit settings or approve prompts for them.
+5. Check the exit status and report. Without a terminal, look for the `mode` line and any changes. A failed download, missing report or skipped app integration needs attention even on exit zero. Explain what didn't finish in plain language. If `renga` isn't found, offer [setup help](https://renga.ryuu.gg/getting-started#setup-help). On success, confirm setup and give only the app steps shown. Skip optional shell notices. If Codex mentions `/hooks`, tell them to review the checks and approve only those they trust.
 
 ```sh
 curl -fsSL https://renga.ryuu.gg/install | sh -s -- --agents codex,claude,opencode

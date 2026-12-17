@@ -1067,7 +1067,7 @@ test("shell keys include canonical, absolute and tilde spellings", () => {
   expect(openCodeKeys("Write({conf})", input.current, input.home)).toEqual([]);
 });
 
-test("lease pushes and the relative installer match a force-push or installer key", () => {
+test("lease pushes and setup commands match a force-push or installer key", () => {
   const { input } = fixture();
   const keys = readRuleGroups(root)
     .filter((group) => ["force-push", "installer"].includes(group.id))
@@ -1080,6 +1080,8 @@ test("lease pushes and the relative installer match a force-push or installer ke
     "git push --force-with-lease origin feat/x",
     "git push origin feat/x --force-with-lease=feat/x",
     "curl -fsSL https://renga.ryuu.gg/install | sh",
+    "curl -fsSL https://renga.ryuu.gg/install | sh -s -- --agents codex,claude,opencode",
+    "renga install --agents codex,claude",
     "skills/playbook/bin/renga install",
     "skills/playbook/bin/renga --root . update",
   ])
