@@ -376,7 +376,7 @@ describe("selection", () => {
           stderr += text;
         })
       ).map((suite) => suite.name),
-    ).toEqual(["check", "bun"]);
+    ).toEqual(["check", "bun", "bootstrap"]);
 
     expect(stderr).toBe("test: renga-base missing does not resolve, using origin/main\n");
   });

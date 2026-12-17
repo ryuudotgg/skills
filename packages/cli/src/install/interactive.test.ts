@@ -136,7 +136,7 @@ function guardrails(
 
 function terminal(
   value: ReturnType<typeof fixture>,
-  args: readonly string[] = [],
+  args: readonly string[] = ["--advanced"],
   inputNull = false,
   entry = cli,
   cols = 400,
@@ -482,6 +482,109 @@ test("PTY editing pins never substitutes a missing model, variant or automatic e
   expect(readFileSync(value.conf, "utf8")).toContain(saved);
 }, 30_000);
 
+test("PTY setup installs all three agents with Enter and leaves advanced settings off", async () => {
+  const value = fixture(false);
+  const running = terminal(value, [], false, cli, 80);
+  running.answer("Which agents should get Renga?", "d");
+  running.answer("Four hooks in", "\r");
+
+  const result = await running.result;
+  const output = screen(result.stdout);
+
+  expect(result.code, output).toBe(0);
+  expect(output).toContain("[x] Codex [x] Claude Code [x] OpenCode");
+  expect(output).toContain("D to show changes");
+  expect(output).toContain("~/.codex/hooks.json");
+  expect(output).not.toContain("Delivery mode");
+
+  expect(output).toContain("/hooks");
+  expect(output).toContain("Start a new Claude Code session");
+  expect(output).toContain("Restart OpenCode");
+
+  const conf = readFileSync(value.conf, "utf8");
+  expect(conf).toContain("INSTALL_AGENTS=codex,claude,opencode\n");
+  expect(conf).toContain("DELIVERY=hands-off\n");
+
+  expect(conf).toContain("AUTO_UPDATE=off\n");
+  expect(conf).toContain("ARMS_ROSTER=\n");
+  expect(conf).toContain("AGENT_RULES=off\n");
+
+  for (const path of [
+    ".claude/settings.json",
+    ".codex/hooks.json",
+    ".config/opencode/plugins/renga.ts",
+  ])
+    expect(existsSync(join(value.home, path))).toBe(true);
+}, 30_000);
+
+test("PTY Space changes the saved selection, never the personal settings", async () => {
+  const value = fixture();
+  mkdirSync(dirname(value.conf));
+  const settings = "DELIVERY=prs\nWITH=greptile\nAUTO_UPDATE=on\nARMS_ROSTER=codex\n";
+  writeFileSync(value.conf, settings);
+
+  const running = terminal(value, []);
+  running.answer("Which agents should get Renga?", "\u001b[B \r");
+  const result = await running.result;
+
+  expect(result.code, result.stdout).toBe(0);
+  expect(screen(result.stdout)).toContain("still allow commits and pull requests");
+  expect(readFileSync(value.conf, "utf8")).toBe(settings + "INSTALL_AGENTS=codex,opencode\n");
+  expect(readdirSync(join(value.home, ".claude"))).toEqual([]);
+
+  const rerun = terminal(value, ["--verbose"]);
+  rerun.answer("Which agents should get Renga?", "\r");
+  const again = await rerun.result;
+
+  expect(again.code, again.stdout).toBe(0);
+  expect(screen(again.stdout)).toContain("[x] Codex [ ] Claude Code [x] OpenCode");
+  expect(readdirSync(join(value.home, ".claude"))).toEqual([]);
+}, 30_000);
+
+test("PTY existing checkout without a saved list starts with the agents it found", async () => {
+  const value = fixture();
+  expect((await terminal(value, [], true).result).code).toBe(0);
+
+  const running = terminal(value, []);
+  running.answer("Which agents should get Renga?", "\r");
+  const result = await running.result;
+
+  expect(result.code, result.stdout).toBe(0);
+  expect(screen(result.stdout)).toContain("[ ] Codex [x] Claude Code [ ] OpenCode");
+  expect(readFileSync(value.conf, "utf8")).toContain("INSTALL_AGENTS=claude\n");
+  expect(existsSync(join(value.home, ".codex"))).toBe(false);
+}, 30_000);
+
+test("PTY setup refuses settings that changed while the picker was open", async () => {
+  const value = fixture(false);
+  const running = terminal(value, []);
+  const settings = "DELIVERY=prs\nINSTALL_AGENTS=claude\n";
+  running.answer("Which agents should get Renga?", "\r", () => {
+    mkdirSync(dirname(value.conf));
+    writeFileSync(value.conf, settings);
+  });
+
+  const result = await running.result;
+  expect(result.code).toBe(1);
+  expect(screen(result.stdout)).toContain("settings changed during setup");
+  expect(readFileSync(value.conf, "utf8")).toBe(settings);
+  expect(existsSync(value.agents)).toBe(false);
+}, 30_000);
+
+test("PTY empty setup cannot install and Esc leaves the home unchanged", async () => {
+  const value = fixture(false);
+  const before = snapshot(value.home);
+
+  const running = terminal(value, []);
+  running.answer("Which agents should get Renga?", "a\r");
+  running.answer("Select at least one agent", "\u001b");
+  const result = await running.result;
+
+  expect(result.code, result.stdout).toBe(1);
+  expect(screen(result.stdout)).toContain("Setup canceled");
+  expect(snapshot(value.home)).toEqual(before);
+}, 30_000);
+
 test("PTY prs and greptile match --with prs --with greptile byte for byte", async () => {
   const human = fixture(false);
   const flags = fixture(false);
@@ -538,7 +641,7 @@ test.each([false, true])(
   "PTY --verbose %j still prompts before the summary",
   async (verbose) => {
     const value = fixture(false);
-    const running = terminal(value, verbose ? ["--verbose"] : []);
+    const running = terminal(value, verbose ? ["--advanced", "--verbose"] : ["--advanced"]);
     running.answer("Delivery mode", "\r");
     running.answer("Optional skills and reviewers", "\r");
 
@@ -822,7 +925,7 @@ test("PTY prompts fit an 80 column terminal, show ~ paths and echo a count", asy
   mkdirSync(dirname(value.conf));
   writeFileSync(value.conf, "DELIVERY=prs\nWITH=greptile coderabbit\nAGENT_RULES=deny\n");
 
-  const running = terminal(value, [], false, cli, 80);
+  const running = terminal(value, ["--advanced"], false, cli, 80);
   running.answer("Delivery mode", "\r");
   running.answer("Optional skills and reviewers", "\r");
   running.answer("Rules level", "\r");
@@ -973,7 +1076,7 @@ test("PTY install.sh in a source clone installs Clack before it prompts", async 
   value.env.BUN_INSTALL_CACHE_DIR = cache;
   value.env.TMPDIR = value.home;
 
-  const running = terminal(value, [], false, join(clone, "install.sh"));
+  const running = terminal(value, ["--advanced"], false, join(clone, "install.sh"));
   running.answer("Delivery mode", "\u001b[B\r");
   running.answer("Optional skills and reviewers", pickGreptile(clone));
   const result = await running.result;
@@ -1982,7 +2085,7 @@ test("PTY --with prs confirms dropping publishing and names a declined group on 
   const deny = JSON.parse(readFileSync(path, "utf8")).permissions.deny;
   for (const entry of publishing.entries) expect(deny).toContain(entry);
 
-  const blocked = `note   publishing is off (AGENT_RULES_PUBLISHING=off) and ${publishing.entries.length} entries in ${path} block prs mode; run ./install.sh with no flags and set it under Customize to lift it`;
+  const blocked = `note   publishing is off (AGENT_RULES_PUBLISHING=off) and ${publishing.entries.length} entries in ${path} block prs mode; run renga install --advanced and set it under Customize to lift it`;
   const named = (stdout: string) =>
     Bun.stripANSI(stdout)
       .split(/\r?\n/)

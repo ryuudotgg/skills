@@ -561,7 +561,7 @@ describe("update notice", () => {
 
   test("on names held rule changes beside the updated line once", async () => {
     const env = stub(`updated v1.0.0 -> v9.9.9 ${out}`, { STUB_ERR: installerErr });
-    const notice = `Renga updated v1.0.0 -> v9.9.9: ${out}. Rule changes held: 2. Run ./install.sh at a terminal.`;
+    const notice = `Renga updated v1.0.0 -> v9.9.9: ${out}. Rule changes held: 2. Run renga install --advanced at a terminal.`;
 
     await session("AUTO_UPDATE=on\n", env);
     expect(await finished()).toMatchObject({ line: `updated v1.0.0 -> v9.9.9 ${out}`, held: 2 });
@@ -647,7 +647,7 @@ describe("update notice", () => {
   });
 
   test("unset shows the not set line once a day and starts nothing", async () => {
-    const notice = "Auto-update is not set. Run ./install.sh to choose.";
+    const notice = "Auto-update is not set. Run renga install --advanced to choose.";
 
     expect(await session("DELIVERY=prs\n", stub("current v1.0.0"))).toEqual({
       text: `Delivery: prs\n${notice}\nBranch: main  (0 changed, 0 untracked)`,

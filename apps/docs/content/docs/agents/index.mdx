@@ -3,7 +3,7 @@ title: "Overview"
 description: "What runs in Claude Code, Codex, OpenCode and other tools that read a skills directory."
 ---
 
-Prerequisites: git, gh and Bun 1.4.0 or newer. Installing needs no Python.
+[Quick setup](/getting-started) lets you choose which agents to configure.
 
 `skills/` is plain markdown backed by a Bun and TypeScript CLI. Nothing in it is tied to one agent, so it works anywhere skills are read. `agents/` uses Claude Code format; the installer also translates it into OpenCode v2 subagents. The CLI's `renga hook` verbs speak the hook protocol Claude Code and Codex share. An OpenCode v2 plugin maps its tool events to those same verbs. Wiring is per agent: [Claude Code](/agents/claude-code), [Codex](/agents/codex), [OpenCode](/agents/opencode) and [Other Tools](/agents/other-tools).
 
@@ -20,7 +20,7 @@ Prerequisites: git, gh and Bun 1.4.0 or newer. Installing needs no Python.
 
 ## Who Reviews a Change
 
-You pick the lead in your host. By default, the lead writes and Renga can ask Claude through Claude or GPT through Codex to review. A [wave thread](/reference/configuration#wave-threads) inherits the starting thread's model and effort unless you override them. Neither a model switch nor a wave override grants permission to start a child.
+You pick the lead in your host. Quick setup leaves delegation off. Use `renga install --advanced` to allow reviewers. A [wave thread](/reference/configuration#wave-threads) inherits the starting thread's model and effort unless you override them. Neither a model switch nor a wave override grants permission to start a child.
 
 T3 Code uses native children or delegates. Antigravity requires T3. Standalone Claude Code, Codex, and OpenCode can also use permitted local CLIs. An OpenCode pin requires the exact model and any specified variant. See [Models](/workflow/models) to preview the choice and check who reported.
 

@@ -39,6 +39,7 @@ import {
   rewriteDelivery,
   setRuleOverrides,
   setConfigValues,
+  setSingleValue,
   lines,
   type DeliveryConfig,
   type DeliveryMode,
@@ -46,7 +47,20 @@ import {
 import { readRuleGroups } from "../deny-set.ts";
 import { formerConfIn, isFormerCliLink, renamedConfKeys, respelledCodexRules } from "../former.ts";
 import type { Context } from "../registry.ts";
-import { environment, normalizePath, opencodeConfigDir } from "./environment.ts";
+import {
+  agentIds,
+  environment,
+  installKey,
+  normalizePath,
+  type InstallAgent,
+} from "./environment.ts";
+import {
+  agentTargets,
+  detectedAgents,
+  installationTargets,
+  parseAgents,
+  savedAgents,
+} from "./targets.ts";
 import { JOIN_USAGE } from "../areas/hub.ts";
 import { installUsage } from "../areas/install.ts";
 import { hubSetting } from "../hub/network.ts";
@@ -138,11 +152,12 @@ export type Choices = {
   hub?: HubSetup;
 };
 
-type Valued = "armsValue" | "autoUpdateValue" | "hubUrlValue" | "hubNetworkValue";
+type Valued = "agentsValue" | "armsValue" | "autoUpdateValue" | "hubUrlValue" | "hubNetworkValue";
 
 type Parsed = Choices & Partial<Record<Valued, string>>;
 
 const valued: Record<string, Valued> = {
+  agents: "agentsValue",
   arms: "armsValue",
   "auto-update": "autoUpdateValue",
   "hub-url": "hubUrlValue",
@@ -155,7 +170,7 @@ function parseChoices(args: readonly string[]): Parsed | undefined {
   const result: Parsed = { with: [], without: [] };
   for (let index = 0; index < args.length; index++) {
     const match = args[index]?.match(
-      /^--(with|without|arms|auto-update|hub-url|hub-network)(?:=(.*))?$/,
+      /^--(with|without|agents|arms|auto-update|hub-url|hub-network)(?:=(.*))?$/,
     );
 
     if (!match) return undefined;
@@ -373,7 +388,7 @@ function placeCli(path: string, target: string): "same" | "linked" | "foreign" {
   return "linked";
 }
 
-function adoptFormerFiles(): Adopted[] {
+function adoptFormerFiles(enabled: (id: InstallAgent) => boolean): Adopted[] {
   const env = environment(process.env);
   if (!env.conf.startsWith("/")) return [];
 
@@ -384,12 +399,15 @@ function adoptFormerFiles(): Adopted[] {
   const managed =
     isFile(env.conf) && /^AGENT_RULES(_[A-Z0-9_]+)?=/m.test(readFileSync(env.conf, "utf8"));
 
-  const opencode = opencodeConfigDir(process.env, env.home);
-  const candidates: [string, string, ((content: string) => string | undefined)?][] = [
-    [join(opencode, ".skills-install.json"), join(opencode, ".renga-install.json")],
-  ];
+  const { opencode } = env;
+  const candidates: [string, string, ((content: string) => string | undefined)?][] = [];
+  if (enabled("opencode"))
+    candidates.push([
+      join(opencode, ".skills-install.json"),
+      join(opencode, ".renga-install.json"),
+    ]);
 
-  if (managed)
+  if (managed && enabled("codex"))
     candidates.unshift([
       join(env.codex, "rules/skills.rules"),
       join(env.codex, "rules/renga.rules"),
@@ -544,6 +562,19 @@ async function staleHooks(
   }
 }
 
+type Setup = {
+  mode: "guided" | "advanced" | "flags" | "unattended";
+  choices: Parsed;
+  selected?: InstallAgent[];
+  destinations: ReturnType<typeof installationTargets>;
+  atTerminal: boolean;
+};
+
+function checkConfig(config: DeliveryConfig, mode: Setup["mode"], path: string): void {
+  if (config.invalid && (mode !== "unattended" || savedAgents(config.content)))
+    throw new Error(`install.sh: ${path} is invalid, fix or remove it before running setup`);
+}
+
 type Pending = { lines: string[]; join?: () => Promise<number> };
 
 export async function installVerb(args: readonly string[], ctx: Context): Promise<number> {
@@ -557,55 +588,108 @@ export async function installVerb(args: readonly string[], ctx: Context): Promis
     home: normalizePath(process.env.HOME ?? ""),
   });
 
-  const pending: Pending = { lines: [] };
+  const flags = args.filter((arg) => arg !== "--verbose");
+  const atTerminal = !terminalFailures(process.env, process.stdin, process.stdout).length;
+  const advanced = flags.length === 1 && flags[0] === "--advanced";
+  if (advanced && !atTerminal)
+    throw new Error("renga install --advanced needs a terminal with CI unset");
 
-  const adopted = adoptFormerFiles();
+  const choices = parseChoices(advanced ? [] : flags);
+  if (!choices) {
+    process.stderr.write(usage);
+    return 2;
+  }
+
+  validateChoices(choices);
+  const env = environment(process.env);
+  if (!env.conf.startsWith("/"))
+    throw new Error(`install.sh: RENGA_CONF must be an absolute path, got ${env.conf}`);
+
+  const mode = advanced
+    ? "advanced"
+    : flags.length
+      ? "flags"
+      : atTerminal
+        ? "guided"
+        : "unattended";
+
+  const before = readDeliveryConfig(process.env);
+  checkConfig(before, mode, env.conf);
+
+  const hosts = agentTargets(env);
+  const saved = savedAgents(before.content);
+  let selected = choices.agentsValue ? parseAgents(choices.agentsValue, "--agents") : saved;
+  const existing = ownedLink(join(env.agents, "playbook"), env.agents);
+  const firstInstall = !before.path && !existing;
+  if (mode === "guided") {
+    const { promptAgents } = await import("./picker.ts");
+    const detected = existing ? detectedAgents(hosts) : [];
+    const initial = saved ?? (detected.length ? detected : [...agentIds]);
+    selected = await promptAgents(hosts, initial, env, before.mode, firstInstall);
+    if (!selected) return 1;
+  }
+
+  if (selected && firstInstall) {
+    if (choices.armsValue === undefined) choices.arms = { families: [], opencode: {} };
+    choices.autoUpdate ??= "off";
+    choices.rules = { levels: { global: "off", groups: {} }, release: false };
+  }
+
+  const pending: Pending = { lines: [] };
+  const destinations = installationTargets(env, hosts, selected);
+  const adopted = adoptFormerFiles(destinations.enabled);
 
   let outcome = 1;
   try {
-    outcome = await installAndJoin(args, ctx, report, pending, pretty);
+    const migration = adopted.find(({ path }) => path === env.conf);
+    const config = migration
+      ? {
+          ...before,
+          path: env.conf,
+          content: migration.link ? before.content : renamedConfKeys(before.content),
+        }
+      : before;
+
+    try {
+      outcome = await install(ctx, report, pending, config, {
+        mode,
+        choices,
+        selected,
+        destinations,
+        atTerminal,
+      });
+    } finally {
+      report.end();
+    }
+
+    if (outcome !== 0) return outcome;
+    if (pending.lines.length)
+      process.stdout.write(`${pretty ? "\n" : ""}${pending.lines.join("\n")}\n`);
+
+    if (pending.join) outcome = await pending.join();
+    return outcome;
   } finally {
     for (const { former, path } of settleAdopted(adopted, outcome === 0))
       process.stdout.write(`moved  ${former} to ${path}\n`);
   }
-
-  return outcome;
-}
-
-async function installAndJoin(
-  args: readonly string[],
-  ctx: Context,
-  report: ReturnType<typeof installReport>,
-  pending: Pending,
-  pretty: boolean,
-): Promise<number> {
-  let code: number;
-  try {
-    code = await install(
-      args.filter((arg) => arg !== "--verbose"),
-      ctx,
-      report,
-      pending,
-    );
-  } finally {
-    report.end();
-  }
-
-  if (code !== 0) return code;
-
-  if (pending.lines.length)
-    process.stdout.write(`${pretty ? "\n" : ""}${pending.lines.join("\n")}\n`);
-
-  return pending.join ? pending.join() : code;
 }
 
 async function install(
-  args: readonly string[],
   ctx: Context,
   report: ReturnType<typeof installReport>,
   pending: Pending,
+  config: DeliveryConfig,
+  setup: Setup,
 ): Promise<number> {
   const output = report.line;
+  const {
+    selected,
+    atTerminal,
+    destinations: { enabled, skills },
+  } = setup;
+
+  const advanced = setup.mode === "advanced";
+  let choices = setup.choices;
 
   if (!semver.satisfies(Bun.version, packageInfo.engines.bun)) {
     process.stderr.write(
@@ -615,30 +699,8 @@ async function install(
     return 1;
   }
 
-  let choices = parseChoices(args);
-  if (!choices) {
-    process.stderr.write(usage);
-    return 2;
-  }
-
   const env = environment(process.env);
-  if (!env.conf.startsWith("/"))
-    throw new Error(`install.sh: RENGA_CONF must be an absolute path, got ${env.conf}`);
-
-  validateChoices(choices);
-
-  const config = readDeliveryConfig({ ...process.env, RENGA_CONF: env.conf });
-  const interactive =
-    !args.length && process.stdin.isTTY && process.stdout.isTTY && process.env.CI === undefined;
-
-  const refuseInvalid = (read: DeliveryConfig): void => {
-    if (read.invalid && (args.length || interactive))
-      throw new Error(
-        `install.sh: ${env.conf} is invalid, fix or remove it before passing --with, --without, --arms, --auto-update, --hub-url or --hub-network`,
-      );
-  };
-
-  refuseInvalid(config);
+  const { opencode } = env;
 
   if (choices.armsValue !== undefined) {
     const { roster, notes } = parseRoster(choices.armsValue);
@@ -728,7 +790,6 @@ async function install(
     noCli,
   };
 
-  const opencode = opencodeConfigDir(process.env, env.home);
   const opencodeInput: OpenCodeRulesInput = {
     ...rulesInput,
     opencode,
@@ -738,40 +799,38 @@ async function install(
 
   checkRuleTable(root);
 
-  if (interactive) {
+  if (advanced) {
     const { promptChoices } = await import("./interactive.ts");
-    const claude = isDirectory(env.claude);
-    const codex = isDirectory(env.codex);
+    const claude = enabled("claude");
+    const codex = enabled("codex");
     const preview =
-      claude || codex || isDirectory(opencode)
+      claude || codex || enabled("opencode")
         ? (mode: DeliveryMode, choice: RulesChoice) => ({
             conf: config.path || denyValues.conf,
             claude: claude ? planClaudeRules({ ...rulesInput, mode, ...choice }) : undefined,
             codex: codex
               ? planCodexRules({ ...codexInput, hooksPending: true, mode, ...choice })
               : undefined,
-            opencode: isDirectory(opencode)
+            opencode: enabled("opencode")
               ? planOpenCodeRules({ ...opencodeInput, hooksPending: true, mode, ...choice })
               : undefined,
           })
         : undefined;
 
-    const selected = await promptChoices(root, config, preview, hubConfigured);
-    if (!selected) return 1;
+    const answers = await promptChoices(root, config, preview, hubConfigured);
+    if (!answers) return 1;
 
-    choices = selected;
+    choices = answers;
   }
 
   const next = nextConfig(root, config, choices);
   if (
-    !interactive &&
+    !advanced &&
     !choices.hub &&
     !hubConfigured &&
     choices.with.includes("hub") &&
     next.names.includes("hub") &&
-    process.stdin.isTTY &&
-    process.stdout.isTTY &&
-    process.env.CI === undefined
+    atTerminal
   ) {
     const { promptHub } = await import("./interactive.ts");
     const setup = await promptHub();
@@ -779,12 +838,11 @@ async function install(
     if (setup !== "later") choices.hub = setup;
   }
 
-  const atTerminal = !terminalFailures(process.env, process.stdin, process.stdout).length;
   const claudeShown = new Set<string>();
   const claudeConfirmed = new Set<string>();
   const codexDeclined = new Set<string>();
 
-  if (!interactive && atTerminal && isDirectory(env.claude)) {
+  if (!advanced && atTerminal && enabled("claude")) {
     const plan = planClaudeRules({ ...rulesInput, mode: next.mode });
     if (plan.kind === "plan") {
       const weakening = plan.changes.filter((change) => change.class === "weakening");
@@ -813,7 +871,7 @@ async function install(
     }
   }
 
-  if (!interactive && atTerminal && isDirectory(env.codex)) {
+  if (!advanced && atTerminal && enabled("codex")) {
     const plan = planCodexRules({
       ...codexInput,
       mode: next.mode,
@@ -839,7 +897,7 @@ async function install(
     }
   }
 
-  if (!interactive && atTerminal && isDirectory(opencode)) {
+  if (!advanced && atTerminal && enabled("opencode")) {
     const plan = planOpenCodeRules({
       ...opencodeInput,
       mode: next.mode,
@@ -871,9 +929,13 @@ async function install(
     Object.fromEntries(targets.map((target) => [hookOverrideKey(target), "off"]));
 
   const fresh = readDeliveryConfig(confEnv);
-  refuseInvalid(fresh);
+  checkConfig(fresh, setup.mode, env.conf);
+
+  if ((selected || savedAgents(fresh.content)) && fresh.content !== config.content)
+    throw new Error("install.sh: settings changed during setup, rerun to review them");
 
   if (
+    !selected &&
     choices.arms &&
     !isDeepStrictEqual(
       confValues(lines(config.content), rosterKey),
@@ -882,7 +944,7 @@ async function install(
   )
     throw new Error("install.sh: ARMS_ROSTER changed during setup, rerun to review the new roster");
 
-  const wanted = interactive ? next : nextConfig(root, fresh, choices);
+  const wanted = advanced ? next : nextConfig(root, fresh, choices);
   let rewritten = setConfigValues(
     setRuleOverrides(
       rewriteDelivery(fresh, wanted.mode, wanted.names, choices.rules?.levels),
@@ -891,6 +953,8 @@ async function install(
     hookOverrides(hooksDeclined),
   );
 
+  const selectionChanged = selected && !isDeepStrictEqual(selected, savedAgents(fresh.content));
+  if (selectionChanged) rewritten = setSingleValue(rewritten, installKey, selected.join(","));
   if (choices.arms) rewritten = rewriteRoster(rewritten, choices.arms);
   if (choices.autoUpdate) rewritten = setAutoUpdate(rewritten, choices.autoUpdate);
   if (choices.hub) rewritten = withHub(rewritten, choices.hub.target);
@@ -900,16 +964,10 @@ async function install(
     lines(content).filter((line) => /^(?:AGENT_RULES(?:_.*)?|CLAUDE_HOOK_.*)=/.test(line));
 
   mkdirSync(env.agents, { recursive: true });
-  const seeds: string[] = [];
-  for (const path of env.seeds) {
-    if (!isDirectory(dirname(path))) continue;
-    mkdirSync(path, { recursive: true });
-    seeds.push(path);
-  }
-
   const tools: string[] = [];
   const resolvedTools = new Set([resolvedPath(env.agents)]);
-  for (const path of [...seeds, ...env.extras.filter(isDirectory)]) {
+  for (const path of skills) {
+    mkdirSync(path, { recursive: true });
     const resolved = resolvedPath(path);
     if (resolvedTools.has(resolved)) continue;
 
@@ -918,6 +976,7 @@ async function install(
   }
 
   if (
+    selectionChanged ||
     ((choices.with.length || choices.without.length) &&
       (wanted.mode !== fresh.mode || wanted.names.join(" ") !== fresh.names.join(" "))) ||
     ruleLines(rewritten).join("\n") !== ruleLines(fresh.content).join("\n") ||
@@ -936,12 +995,16 @@ async function install(
   output(`mode   ${delivery.mode}`);
   for (const name of delivery.active) output(`with   ${name}`);
 
-  if (process.env.CLAUDE_HOME && resolvedPath(env.claude) !== resolvedPath(env.claudeConfig))
+  if (
+    enabled("claude") &&
+    process.env.CLAUDE_HOME &&
+    resolvedPath(env.claude) !== resolvedPath(env.claudeConfig)
+  )
     output(
       `warn   ${env.claude} (CLAUDE_HOME is not where Claude Code reads its config, which is ${env.claudeConfig})`,
     );
 
-  const autoUpdate = !interactive && !choices.autoUpdate && autoUpdateNote(deliveryConfig);
+  const autoUpdate = !advanced && !choices.autoUpdate && autoUpdateNote(deliveryConfig);
   if (autoUpdate) output(`note   ${autoUpdate}`);
 
   const hub = choices.hub;
@@ -1046,7 +1109,7 @@ async function install(
   let codexConfirmed = choices.codexConfirmed;
   let opencodeConfirmed = choices.opencodeConfirmed;
   let claudeRules: string[] = [];
-  if (isDirectory(env.claude)) {
+  if (enabled("claude")) {
     report.section("claude");
     await installAgents(repo, env.claude, versions, output);
 
@@ -1077,7 +1140,7 @@ async function install(
       ) ?? [];
 
     const prompting =
-      pending.length || (interactive && hooksPending.length)
+      pending.length || (advanced && hooksPending.length)
         ? await import("./interactive.ts")
         : undefined;
 
@@ -1136,7 +1199,7 @@ async function install(
 
         const confirmedGroups = new Set(answer.confirmed.map((change) => change.group));
 
-        if (isDirectory(env.codex)) {
+        if (enabled("codex")) {
           const codexPlan = planCodexRules({
             ...codexInput,
             noCli: linkedNoCli,
@@ -1156,7 +1219,7 @@ async function install(
             ];
         }
 
-        if (isDirectory(opencode)) {
+        if (enabled("opencode")) {
           const opencodePlan = planOpenCodeRules({
             ...opencodeInput,
             noCli: linkedNoCli,
@@ -1196,7 +1259,7 @@ async function install(
       output,
       [...declinedHooks(deliveryConfig.content).declined, ...hooksDeclined],
     );
-  } else {
+  } else if (!selected) {
     output("");
     report.absent(
       "claude",
@@ -1205,7 +1268,7 @@ async function install(
     );
   }
 
-  if (isDirectory(env.codex)) {
+  if (enabled("codex")) {
     report.section("codex");
     report.text(
       writeCodexHooks(join(env.codex, "hooks.json"), join(env.claude, "hooks"), env.agents, {
@@ -1227,7 +1290,7 @@ async function install(
       output(line);
   }
 
-  if (isDirectory(opencode)) {
+  if (enabled("opencode")) {
     report.section("opencode");
     for (const line of installOpenCodePlugin(opencode, env.agents)) output(line);
     for (const line of installOpenCodeAgents(opencode, repo)) output(line);
@@ -1256,8 +1319,16 @@ async function install(
 
   for (const line of unshownNotes) output(line);
 
-  report.section("claude");
-  await pruneHooks(repo, env, versions, output);
+  if (enabled("claude")) {
+    report.section("claude");
+    await pruneHooks(repo, env, versions, output);
+  }
+
+  if (selected && report.changed("claude"))
+    pending.lines.push("next   Start a new Claude Code session to load Renga.");
+
+  if (selected && report.changed("opencode"))
+    pending.lines.push("next   Restart OpenCode to load Renga.");
 
   return 0;
 }

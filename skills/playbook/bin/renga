@@ -15,14 +15,19 @@ while [ -L "$script" ]; do
   esac
 done
 
-directory=$(CDPATH= cd -P "${script%/*}" && pwd)
+directory=$(CDPATH='' cd -P "${script%/*}" && pwd)
 repo=${directory%/skills/playbook/bin}
 
-bun=
-if command -v bun >/dev/null 2>&1; then
-  bun=bun
-else
-  for candidate in "${HOME-}/.bun/bin/bun" /opt/homebrew/bin/bun /usr/local/bin/bun; do
+bun=$(command -v bun || true)
+private=${HOME-}/.local/share/renga/bin/bun
+if [ -x "$private" ] && [ -n "$bun" ] && [ ! "$bun" -ef "$private" ]; then
+  if ! "$bun" --no-env-file -e 'const { engines } = await Bun.file(process.argv[1]).json(); process.exit(Bun.semver.satisfies(Bun.version, engines.bun) ? 0 : 1)' "$repo/package.json" >/dev/null 2>&1; then
+    bun=
+  fi
+fi
+
+if [ -z "$bun" ]; then
+  for candidate in "$private" "${HOME-}/.bun/bin/bun" /opt/homebrew/bin/bun /usr/local/bin/bun; do
     if [ -x "$candidate" ]; then
       bun=$candidate
       PATH=${candidate%/*}:$PATH

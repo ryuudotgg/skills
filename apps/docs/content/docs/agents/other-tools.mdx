@@ -7,9 +7,7 @@ Cursor, Copilot and any other tool that reads a skills directory get `skills/` w
 
 ## Skills Directories
 
-`install.sh` creates a skills directory for Claude Code and Codex, since both are known to read one. For any other tool it links only into a skills directory that already exists, so it never invents a path a tool may ignore. By default that means `~/.cursor/skills`, `~/.config/opencode/skills` and `~/.copilot/skills`, each only when it is there.
-
-Override the created set with `SEED_DIRS` and the existing set with `EXTRA_DIRS`, both described in [Configuration](/reference/configuration#installer).
+Quick setup shares skills in `~/.agents/skills`. Cursor and Copilot directories that already link to Renga keep receiving updates. To add another tool, set `SEED_DIRS` to create the skills directory if its parent exists, or `EXTRA_DIRS` to link only into an existing directory. Unchecked agents are skipped. See [Configuration](/reference/configuration#installer).
 
 ## AGENTS.md
 

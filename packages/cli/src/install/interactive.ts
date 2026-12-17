@@ -77,9 +77,12 @@ export function promptsInstalled(): boolean {
 }
 
 type Clack = typeof import("@clack/prompts") &
-  Pick<typeof import("@clack/core"), "GroupMultiSelectPrompt" | "wrapTextWithPrefix">;
+  Pick<
+    typeof import("@clack/core"),
+    "GroupMultiSelectPrompt" | "MultiSelectPrompt" | "wrapTextWithPrefix"
+  >;
 
-async function prompts(): Promise<Clack> {
+export async function prompts(): Promise<Clack> {
   if (promptsInstalled()) {
     try {
       const [clack, core] = await Promise.all(
@@ -89,6 +92,7 @@ async function prompts(): Promise<Clack> {
       return {
         ...clack,
         GroupMultiSelectPrompt: core.GroupMultiSelectPrompt,
+        MultiSelectPrompt: core.MultiSelectPrompt,
         wrapTextWithPrefix: core.wrapTextWithPrefix,
       };
     } catch (error) {

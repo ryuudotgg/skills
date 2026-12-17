@@ -869,7 +869,7 @@ describe("applying rules", () => {
     );
 
     expect(output).toContain(
-      `note   publishing is off (AGENT_RULES_PUBLISHING=off) and 1 entry in ${input.path} blocks prs mode; run ./install.sh with no flags and set it under Customize to lift it`,
+      `note   publishing is off (AGENT_RULES_PUBLISHING=off) and 1 entry in ${input.path} blocks prs mode; run renga install --advanced and set it under Customize to lift it`,
     );
 
     expect(output.filter((line) => line.includes("Bash(git push:*)"))).toEqual([]);
@@ -1048,7 +1048,7 @@ describe("declining drift", () => {
     writeFileSync(input.path, JSON.stringify({ permissions: { deny: publishing } }));
 
     expect(applyClaudeRules(input)).toContain(
-      `note   publishing is off (AGENT_RULES=off) and ${publishing.length} entries in ${input.path} block prs mode; run ./install.sh with no flags and pick Deny or Ask to lift it`,
+      `note   publishing is off (AGENT_RULES=off) and ${publishing.length} entries in ${input.path} block prs mode; run renga install --advanced and pick Deny or Ask to lift it`,
     );
   });
 });

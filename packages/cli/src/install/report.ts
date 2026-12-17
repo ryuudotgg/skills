@@ -227,6 +227,7 @@ function render(
 export function installReport(options: ReportOptions) {
   const entries: Entry[] = [];
   const entered = new Set<Section>();
+  const changed = new Set<Section>();
   const absent = new Map<Section, string>();
   let current: Section = "setup";
 
@@ -254,12 +255,14 @@ export function installReport(options: ReportOptions) {
   };
 
   const line: Output = (text, same) => {
+    if (!same && classify(text)?.kind === "change") changed.add(current);
     if (options.pretty) take(text, same);
     else options.write(`${text}\n`);
   };
 
   return {
     line,
+    changed: (section: Section) => changed.has(section),
     text(chunk: string) {
       if (options.pretty) take(chunk);
       else options.write(chunk);

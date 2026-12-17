@@ -1079,6 +1079,7 @@ test("lease pushes and the relative installer match a force-push or installer ke
   for (const command of [
     "git push --force-with-lease origin feat/x",
     "git push origin feat/x --force-with-lease=feat/x",
+    "curl -fsSL https://renga.ryuu.gg/install | sh",
     "skills/playbook/bin/renga install",
     "skills/playbook/bin/renga --root . update",
   ])
