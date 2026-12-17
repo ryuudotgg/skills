@@ -386,12 +386,6 @@ function describe(change: CodexChange): string {
   return `${change.from} to ${change.to}`;
 }
 
-export function codexSummaries(
-  changes: readonly CodexChange[],
-): { change: CodexChange; summary: string }[] {
-  return changes.map((change) => ({ change, summary: describe(change) }));
-}
-
 function verify(
   binary: string,
   content: string,

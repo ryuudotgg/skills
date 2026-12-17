@@ -27,7 +27,24 @@ if ! output=$("$bun" install --cwd "$R" --frozen-lockfile --ignore-scripts --pro
   exit 1
 fi
 
+brief_setup() {
+  [ -t 1 ] && [ -z "${CI+x}" ] || return 1
+  selected=
+  for flag do
+    case "$flag" in
+      --verbose) return 1 ;;
+      --agents|--agents=*) selected=yes ;;
+    esac
+  done
+
+  [ -n "$selected" ] || { [ -t 0 ] && { [ "$#" -eq 0 ] || [ "$1" = --advanced ]; }; }
+}
+
 "$R/skills/playbook/bin/renga" install "$@" || exit
 if [ -z "${RENGA_UPDATE_FETCHES_DASHBOARD-}" ] && command -v gh >/dev/null 2>&1; then
-  "$R/skills/playbook/bin/renga" dash fetch || :
+  if brief_setup "$@"; then
+    "$R/skills/playbook/bin/renga" dash fetch 2>/dev/null || :
+  else
+    "$R/skills/playbook/bin/renga" dash fetch || :
+  fi
 fi

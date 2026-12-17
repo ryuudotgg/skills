@@ -67,7 +67,7 @@ import { hubSetting } from "../hub/network.ts";
 import { tailscaleBinary } from "../hub/tailscale.ts";
 import { NO_TAILSCALE } from "./hub-tailscale.ts";
 import { isDirectory, isFile, processIo, sameEntry } from "../io.ts";
-import { colorEnabled } from "../terminal.ts";
+import { colorEnabled, tilde } from "../terminal.ts";
 import {
   applyClaudeRules,
   configNotes,
@@ -579,15 +579,6 @@ type Pending = { lines: string[]; join?: () => Promise<number> };
 
 export async function installVerb(args: readonly string[], ctx: Context): Promise<number> {
   const pretty = process.stdout.isTTY === true;
-  const report = installReport({
-    write: (text) => process.stdout.write(text),
-    pretty,
-    verbose: args.includes("--verbose"),
-    color: pretty && colorEnabled(),
-    width: process.stdout.columns || 80,
-    home: normalizePath(process.env.HOME ?? ""),
-  });
-
   const flags = args.filter((arg) => arg !== "--verbose");
   const atTerminal = !terminalFailures(process.env, process.stdin, process.stdout).length;
   const advanced = flags.length === 1 && flags[0] === "--advanced";
@@ -613,6 +604,23 @@ export async function installVerb(args: readonly string[], ctx: Context): Promis
         ? "guided"
         : "unattended";
 
+  const verbose = args.includes("--verbose");
+  const brief =
+    pretty &&
+    !verbose &&
+    process.env.CI === undefined &&
+    (mode === "guided" || mode === "advanced" || choices.agentsValue !== undefined);
+
+  const report = installReport({
+    write: (text) => process.stdout.write(text),
+    pretty,
+    verbose,
+    brief,
+    color: pretty && colorEnabled(),
+    width: process.stdout.columns || 80,
+    home: normalizePath(process.env.HOME ?? ""),
+  });
+
   const before = readDeliveryConfig(process.env);
   checkConfig(before, mode, env.conf);
 
@@ -625,7 +633,7 @@ export async function installVerb(args: readonly string[], ctx: Context): Promis
     const { promptAgents } = await import("./picker.ts");
     const detected = existing ? detectedAgents(hosts) : [];
     const initial = saved ?? (detected.length ? detected : [...agentIds]);
-    selected = await promptAgents(hosts, initial, env, before.mode, firstInstall);
+    selected = await promptAgents(hosts, initial, env, before.mode, firstInstall, verbose);
     if (!selected) return 1;
   }
 
@@ -637,6 +645,20 @@ export async function installVerb(args: readonly string[], ctx: Context): Promis
 
   const pending: Pending = { lines: [] };
   const destinations = installationTargets(env, hosts, selected);
+  if (verbose && atTerminal) {
+    const files = [env.conf];
+    if (destinations.enabled("claude")) files.push(join(env.claudeConfig, "settings.json"));
+    if (destinations.enabled("codex"))
+      files.push(join(env.codex, "hooks.json"), join(env.codex, "rules/renga.rules"));
+
+    if (destinations.enabled("opencode"))
+      files.push(join(env.opencode, "opencode.json"), join(env.opencode, "opencode.jsonc"));
+
+    process.stdout.write(
+      `Settings files Renga checks\n  ${files.map(tilde(env.home)).join("\n  ")}\n`,
+    );
+  }
+
   const adopted = adoptFormerFiles(destinations.enabled);
 
   let outcome = 1;
@@ -659,18 +681,29 @@ export async function installVerb(args: readonly string[], ctx: Context): Promis
         atTerminal,
       });
     } finally {
-      report.end();
+      report.end(outcome === 0);
     }
 
     if (outcome !== 0) return outcome;
+    if (selected && !brief) {
+      if (report.changed("claude"))
+        pending.lines.push("next   Start a new Claude Code session to load Renga.");
+
+      if (report.changed("opencode")) pending.lines.push("next   Restart OpenCode to load Renga.");
+    }
+
     if (pending.lines.length)
       process.stdout.write(`${pretty ? "\n" : ""}${pending.lines.join("\n")}\n`);
 
     if (pending.join) outcome = await pending.join();
     return outcome;
   } finally {
-    for (const { former, path } of settleAdopted(adopted, outcome === 0))
-      process.stdout.write(`moved  ${former} to ${path}\n`);
+    const moved = settleAdopted(adopted, outcome === 0);
+    if (brief && moved.length)
+      process.stdout.write("Renga moved your previous settings to their new location.\n");
+
+    if (!brief)
+      for (const { former, path } of moved) process.stdout.write(`moved  ${former} to ${path}\n`);
   }
 }
 
@@ -806,7 +839,6 @@ async function install(
     const preview =
       claude || codex || enabled("opencode")
         ? (mode: DeliveryMode, choice: RulesChoice) => ({
-            conf: config.path || denyValues.conf,
             claude: claude ? planClaudeRules({ ...rulesInput, mode, ...choice }) : undefined,
             codex: codex
               ? planCodexRules({ ...codexInput, hooksPending: true, mode, ...choice })
@@ -888,7 +920,7 @@ async function install(
 
       if (pending.length) {
         const { confirmCodexDrift } = await import("./interactive.ts");
-        const answer = await confirmCodexDrift(root, plan, pending);
+        const answer = await confirmCodexDrift(root, pending);
         if (!answer) return 1;
 
         choices.codexConfirmed.push(...answer);
@@ -1323,12 +1355,6 @@ async function install(
     report.section("claude");
     await pruneHooks(repo, env, versions, output);
   }
-
-  if (selected && report.changed("claude"))
-    pending.lines.push("next   Start a new Claude Code session to load Renga.");
-
-  if (selected && report.changed("opencode"))
-    pending.lines.push("next   Restart OpenCode to load Renga.");
 
   return 0;
 }

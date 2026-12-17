@@ -13,9 +13,9 @@ curl -fsSL https://renga.ryuu.gg/install | sh
 
 Codex, Claude Code and OpenCode start selected. Press **Enter** to install for all three. Use the arrow keys and **Space** to change the selection. **D** shows what will change. **Esc** cancels before any settings, agent files or skills change.
 
-- **Codex**. Start a new session, run `/hooks` and review the four Renga entries. Trust them to enable the checks.
-- **Claude Code**. Start a new session to load the skills, agents and hooks.
-- **OpenCode**. Restart OpenCode to load the plugin, agents and commands.
+- **Codex**. Start a new chat and type `/hooks`. Review the Renga checks and approve the ones you trust.
+- **Claude Code**. Start a new chat.
+- **OpenCode**. Close and reopen OpenCode.
 
 Renga starts in [hands-off mode](/delivery), so you handle commits and publishing. A new setup leaves delegation, automatic updates and permission rule management off. Personal hooks and settings stay in place.
 
@@ -27,11 +27,17 @@ If setup says the latest release predates this command, install from source with
 git clone https://github.com/ryuudotgg/skills && cd skills && ./install.sh
 ```
 
+## Setup help
+
+If setup needs attention, look for the app named in the message. Open that app and check for a warning about its settings. If your organization manages the app, ask your administrator whether it allows Renga checks.
+
+For details, run `renga install --verbose`. Press **D** to see which files Renga will use. Press **Esc** to leave them alone or **Enter** to retry and see what Renga skipped. If the terminal cannot find `renga`, use `~/.local/bin/renga install --verbose`.
+
 ## Where Renga lives
 
 The command downloads a release into `~/.local/share/renga/repo` and uses Bun 1.4.0 or newer. If you need Bun, setup checks the download against its pinned SHA-256 digest before running it. If you already have a compatible Bun, setup links it into `~/.local/share/renga/bin` so agent sessions can find it. Older downloads stay in that directory when Renga switches versions. If a download fails, run the command again. If you have your own checkout, run `./install.sh` there with Bun 1.4.0 or newer. Both paths install the CLI dependencies from the frozen lockfile before setup. Keep the checkout where it is.
 
-Renga links skills from the checkout into `~/.agents/skills`, then into the skills directories for Codex and Claude Code when selected. OpenCode reads the shared directory directly. It links the CLI into `~/.local/bin`. If your shell cannot find `renga`, use `~/.local/bin/renga`. The installer reports any files it skips and leaves personal files alone. Use `--verbose` to see every change.
+Renga links skills from the checkout into `~/.agents/skills`, then into the skills directories for Codex and Claude Code when selected. OpenCode reads the shared directory directly. It links the CLI into `~/.local/bin`. If your shell cannot find `renga`, use `~/.local/bin/renga`. Renga leaves personal files alone. Use `--verbose` to see each change and any files it skips.
 
 For unattended setup, pass a comma-separated list such as `./install.sh --agents codex,claude`. Older installs without a saved list still use directory detection on unattended runs. See [Configuration](/reference/configuration#installer) for flags and custom locations.
 

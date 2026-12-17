@@ -79,7 +79,16 @@ export function claudeHost(input: ClaudeHooksInput): HookHost {
 }
 
 export function hookSummary(change: HookChange): string {
-  return `Claude ${change.target}: ${change.kind}${change.kind === "add" ? "" : ` ${change.old}`}`;
+  const checks = {
+    SessionStart: "Show project context when a chat starts",
+    PreToolUse: "Check commands before they run",
+    PostToolUse: "Check edits after they are made",
+    Stop: "Check replies before sending",
+  };
+
+  const check = checks[change.event];
+  if (change.kind === "add") return check;
+  return `${check} (${change.kind === "drop" ? "remove old check" : "replace old check"})`;
 }
 
 export function claudeHooksFallback(

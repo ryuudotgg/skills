@@ -2293,7 +2293,7 @@ test("non-terminal install preserves the saved roster without reading a catalog"
 
   const result = await install(value, [], value.root);
   expect(result.code).toBe(0);
-  expect(result.stdout).not.toContain("Arms for delegated work");
+  expect(result.stdout).not.toContain("Which agents can help with tasks?");
   expect(readFileSync(value.conf, "utf8")).toBe(saved);
 });
 
@@ -2308,7 +2308,7 @@ test.each(["--arms", "--arms="])("%s replaces the roster without a prompt", asyn
   const result = await install(value, args, value.root);
 
   expect(result.code).toBe(0);
-  expect(result.stdout).not.toContain("Arms for delegated work");
+  expect(result.stdout).not.toContain("Which agents can help with tasks?");
   expect(readFileSync(value.conf, "utf8")).toContain("# keep\n");
   expect(readFileSync(value.conf, "utf8").match(/^ARMS_ROSTER=.*$/gm)).toEqual([
     "ARMS_ROSTER=claude opencode luna=vendor/plain sol=vendor/main#high",

@@ -11,6 +11,7 @@ export async function promptAgents(
   env: Environment,
   mode: DeliveryMode,
   firstInstall: boolean,
+  verbose: boolean,
 ): Promise<InstallAgent[] | undefined> {
   const clack = await prompts();
   const paint = painter(colorEnabled());
@@ -18,25 +19,24 @@ export async function promptAgents(
   const empty = "Select at least one agent to install Renga.";
   let details = false;
 
-  const prompt = new clack.MultiSelectPrompt({
-    options: agentIds.map((value) => ({ value, label: targets[value].name })),
-    initialValues: initial,
-    validate: (value) => (value?.length ? undefined : empty),
-    render() {
-      const selected = this.value ?? [];
-      if (this.state === "cancel") return "Setup canceled. Your settings are unchanged.";
-      if (this.state === "submit")
-        return `Installing Renga for ${selected.map((id) => targets[id].name).join(", ")}`;
+  const changes = (selected: InstallAgent[]) => {
+    if (!selected.length) return [];
 
-      const rows = this.options.map(({ value, label }, index) => {
-        const checked = selected.includes(value) ? "[x]" : "[ ]";
-        const row = `${checked} ${label}`;
-        return index === this.cursor ? paint.cyan(`> ${row}`) : `  ${row}`;
-      });
+    const effects = {
+      codex: "In Codex, you decide which Renga checks to trust.",
+      claude: "Claude Code will load Renga's helpers and checks in new chats.",
+      opencode: "OpenCode will load Renga's commands and checks when you reopen it.",
+    };
 
-      const changes = details
+    return [
+      "",
+      "  Add planning tools and remember your selection.",
+      ...selected.map((id) => `  ${effects[id]}`),
+      firstInstall
+        ? "  Renga won't update itself, delegate tasks or manage permissions."
+        : "  Keep your other settings. Unchecked agents stay as they are.",
+      ...(verbose
         ? [
-            "",
             short(
               `  Share skills in ${env.agents} and link ${join(env.home, ".local/bin/renga")}.`,
             ),
@@ -45,11 +45,25 @@ export async function promptAgents(
               short(`  Link skills in ${path}.`),
             ),
             short(`  Save this selection in ${env.conf}.`),
-            firstInstall
-              ? "  Leave delegation, automatic updates and rule management off."
-              : "  Keep your existing settings. Unchecked agents stay as they are.",
           ]
-        : [];
+        : []),
+    ];
+  };
+
+  const prompt = new clack.MultiSelectPrompt({
+    options: agentIds.map((value) => ({ value, label: targets[value].name })),
+    initialValues: initial,
+    validate: (value) => (value?.length ? undefined : empty),
+    render() {
+      const selected = this.value ?? [];
+      if (this.state === "cancel") return "Setup canceled. Your settings are unchanged.";
+      if (this.state === "submit") return "Setting up Renga...";
+
+      const rows = this.options.map(({ value, label }, index) => {
+        const checked = selected.includes(value) ? "[x]" : "[ ]";
+        const row = `${checked} ${label}`;
+        return index === this.cursor ? paint.cyan(`> ${row}`) : `  ${row}`;
+      });
 
       return [
         paint.bold("Which agents should get Renga?"),
@@ -59,7 +73,7 @@ export async function promptAgents(
           : "Renga leaves commits and publishing to you.",
         "",
         ...rows,
-        ...changes,
+        ...(details ? changes(selected) : []),
         "",
         selected.length
           ? "Arrows to move · Space to toggle · Enter to install"

@@ -10,7 +10,11 @@ type Step =
   | { text: string }
   | { absent: [Section, string, string] };
 
-function play(steps: readonly Step[], options: Partial<ReportOptions> = {}): string {
+function play(
+  steps: readonly Step[],
+  options: Partial<ReportOptions> = {},
+  success = true,
+): string {
   let written = "";
   const value = installReport({
     write: (text) => {
@@ -18,6 +22,7 @@ function play(steps: readonly Step[], options: Partial<ReportOptions> = {}): str
     },
     pretty: true,
     verbose: false,
+    brief: false,
     color: false,
     width: 100,
     home,
@@ -31,7 +36,7 @@ function play(steps: readonly Step[], options: Partial<ReportOptions> = {}): str
     else if ("text" in step) value.text(step.text);
     else value.absent(...step.absent);
 
-  value.end();
+  value.end(success);
   return written;
 }
 
@@ -69,6 +74,33 @@ const fresh: readonly Step[] = [
 const noClaude: Step = {
   absent: ["claude", "Done. No Claude Code install found.", "not found, agents and hooks skipped"],
 };
+
+test("brief output distinguishes personal files, Renga settings and interrupted setup", () => {
+  const steps: Step[] = [
+    "warn   /other (CLAUDE_HOME is not where Claude Code reads its config, which is /home/me/.claude)",
+    { section: "skills" },
+    "skip   local (/home/me/.agents/skills/local exists and is not a link)",
+    { section: "claude" },
+    "skip   reviewer (/home/me/.claude/agents/reviewer.md is a link, left in place)",
+    "agent  helper",
+  ];
+
+  const brief = { brief: true };
+  expect(play(steps, brief)).toContain("Renga is installed.");
+
+  const warning = play(
+    [...steps, "note   /custom/conf: AGENT_RULES_BAD names an unknown group, skipped"],
+    brief,
+  );
+
+  expect(warning).toContain("Renga could not use some of your saved settings");
+  expect(warning).not.toContain("Claude Code settings");
+
+  const stopped = play(steps, brief, false);
+  expect(stopped).toContain("Setup stopped");
+  expect(stopped).toContain("Start a new chat.");
+  expect(stopped).not.toContain("Renga is installed.");
+});
 
 test("piped output keeps one line per item, byte for byte", () => {
   const steps: Step[] = [
