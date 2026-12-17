@@ -1,98 +1,42 @@
 core:changelogs:
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Test /how on mail retries\n\nThe `how-mail-retry` eval checks whether an explanation on Claude Code, Codex, or OpenCode catches a retry that the worker acknowledges without sending the message.\n"
-    filename: 2026-12-12-how-mail-retry.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Open a pull request as a draft\n\n`renga publish --draft` opens a standalone pull request as a draft. Run it again with `--draft` to push changes to the same pull request and keep it in draft.\n"
+    filename: 2026-12-15-publish-as-draft.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Fresh validation for plan drafts\n\n`/plans new` asks a fresh reader to check the batch even when only the lead's model is available. If no reader can complete the check, the lead checks the drafts directly and says why.\n"
-    filename: 2026-12-13-plan-validation.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Rename a plans folder\n\n`renga plans rename` moves a project folder on this machine. Both names open the same history, and other machines keep their own folder names.\n"
+    filename: 2026-12-16-rename-project-folders.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n  \"@renga/hub\":\n    type: minor\n---\n\n### 🚨 Hub vaults require generation 2\n\nRenga refuses a store or hub that still holds generation 1 data. Stay on 2.3.0 until the entire vault history, including older entries and files, uses generation 2.\n\n### 🚨 Move macOS device keys before upgrading\n\nIf your device keys still use the `skills-hub` keychain service, run `renga hub status` on 2.3.0 first. It moves the keys to `renga`, the only service the new CLI reads.\n"
-    filename: 2026-12-12-hub-protocol-two.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Confirm setup in chat\n\nYour agent can run Renga setup on your computer after you confirm the apps and changes. If a permission rule blocks setup, your agent gives you the command to run yourself.\n"
+    filename: 2026-12-17-confirm-agent-setup.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Plan briefs choose reviewers based on who wrote the code\n\nPass session facts on stdin with `renga brief <Project> <id> <route> --facts` to see the selected reviewers and why any role remains unfilled. Without facts, the brief lists the roles to resolve at launch.\n"
-    filename: 2026-12-13-brief-reviewers.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Choose where to install Renga\n\n`curl -fsSL https://renga.ryuu.gg/install | sh` downloads a release and starts with Codex, Claude Code and OpenCode selected. Renga remembers your choices for updates and accepts `--agents` to select them directly.\n\n### 🎨 See what to do after setup\n\nThe terminal tells you which apps to reopen and when to review checks in Codex. Permission prompts explain what each choice allows, and `--verbose` shows the files involved.\n\n### 🚨 Advanced setup moves to `--advanced`\n\nAt a terminal, `renga install` opens the agent picker. Use `renga install --advanced` to configure delivery, delegation, updates and rules.\n"
+    filename: 2026-12-17-simple-agent-setup.md
     v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Codex eval runs record managed Codex preferences\n\nOn macOS a Codex eval run lists each `com.openai.codex` preference file under `/Library/Managed Preferences` in `system-config.txt` beside `/etc/codex`, one it cannot read marked unreadable, and sets the system config mark on its event.\n"
-    filename: 2026-12-12-codex-eval-records-managed-preferences.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 Reviewer rounds skip null check suites\n\nWhen GitHub returns null entries in a commit's check suites, `renga round` and `renga round drive` use the remaining suites to assess reviews and human activity.\n"
-    filename: 2026-12-12-null-check-suites.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 T3 reviews follow the active model\n\nIn T3, `renga arms resolve` returns the tool and arguments for an eligible child or explains why none can run. Switching models changes the next review decision without another catalog lookup.\n"
-    filename: 2026-12-13-t3-launch.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Panels report which readers responded\n\nPanels choose up to four fresh readers across approved model families and explain missing reports. Each seat requires at least `sol` quality, so a `terra` pin no longer fills one.\n\n### 🎨 More readers can explain code and judge designs\n\n`/how` can use any qualified reader on your roster to explain code or reconcile explorer reports. The same choice applies to a single design opinion.\n\n### 🎨 Nested design calls leave files untouched\n\nWhen another skill calls `/architect`, the design comes back in the reply. The caller decides when to write files.\n"
-    filename: 2026-12-13-panel-readers.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Preview reviewer selection\n\nThe Models guide shows how to preview a review offline and check who reviewed a change after you switch leads or delegate the edits.\n"
-    filename: 2026-12-14-reviewer-selection.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Every proposed bot dismissal gets a second reader\n\nIn `/plans review` and Babysit, every lead checks proposed dismissals with a fresh reader, including findings the task calls noise. If no reader can check the finding or the result is inconclusive, the lead asks you to decide.\n"
-    filename: 2026-12-13-independent-dismissals.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Check interrogate proofs on three hosts\n\nThe `interrogate-proves` case runs on Claude Code, Codex and OpenCode. It checks that the lead runs the proof after reading the reviews and explains which findings remain unproven.\n"
-    filename: 2026-12-12-interrogate-proof-evals.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Check how architect weighs design constraints\n\nThe `architect-refresh` eval checks whether a design keeps the last complete price list available during a refresh and explains why another design would fail. It runs on Claude Code, Codex, and OpenCode.\n"
-    filename: 2026-12-12-architect-refresh.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Standalone review launches\n\nStandalone Codex, Claude Code and OpenCode can request a fresh reader with `renga arms launch`. A CLI review counts only when the selected model returns a reply for that run.\n"
-    filename: 2026-12-13-standalone-readers.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Handback picks reviewers by who wrote the change\n\nPlanned and ad hoc changes use the same review rules. Handback tells you whether another model family reviewed the change, a fresh reader from the same family checked it or no second reader finished.\n"
-    filename: 2026-12-13-handback-review.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Worker roles across hosts\n\nThe playbook uses the same worker briefs for design, exploration, implementation and comment checks on every host. If a writer stops after editing, the lead reports the partial change and leaves it untouched.\n\n### 🐛 Standalone workers use reachable accounts\n\nThe resolver rejects CLI writers that cannot use the selected account or support only reading. OpenCode CLI workers skip model IDs containing `#`, which the CLI reserves for the variant.\n"
-    filename: 2026-12-13-portable-worker-roles.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Choose model families per provider\n\nIn `renga install`, choose which model families each provider can use for delegated work. Renga picks the model and effort within those limits, or keeps your exact OpenCode pins.\n"
-    filename: 2026-12-13-delegation-providers.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🧰 Check a worker's own reply\n\nThe `worker-reply` eval runs on Claude Code and OpenCode. To pass, the worker must explain which principle guided its fix and verify that callers can disable retries with zero.\n"
-    filename: 2026-12-13-worker-reply.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Choose a reviewer for the current author\n\n`renga arms resolve <role> --facts` reads session facts from standard input and reports which model can take the role and why. Run it again after a model switch without changing your roster or starting a child.\n"
-    filename: 2026-12-12-resolve-arm-roles.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n  \"@renga/hub\":\n    type: patch\n---\n\n### 🐛 Hub docs match protocol 2\n\nThe hub guide shows the current `renga hub status` output. The security page lists the key derivation labels, signature domains, header prefix, and macOS keychain service.\n"
-    filename: 2026-12-13-hub-protocol-docs.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Shorter setup in agent chat\n\nThe README prompt asks your agent to explain what changes in plain language and give you one command for the apps you choose. You can ask for file paths and other details.\n"
+    filename: 2026-12-17-agent-chat-setup.md
     v: 0.0.0
 core:packages:
   - id: npm:renga
     updated: false
-  - id: npm:@renga/dashboard
-    updated: true
   - id: npm:@renga/hub
     updated: true
-  - changelogIds:
-      - 2026-12-12-how-mail-retry.md
-      - 2026-12-13-plan-validation.md
-      - 2026-12-12-hub-protocol-two.md
-      - 2026-12-13-brief-reviewers.md
-      - 2026-12-12-codex-eval-records-managed-preferences.md
-      - 2026-12-12-null-check-suites.md
-      - 2026-12-13-t3-launch.md
-      - 2026-12-13-panel-readers.md
-      - 2026-12-14-reviewer-selection.md
-      - 2026-12-13-independent-dismissals.md
-      - 2026-12-12-interrogate-proof-evals.md
-      - 2026-12-12-architect-refresh.md
-      - 2026-12-13-standalone-readers.md
-      - 2026-12-13-handback-review.md
-      - 2026-12-13-portable-worker-roles.md
-      - 2026-12-13-delegation-providers.md
-      - 2026-12-13-worker-reply.md
-      - 2026-12-12-resolve-arm-roles.md
-      - 2026-12-13-hub-protocol-docs.md
-    id: npm:@renga/cli
+  - id: npm:@renga/dashboard
     updated: true
   - id: npm:@renga/docs
     updated: false
+  - changelogIds:
+      - 2026-12-15-publish-as-draft.md
+      - 2026-12-16-rename-project-folders.md
+      - 2026-12-17-confirm-agent-setup.md
+      - 2026-12-17-simple-agent-setup.md
+      - 2026-12-17-agent-chat-setup.md
+    id: npm:@renga/cli
+    updated: true
   - id: npm:@renga/core
     updated: false
 npm:packages:
   - id: npm:renga
-  - id: npm:@renga/dashboard
   - id: npm:@renga/hub
-  - id: npm:@renga/cli
+  - id: npm:@renga/dashboard
   - id: npm:@renga/docs
+  - id: npm:@renga/cli
   - id: npm:@renga/core
