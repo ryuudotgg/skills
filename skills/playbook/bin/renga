@@ -18,24 +18,26 @@ done
 directory=$(CDPATH='' cd -P "${script%/*}" && pwd)
 repo=${directory%/skills/playbook/bin}
 
+bun_suits() {
+  "$1" --no-env-file -e 'const { engines } = await Bun.file(process.argv[1]).json(); process.exit(Bun.semver.satisfies(Bun.version, engines.bun) ? 0 : 1)' "$repo/package.json" </dev/null >/dev/null 2>&1
+}
+
 bun=$(command -v bun || true)
-private=${HOME-}/.local/share/renga/bin/bun
-if [ -x "$private" ] && [ -n "$bun" ] && [ ! "$bun" -ef "$private" ]; then
-  if ! "$bun" --no-env-file -e 'const { engines } = await Bun.file(process.argv[1]).json(); process.exit(Bun.semver.satisfies(Bun.version, engines.bun) ? 0 : 1)' "$repo/package.json" >/dev/null 2>&1; then
+for candidate in "${HOME-}/.local/share/renga/bin/bun" "${HOME-}/.bun/bin/bun" /opt/homebrew/bin/bun /usr/local/bin/bun; do
+  [ -x "$candidate" ] || continue
+  if [ -n "$bun" ]; then
+    [ "$bun" -ef "$candidate" ] && continue
+    if bun_suits "$bun"; then break; fi
     bun=
   fi
-fi
 
-if [ -z "$bun" ]; then
-  for candidate in "$private" "${HOME-}/.bun/bin/bun" /opt/homebrew/bin/bun /usr/local/bin/bun; do
-    if [ -x "$candidate" ]; then
-      bun=$candidate
-      PATH=${candidate%/*}:$PATH
-      export PATH
-      break
-    fi
-  done
-fi
+  if bun_suits "$candidate"; then
+    bun=$candidate
+    PATH=${candidate%/*}:$PATH
+    export PATH
+    break
+  fi
+done
 
 for name in CONF AUTO_UPDATE MACHINE_REFRESH READ_FLOOR_MS; do
   eval "current=\${RENGA_$name-} former=\${SKILLS_$name-}"

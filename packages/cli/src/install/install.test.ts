@@ -336,6 +336,16 @@ test.each(["", "codex,", "claude,claude", "all"])(
   },
 );
 
+function launcherTools(home: string) {
+  const path = join(home, "launcher-tools");
+  mkdirSync(path);
+
+  for (const tool of ["dirname", "readlink", "git"])
+    symlinkSync(Bun.which(tool)!, join(path, tool));
+
+  return path;
+}
+
 test("the installed CLI finds the private runtime with a minimal hook PATH", async () => {
   const value = installHome();
   const runtime = join(value.home, ".local/share/renga/bin");
@@ -347,7 +357,7 @@ test("the installed CLI finds the private runtime with a minimal hook PATH", asy
     { mode: 0o755 },
   );
 
-  value.env.PATH = "/usr/bin:/bin";
+  value.env.PATH = launcherTools(value.home);
 
   const result = await runCommand(
     [join(repo, "skills/playbook/bin/renga"), "install", "--agents", "codex"],
@@ -369,12 +379,39 @@ test("the installed CLI finds the private runtime with a minimal hook PATH", asy
   rmSync(marker);
   const system = await runCommand([join(value.home, ".local/bin/renga"), "delivery"], {
     cwd: value.home,
-    env: { ...value.env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` },
+    env: { ...value.env, PATH: `${dirname(process.execPath)}:${value.env.PATH}` },
   });
 
   expect(system.code).toBe(0);
   expect(existsSync(marker)).toBe(false);
 });
+
+test.each(["install.sh", "skills/playbook/bin/renga"])(
+  "%s skips a stale private Bun link and uses the compatible home runtime",
+  async (entry) => {
+    const value = installHome();
+    value.env.PATH = launcherTools(value.home);
+    const privateBin = join(value.home, ".local/share/renga/bin");
+    const homeBin = join(value.home, ".bun/bin");
+
+    mkdirSync(privateBin, { recursive: true });
+    mkdirSync(homeBin, { recursive: true });
+    const stale = join(value.home, "old-bun");
+    writeFileSync(stale, "#!/bin/sh\nexit 42\n", { mode: 0o755 });
+    symlinkSync(stale, join(privateBin, "bun"));
+
+    symlinkSync(process.execPath, join(homeBin, "bun"));
+    const args = entry === "install.sh" ? [] : ["delivery"];
+    const result = await runCommand([join(repo, entry), ...args], {
+      cwd: value.home,
+      env: value.env,
+    });
+
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("hands-off\n");
+    expect(readlinkSync(join(privateBin, "bun"))).toBe(stale);
+  },
+);
 
 test("CLAUDE_CONFIG_DIR supplies agents and the default skills seed", async () => {
   const value = await fixture();

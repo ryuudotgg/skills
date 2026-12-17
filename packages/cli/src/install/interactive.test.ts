@@ -2085,7 +2085,7 @@ test("PTY --with prs confirms dropping publishing and names a declined group on 
   const deny = JSON.parse(readFileSync(path, "utf8")).permissions.deny;
   for (const entry of publishing.entries) expect(deny).toContain(entry);
 
-  const blocked = `note   publishing is off (AGENT_RULES_PUBLISHING=off) and ${publishing.entries.length} entries in ${path} block prs mode; run renga install --advanced and set it under Customize to lift it`;
+  const blocked = `note   publishing is off (AGENT_RULES_PUBLISHING=off) and ${publishing.entries.length} entries in ${path} block prs mode; run renga install --advanced in a terminal with CI unset and set it under Customize to lift it`;
   const named = (stdout: string) =>
     Bun.stripANSI(stdout)
       .split(/\r?\n/)
