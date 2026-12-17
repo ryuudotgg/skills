@@ -30,7 +30,11 @@ curl -fsSL https://renga.ryuu.gg/install | sh
 
 Codex, Claude Code and OpenCode start checked. Press **Enter** to install for all three. Use the arrow keys and **Space** to change the selection, **D** to see what changes and **Esc** to cancel.
 
-Start a new session in each agent you chose. In Codex, run `/hooks` and review the Renga entries before trusting them. Restart OpenCode to load its plugin.
+On a first install, setup shows the steps for the apps you chose.
+
+- **Codex**. Start a new chat and type `/hooks`. Review Renga's checks and approve the ones you trust.
+- **Claude Code**. Start a new chat.
+- **OpenCode**. Close and reopen the app.
 
 Setup adds planning skills and checks that can stop risky commands. On a new install, you handle commits and publishing. Delegation, automatic updates and permission rule management start off. Run `renga install` to change your selection or `renga install --advanced` to change those settings.
 
@@ -42,16 +46,20 @@ git clone https://github.com/ryuudotgg/skills && cd skills && ./install.sh
 
 ### Set up with an agent
 
-Paste this into your agent.
+Paste this into your chat.
 
-> Help me set up Renga using the [setup instructions](https://github.com/ryuudotgg/skills#agent-setup-instructions). Show me what will change and give me the command to run.
+```text
+Help me set up Renga using these instructions.
+https://github.com/ryuudotgg/skills#agent-setup-instructions
+Explain the changes in plain language and give me one command to run.
+```
 
 #### Agent setup instructions
 
-1. Offer Codex, Claude Code and OpenCode together. Start with all three selected, or the saved `INSTALL_AGENTS` list on a rerun. For older installs with no list, start with the agents already present. Let the person choose any combination.
-2. Show only the selected changes. Codex gets skill links in `~/.codex/skills` and four hooks in `~/.codex/hooks.json`. Claude Code gets skill links in `~/.claude/skills`, agents in `~/.claude/agents` and four hooks in `~/.claude/settings.json`. OpenCode gets a plugin, agents and commands under `~/.config/opencode`. Account for [custom paths](https://renga.ryuu.gg/reference/configuration#installer). Mention the shared skills in `~/.agents/skills`, the CLI link in `~/.local/bin` and the saved selection in `~/.agents/renga.conf`. Existing settings and personal hooks stay in place.
-3. Give the person one command to run in their own terminal. Replace the list below with their choices. If Renga is already installed, use `renga install --agents` followed by the list. Never run setup, edit the settings or grant trust on their behalf.
-4. After setup, walk them through the restart and trust steps above for just their agents. Check the install output for skipped files before reporting success.
+1. Offer any combination of Codex, Claude Code and OpenCode in one question. Select all three for a first install. For an existing install, check `INSTALL_AGENTS` in [Renga's settings](https://renga.ryuu.gg/reference/configuration#installer). Start with the saved choice or, on older installs without one, the apps already present. If you can't check locally, ask in the same question whether Renga is installed and which apps to use.
+2. Keep the explanation short. Renga adds planning tools and checks that can stop risky commands. It remembers the selection and keeps personal settings. On a first install, the person handles commits and publishing. Show file paths, setting names and other technical details only on request.
+3. Give them one command to run in their terminal. Keep only the chosen names in the example below. For an existing install, use `renga install --agents` with the same list. Never run setup, edit settings or approve checks for them.
+4. Tell them to follow the steps their terminal shows. If they want help or confirmation, ask for just the final summary or error message. Confirm success only if the summary says Renga is installed or already set up. Mention only the steps it lists for their apps.
 
 ```sh
 curl -fsSL https://renga.ryuu.gg/install | sh -s -- --agents codex,claude,opencode
