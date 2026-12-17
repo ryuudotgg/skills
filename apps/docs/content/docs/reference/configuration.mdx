@@ -5,14 +5,16 @@ description: "The environment variables the installer, the hooks and the skills 
 
 ## Installer
 
-Prerequisites: git, gh and Bun 1.4.0 or newer. Installing needs no Python.
+[Quick setup](/getting-started) uses Git and curl. From your own checkout, `./install.sh` needs Bun 1.4.0 or newer. The GitHub CLI (`gh`) handles updates and GitHub features.
 
-`install.sh` bootstraps `renga install`, which reads these variables. Paths default under your home directory. The setup questions run only with no flags other than `--verbose`, terminal stdin and stdout, and `CI` unset. At a terminal a run with flags still asks two things: the hub question for `--with hub` when no hub is set, and the confirmation of weakening rule changes. Delivery mode and optional skills also work non-interactively with `--with` and `--without`. The arm roster works non-interactively with `--arms`, and the auto update choice with `--auto-update`. At a terminal the output is one row per tool with what changed and anything that needs a look; `--verbose` lists every line. Redirected output keeps one line per item and prints every block in full.
+At a terminal with `CI` unset, `renga install` asks which agents to configure. A fresh install selects all three. An older install without a saved selection starts with the agents it detects. `--agents codex,claude` selects two without opening the picker. Use one or more of `codex`, `claude` and `opencode`, separated by commas. The choice is saved as `INSTALL_AGENTS` in `renga.conf` and applies to updates and subsequent runs, including `--advanced`. Renga creates the selected directories. It leaves other integrations alone, including any earlier install. Tools that read `~/.agents/skills` can see shared skills regardless of the selection.
+
+A saved or explicit selection keeps custom `SEED_DIRS` and `EXTRA_DIRS` paths and maintains existing Renga links in other tools, skipping unselected agent directories. Without a list, unattended and flagged runs still use directory detection and the defaults below. `--advanced` opens the configuration questions and requires a terminal with `CI` unset. `--verbose` adds detail to either view. The other flags skip setup questions, except that a terminal can still ask about a new hub or permission changes that weaken a rule.
 
 | Variable      | Default                                                                 | What it does                                                                                                                                                                                                                                                                          |
 | ------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AGENTS_DIR`  | `~/.agents/skills`                                                      | The canonical store the skills are linked into. All four hook commands run the CLI through its playbook link.                                                                                                                                                                         |
-| `CLAUDE_HOME` | `$CLAUDE_CONFIG_DIR`, else `~/.claude`                                  | Where agents are copied, the parent of the Claude Code skills directory, and where retired hook copies are checked. Settings follow `CLAUDE_CONFIG_DIR`, else `~/.claude`, independently of this variable. When it points elsewhere, every run prints a warn line.                    |
+| `CLAUDE_HOME` | `$CLAUDE_CONFIG_DIR`, else `~/.claude`                                  | Where agents are copied, the parent of the Claude Code skills directory, and where retired hook copies are checked. Settings follow `CLAUDE_CONFIG_DIR`, else `~/.claude`, independently of this variable. When it points elsewhere, `--verbose` shows both paths.                    |
 | `CODEX_HOME`  | `~/.codex`                                                              | Where missing Renga entries are added to `hooks.json`.                                                                                                                                                                                                                                |
 | `RENGA_CONF`  | `~/.agents/renga.conf`                                                  | Where the delivery mode and optional skills are saved. SessionStart, the commit guard and `renga publish` read it in the CLI, and skill text reads it through `renga delivery`. It must be absolute: the installer refuses a relative path, and every reader treats one as hands-off. |
 | `SEED_DIRS`   | `$CLAUDE_HOME/skills` and `~/.codex/skills`                             | Space separated skills directories, each created when its parent directory exists. The Codex entry stays `~/.codex` even when `CODEX_HOME` is set.                                                                                                                                    |
@@ -20,22 +22,22 @@ Prerequisites: git, gh and Bun 1.4.0 or newer. Installing needs no Python.
 
 ## Rule Levels
 
-Set `AGENT_RULES` in `~/.agents/renga.conf` to manage Claude Code permission rules, the Codex [rules file](/agents/codex#rules) and the OpenCode [rule groups](/agents/opencode#rule-groups) on each install run. When the Claude Code, Codex or OpenCode directory exists, the interactive installer sets it through the Deny, Ask, Customize or Don't manage prompt. Customize saves per-group overrides. Choosing Deny or Ask clears those overrides. Don't manage lets you remove owned entries or leave them in place. The [delivery mode](/delivery) selects the recommended set.
+Set `AGENT_RULES` in `~/.agents/renga.conf` to manage Claude Code permission rules, the Codex [rules file](/agents/codex#rules) and the OpenCode [rule groups](/agents/opencode#rule-groups) on each install run. When Renga finds a supported app, `renga install --advanced` asks how agents should handle risky actions. **Block risky actions** and **Ask me first** clear any custom choices. **Customize** saves a choice for each group. **Let me manage permissions** lets you keep or remove rules Renga added. The [delivery mode](/delivery) selects the recommended set.
 
-| Key           | Value  | What it does                                                             |
-| ------------- | ------ | ------------------------------------------------------------------------ |
-| `AGENT_RULES` | `deny` | Uses the set's recommended placements.                                   |
-| `AGENT_RULES` | `ask`  | Turns recommended deny placements into ask.                              |
-| `AGENT_RULES` | `off`  | Recommends no rules unless a group override enables them.                |
-| `AGENT_RULES` | unset  | Leaves rules unmanaged and names the reason; `--verbose` prints the set. |
+| Key           | Value  | What it does                                              |
+| ------------- | ------ | --------------------------------------------------------- |
+| `AGENT_RULES` | `deny` | Uses the set's recommended placements.                    |
+| `AGENT_RULES` | `ask`  | Turns recommended deny placements into ask.               |
+| `AGENT_RULES` | `off`  | Recommends no rules unless a group override enables them. |
+| `AGENT_RULES` | unset  | Leaves rules unmanaged. `--verbose` prints the set.       |
 
 Each per-group key overrides the global level. Its suffix is the group id uppercased, with dashes replaced by underscores. Overrides need `AGENT_RULES` set. Invalid values are noted and skipped.
 
 <RuleLevels />
 
-The installer writes strengthening and neutral changes under `permissions` in Claude Code's `settings.json` (in `CLAUDE_CONFIG_DIR`, else `~/.claude`). Only entries owned by the rule table change. Formatting can be normalised to the file's indent unit. Each changed group gets a `rules` line.
+The installer writes strengthening and neutral changes under `permissions` in Claude Code's `settings.json` (in `CLAUDE_CONFIG_DIR`, else `~/.claude`). Only entries owned by the rule table change. Formatting can be normalised to the file's indent unit. Use `--verbose` to see a `rules` line for each changed group.
 
-Removing a live deny or ask, moving deny to ask, adding an allow, or rewriting an entry whose placeholder path moved weakens the rules. At a terminal the installer lists changes for you to confirm under Add, Update and Remove, one line per group, all ticked. An interactive install lists every change, a run with flags each group with a weakening change. A group you untick is saved as its override: the placement your file holds for an update when that placement settles the group, `off` otherwise. Choosing Deny or Ask at the rules level prompt clears these overrides like any other. Non-terminal runs leave weakening changes on a `left` line for you to apply by hand. A group at `off` whose entries block what the mode needs gets one `note` line on every run, naming how to lift it. Removing a retired entry is neutral and is applied. If the file is refused, it prints the set and the reason instead. The installer writes Claude hooks before planning rules and prints their block only on refusal. [Deny Rules](/delivery/deny-rules) covers ask's limits and commit guard wiring.
+Removing a live deny or ask, moving deny to ask, adding an allow, or rewriting an entry whose placeholder path moved weakens the rules. At a terminal the installer lists changes for you to confirm under Add, Update and Remove, one line per group, all ticked. An interactive install lists every change, a run with flags each group with a weakening change. A group you untick is saved as its override: the placement your file holds for an update when that placement settles the group, `off` otherwise. Choosing **Block risky actions** or **Ask me first** clears these overrides. Non-terminal runs leave weakening changes on a `left` line for you to apply by hand. A group at `off` whose entries block what the mode needs gets a `note` line in the detailed report that explains how to lift it. Removing a retired entry is neutral and is applied. If Renga cannot update the file, `--verbose` shows the proposed rules and explains why. The installer writes Claude hooks before planning rules. The detailed report includes the hooks block if Renga cannot write it. [Deny Rules](/delivery/deny-rules) covers ask's limits and commit guard wiring.
 
 ## Claude hook declines
 
@@ -43,7 +45,7 @@ Removing a live deny or ask, moving deny to ask, adding an allow, or rewriting a
 
 ## Auto Update
 
-`AUTO_UPDATE` in `renga.conf` decides whether Renga moves its checkout to new releases on its own. The installer asks right after the delivery mode, preselecting the saved value, or `notify` when the key is unset or holds anything else. An install from before the key existed asks on its next interactive run.
+`AUTO_UPDATE` in `renga.conf` decides whether Renga moves its checkout to new releases on its own. Quick setup saves `off`. The advanced installer asks right after the delivery mode, preselecting the saved value, or `notify` when the key is unset or holds anything else.
 
 | Value                    | What it does                                                                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------- |
@@ -92,7 +94,7 @@ Fast mode for a wave thread follows `CLAUDE_FAST_MODE` or `CODEX_FAST_MODE` by t
 
 ## Arm Roster
 
-`ARMS_ROSTER` in `renga.conf` limits delegation by provider and model family. With no key, `claude codex` allows Claude through Claude and GPT through Codex. An empty or entirely invalid row allows no delegation. The lead can work directly regardless of the roster. Wave overrides leave these grants unchanged. See [Models](/workflow/models#preview-a-review-offline) to preview a review without calling a model.
+`ARMS_ROSTER` in `renga.conf` limits delegation by provider and model family. Quick setup saves an empty roster. With no key, `claude codex` allows Claude through Claude and GPT through Codex. An empty or entirely invalid row allows no delegation. The lead can work directly regardless of the roster. Wave overrides leave these grants unchanged. See [Models](/workflow/models#preview-a-review-offline) to preview a review without calling a model.
 
 For automatic selection, use one `provider:family,family` list per provider. For example, `codex:gpt,claude opencode:gpt antigravity:gemini` allows Claude only through Codex. Antigravity requires T3. T3 cannot apply OpenCode permissions or launch a fallback CLI. Renga selects a supported model and effort from the available routes. Installing a CLI or switching the lead grants no access.
 

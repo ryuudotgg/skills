@@ -20,7 +20,8 @@ type State = {
 
 const DAY = 24 * 60 * 60 * 1000;
 const RUN_DEADLINE = 3 * 60 * 60 * 1000;
-const unsetNotice = "Auto-update is not set. Run ./install.sh to choose.";
+const unsetNotice =
+  "Auto-update is not set. Run renga install --advanced in a terminal with CI unset to choose.";
 const updateLinePattern =
   /^(?:updated v\S+ -> v\S+ \S+|available v\S+ \S+|current v\S+|refused .+)$/;
 
@@ -91,7 +92,7 @@ export function updateNotice(line: string, held = 0): string | undefined {
   if (updated) {
     const notice = `Renga updated ${updated[1]} -> ${updated[2]}: ${updated[3]}.`;
     return held > 0
-      ? `${notice} Rule changes held: ${held}. Run ./install.sh at a terminal.`
+      ? `${notice} Rule changes held: ${held}. Run renga install --advanced in a terminal with CI unset.`
       : notice;
   }
 

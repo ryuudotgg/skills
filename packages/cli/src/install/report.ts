@@ -18,12 +18,28 @@ type Noun =
   | "hook"
   | "rule group";
 
+const issues = {
+  unreadable: (app: string) =>
+    `Renga couldn't read your ${app} settings. Check them before trying again.`,
+  incomplete: (app: string) => `Renga couldn't finish setting up ${app}.`,
+  permissions: (app: string) => `Renga left some ${app} permissions unchanged.`,
+  blocked: (app: string) => `Install Bun to unblock commands in ${app}.`,
+  runtime: (app: string) => `Install Bun and run setup again to enable all checks in ${app}.`,
+  disabled: () => "Claude Code has checks turned off. Renga cannot check commands.",
+  managed: () => "Your organization manages Claude Code permissions. Renga's rules won't apply.",
+  config: () => "Renga could not use some of your saved settings.",
+  command: () => "Renga could not add the terminal command.",
+  hub: () => "Connect to a hub to share plans across devices.",
+};
+
 type Entry = {
   section: Section;
   line: string;
   kind: Kind;
   noun?: Noun;
   collapse?: boolean;
+  action?: "restart" | "trust";
+  issue?: keyof typeof issues;
   body: string[];
 };
 
@@ -31,6 +47,7 @@ export type ReportOptions = {
   write: (text: string) => void;
   pretty: boolean;
   verbose: boolean;
+  brief: boolean;
   color: boolean;
   width: number;
   home: string;
@@ -46,10 +63,16 @@ const rows: readonly [Section, string][] = [
 
 const column = 2 + Math.max(...rows.map(([, title]) => title.length)) + 2;
 
-function tool(rest: string): Pick<Entry, "kind" | "noun"> {
+type Classification = Pick<Entry, "kind" | "noun" | "collapse" | "action" | "issue">;
+
+function tool(rest: string): Classification {
   if (/^(add|replace|drop) [A-Z]/.test(rest)) return { kind: "change", noun: "hook" };
-  if (/Bun is missing|by hand$/.test(rest)) return { kind: "attention" };
-  if (!rest.startsWith("/")) return { kind: "change", noun: "rule group" };
+  if (!rest.startsWith("/")) {
+    if (rest.startsWith("Bun is missing")) return { kind: "attention", issue: "blocked" };
+    if (rest.endsWith("by hand")) return { kind: "attention", issue: "incomplete" };
+    return { kind: "change", noun: "rule group" };
+  }
+
   if (rest.includes(" already holds ")) return { kind: "quiet" };
   if (rest.includes(" (")) return { kind: "attention" };
 
@@ -61,9 +84,14 @@ function tool(rest: string): Pick<Entry, "kind" | "noun"> {
   return { kind: "quiet" };
 }
 
-function classify(line: string): Pick<Entry, "kind" | "noun" | "collapse"> | undefined {
+function classify(line: string): Classification | undefined {
   if (/^["{}[\]\s]/.test(line)) return undefined;
-  if (line.startsWith("Rule set for ")) return { kind: "attention", collapse: true };
+  if (line.startsWith("Rule set for "))
+    return {
+      kind: "attention",
+      collapse: true,
+      issue: line.includes("AGENT_RULES is unset") ? undefined : "permissions",
+    };
 
   const [, token, rest = ""] = /^(\S+) +(.*)$/.exec(line) ?? [];
   switch (token) {
@@ -90,8 +118,16 @@ function classify(line: string): Pick<Entry, "kind" | "noun" | "collapse"> | und
     case "rules":
       return { kind: "change", noun: "rule group" };
 
-    case "claude":
     case "codex":
+      if (rest.endsWith("(restart Codex to load the rules)"))
+        return { kind: "attention", action: "restart" };
+
+      if (rest.endsWith("(open codex, run /hooks, trust the new entries once)"))
+        return { kind: "attention", action: "trust" };
+
+      return tool(rest);
+
+    case "claude":
     case "opencode":
       return tool(rest);
 
@@ -100,14 +136,45 @@ function classify(line: string): Pick<Entry, "kind" | "noun" | "collapse"> | und
       return { kind: "quiet" };
 
     case "skip":
-      return /\(no (Codex prefix|OpenCode) rule can express th(is|ese)\)$/.test(rest)
-        ? { kind: "quiet" }
-        : { kind: "attention" };
+      if (/\(no (Codex prefix|OpenCode) rule can express th(is|ese)\)$/.test(rest))
+        return { kind: "quiet" };
+
+      if (rest.includes("invalid JSON")) return { kind: "attention", issue: "unreadable" };
+      if (rest.includes("Bun is missing")) return { kind: "attention", issue: "runtime" };
+      if (rest.startsWith("cli ")) return { kind: "attention", issue: "command" };
+      if (
+        !rest.startsWith("playbook ") &&
+        !rest.startsWith("renga.ts ") &&
+        /(?:left in place|exists and is not a link)\)$/.test(rest) &&
+        !rest.includes("unreadable or invalid")
+      )
+        return { kind: "attention" };
+
+      return { kind: "attention", issue: "incomplete" };
 
     case "note":
-      return rest.startsWith('opencode saved "always" approvals')
-        ? { kind: "quiet" }
-        : { kind: "attention" };
+      if (rest.startsWith('opencode saved "always" approvals')) return { kind: "quiet" };
+      if (rest.includes("disable user hooks")) return { kind: "attention", issue: "disabled" };
+      if (rest.startsWith("HUB_URL is unset")) return { kind: "attention", issue: "hub" };
+      if (rest.includes("is not on PATH") || rest.startsWith("AUTO_UPDATE is unset"))
+        return { kind: "attention" };
+
+      if (rest.startsWith("/") || rest.startsWith("AUTO_UPDATE="))
+        return { kind: "attention", issue: "config" };
+
+      return { kind: "attention", issue: "permissions" };
+
+    case "warn":
+      return {
+        kind: "attention",
+        issue: rest.includes("allowManagedPermissionRulesOnly") ? "managed" : undefined,
+      };
+
+    case "left":
+      return { kind: "attention", issue: "permissions" };
+
+    case "stale":
+      return { kind: "attention", issue: "incomplete" };
 
     default:
       return { kind: "attention" };
@@ -128,6 +195,69 @@ function shortRuleSet(line: string): string | undefined {
 function plural(noun: Noun, count: number): string {
   if (noun === "linked" || noun === "unlinked" || noun === "removed") return `${count} ${noun}`;
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function finish(
+  entries: readonly Entry[],
+  options: ReportOptions,
+  success: boolean,
+  noAgents: boolean,
+): string {
+  const paint = painter(options.color);
+  const notes = new Set<string>();
+  const actions: string[] = [];
+  const changed = entries.some((entry) => entry.kind === "change");
+
+  for (const [section, name] of rows) {
+    const own = entries.filter((entry) => entry.section === section);
+    const problems = new Set(own.flatMap(({ issue }) => (issue ? [issue] : [])));
+    if (problems.has("unreadable")) {
+      notes.add(issues.unreadable(name));
+      continue;
+    }
+
+    if (problems.has("blocked")) problems.delete("runtime");
+
+    for (const issue of problems)
+      notes.add(issues[issue](section === "skills" ? "your planning tools" : name));
+
+    const updated = own.some((entry) => entry.kind === "change");
+
+    let action: string | undefined;
+    if (section === "claude" && updated) action = "Start a new chat.";
+    if (section === "opencode" && updated) action = "Close and reopen OpenCode.";
+    if (section === "codex") {
+      const restart = own.some((entry) => entry.action === "restart");
+      const trust = own.some((entry) => entry.action === "trust");
+      if (restart || trust) {
+        const start = restart ? "Reopen Codex" : "Start a new chat";
+        action = trust
+          ? `${start} and type /hooks. Review Renga's checks and approve the ones you trust.`
+          : `${start}.`;
+      }
+    }
+
+    if (!action) continue;
+
+    const lines = wrap(action, Math.max(20, options.width - column - 1));
+    actions.push(`  ${paint.bold(name.padEnd(column - 2))}${lines[0]}`);
+    for (const line of lines.slice(1)) actions.push(`${" ".repeat(column)}${line}`);
+  }
+
+  const title = !success
+    ? paint.yellow("Setup stopped before it finished. Some changes may already be in place.")
+    : notes.size
+      ? paint.yellow("Setup needs attention.")
+      : paint.green(changed ? "Renga is installed." : "Renga is already set up.");
+
+  const out = ["", paint.bold(title)];
+  if (!success || notes.size)
+    out.push(...notes, "For help, visit https://renga.ryuu.gg/getting-started#setup-help");
+
+  if (success && noAgents) out.push("Run renga install to choose which apps to set up.");
+  if (actions.length) out.push("", ...actions);
+
+  return `${out.join("\n")}\n`;
 }
 
 function render(
@@ -227,6 +357,7 @@ function render(
 export function installReport(options: ReportOptions) {
   const entries: Entry[] = [];
   const entered = new Set<Section>();
+  const changed = new Set<Section>();
   const absent = new Map<Section, string>();
   let current: Section = "setup";
 
@@ -248,18 +379,22 @@ export function installReport(options: ReportOptions) {
         kind: same && kind === "change" ? "same" : kind,
         noun: classified?.noun,
         collapse: classified?.collapse,
+        action: classified?.action,
+        issue: classified?.issue,
         body: [],
       });
     }
   };
 
   const line: Output = (text, same) => {
+    if (!same && classify(text)?.kind === "change") changed.add(current);
     if (options.pretty) take(text, same);
     else options.write(`${text}\n`);
   };
 
   return {
     line,
+    changed: (section: Section) => changed.has(section),
     text(chunk: string) {
       if (options.pretty) take(chunk);
       else options.write(chunk);
@@ -273,9 +408,13 @@ export function installReport(options: ReportOptions) {
       absent.set(section, summary);
       if (!options.pretty) options.write(`${line}\n`);
     },
-    end() {
-      if (options.pretty && (entries.length || entered.size))
-        options.write(render(entries, entered, absent, options));
+    end(success: boolean) {
+      if (!options.pretty || !(entries.length || entered.size)) return;
+      if (!options.brief) options.write(render(entries, entered, absent, options));
+      else {
+        const noAgents = absent.has("claude") && !entered.has("codex") && !entered.has("opencode");
+        options.write(finish(entries, options, success, noAgents));
+      }
     },
   };
 }

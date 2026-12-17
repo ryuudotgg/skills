@@ -11,6 +11,7 @@ import { implementationKey, rosterKey } from "../arms.ts";
 import { digestKey } from "../audit/compare.ts";
 import { fastModeKeys } from "../fast-mode.ts";
 import { hookOverrideKey, hookTable } from "../install/hook-table.ts";
+import { installKey } from "../install/environment.ts";
 import { hubKeys } from "../hub/network.ts";
 import { disposableKey } from "../plans/release.ts";
 import { resumeKey } from "../plans/resume.ts";
@@ -54,6 +55,7 @@ export async function readSettingsSources(
     sweepKey,
     threadsResumeKey,
     autoUpdateKey,
+    installKey,
     ...Object.values(outgoingKeys).map((key) => key.conf),
     ...hubKeys,
     ...hookTable.map((row) => hookOverrideKey(row.target)),

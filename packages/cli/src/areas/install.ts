@@ -10,7 +10,7 @@ export const testUsage =
 export const updateUsage = "renga update [--check]";
 
 export const installUsage =
-  "renga install [--with <name>]... [--without <name>]... [--arms <value>] [--auto-update off|notify|on] [--hub-url <url> [--hub-network public|tailscale|local]] [--verbose]";
+  "renga install [--advanced | --agents <names>] [--with <name>]... [--without <name>]... [--arms <value>] [--auto-update off|notify|on] [--hub-url <url> [--hub-network public|tailscale|local]] [--verbose]";
 
 export const install: Area = {
   verbs: [
@@ -339,6 +339,21 @@ export const install: Area = {
         "package.json",
       ],
       seconds: 3,
+    },
+    {
+      name: "bootstrap",
+      cwd: "apps/docs",
+      argv: ["bun", "test", "./scripts/install.test.ts"],
+      files: ["apps/docs/scripts/install.test.ts"],
+      watch: [
+        "apps/docs/app/install/**",
+        "apps/docs/scripts/install.test.ts",
+        "apps/docs/proxy.ts",
+        "install.sh",
+        "skills/playbook/bin/renga",
+        "packages/cli/src/areas/install.ts",
+      ],
+      seconds: 2,
     },
     {
       name: "docs",

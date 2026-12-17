@@ -1,50 +1,53 @@
 ---
 title: "Getting Started"
-description: "Clone the repository, run the installer, and pick a delivery mode."
+description: "Install Renga for Codex, Claude Code and OpenCode with one command."
 ---
 
 ## Install
 
-Prerequisites: git, gh and Bun 1.4.0 or newer. Installing needs no Python.
+On macOS or Linux, open a terminal with Git and curl installed. The private Bun download also needs `unzip`. To have an agent guide you, follow [Set up with an agent](https://github.com/ryuudotgg/skills#set-up-with-an-agent).
+
+```sh
+curl -fsSL https://renga.ryuu.gg/install | sh
+```
+
+Codex, Claude Code and OpenCode start selected. Press **Enter** to install for all three. Use the arrow keys and **Space** to change the selection. **D** shows what will change. **Esc** cancels before any settings, agent files or skills change.
+
+- **Codex**. Start a new chat and type `/hooks`. Review the Renga checks and approve the ones you trust.
+- **Claude Code**. Start a new chat.
+- **OpenCode**. Close and reopen OpenCode.
+
+Renga starts in [hands-off mode](/delivery), so you handle commits and publishing. A new setup leaves delegation, automatic updates and permission rule management off. Personal hooks and settings stay in place.
+
+Run `renga install` to choose agents again. Renga remembers the selection for updates. Unchecking an agent leaves its existing files in place. Tools that read the shared skills directory can still see those skills. To change delivery, [updates](/reference/configuration#auto-update), reviewers, the [hub](/hub/setup), [delegation](/reference/configuration#arm-roster) or [rules](/reference/configuration#rule-levels), run `renga install --advanced`.
+
+If setup says the latest release predates this command, install from source with Bun 1.4.0 or newer. Keep the checkout in place.
 
 ```sh
 git clone https://github.com/ryuudotgg/skills && cd skills && ./install.sh
 ```
 
-`install.sh` symlinks this checkout's `skills/` into the canonical store at `~/.agents/skills`, then links those skills into the agent tool directories it finds. It creates `~/.claude/skills` when `~/.claude` exists, and `~/.codex/skills` when `~/.codex` exists. It also links into existing `~/.cursor/skills`, `~/.config/opencode/skills`, and `~/.copilot/skills` directories without creating them.
+## Setup help
 
-It links `~/.local/bin/renga` to the CLI in the store, so `renga` runs by name from any shell that has `~/.local/bin` on its PATH, and prints a `note` line when the installer's own PATH lacks it. A file at that path that is not a link to a renga CLI stays, with a `skip` line.
+If setup needs attention, look for the app named in the message. Open that app and check for a warning about its settings. If your organization manages the app, ask your administrator whether it allows Renga checks.
 
-With no flags other than `--verbose`, stdin and stdout at a terminal, and `CI` unset, `renga install` asks for the delivery mode, the [auto update](/reference/configuration#auto-update) choice and the optional skills and reviewers. When you pick `hub` and no `HUB_URL` is set yet, it asks whether to join a [hub](/hub/setup), start one or set it up later. It then asks for the [arm roster](/reference/configuration#arm-roster), the providers and model families allowed for delegated work. When the Claude Code, Codex or OpenCode directory exists, it then asks for Deny, Ask, Customize or Don't manage and saves `AGENT_RULES` in `renga.conf`. Rule changes are previewed before you confirm. Canceling changes no skill links, agents or settings. Other flags, redirected input or output, and any `CI` value skip these questions. At a terminal a run with flags still asks the hub question for `--with hub` when no hub is set, and still asks you to confirm weakening rule changes. Before any of that, `install.sh` installs the CLI's runtime dependencies with `bun install --frozen-lockfile --ignore-scripts --production --filter @renga/cli`, which reads Bun's cache and reaches the network only for a package it does not hold. `renga update` runs no install of its own: the release it moves to installs its own dependencies through its `install.sh`, and a rollback runs the old release's.
+For details, run `renga install --verbose`. Press **D** to see which files Renga will use. Press **Esc** to leave them alone or **Enter** to retry and see what Renga skipped. If the terminal cannot find `renga`, use `~/.local/bin/renga install --verbose`.
 
-At a terminal the installer ends with one row per tool saying what changed, or that it is up to date, with any `skip`, `left`, `stale`, `note` or `warn` line beneath it. `--verbose` lists every line under its row. Redirected output keeps one line per item on every run.
+## Where Renga lives
 
-When Claude Code is installed, it copies `agents/` into `~/.claude`. A personal skill link or agent file with the same name is left alone, and the output lists it on a `skip` line with the reason.
+The command downloads a release into `~/.local/share/renga/repo` and uses Bun 1.4.0 or newer. If you need Bun, setup checks the download against its pinned SHA-256 digest before running it. If you already have a compatible Bun, setup links it into `~/.local/share/renga/bin` so agent sessions can find it. Older downloads stay in that directory when Renga switches versions. If a download fails, run the command again. If you have your own checkout, run `./install.sh` there with Bun 1.4.0 or newer. Both paths install the CLI dependencies from the frozen lockfile before setup. Keep the checkout where it is.
 
-Whenever `~/.codex` (or `CODEX_HOME`) exists, it adds missing Renga entries to that directory's `hooks.json`. All four hook entries run the renga CLI through the `AGENTS_DIR` link, which defaults to `~/.agents/skills`. An entry this repository shipped for a retired hook is switched to its replacement in place. Personal entries are left alone. You can rerun it safely. By default, nothing is staged, committed, pushed, or posted unless you turn it on.
+Renga links skills from the checkout into `~/.agents/skills`, then into the skills directories for Codex and Claude Code when selected. OpenCode reads the shared directory directly. It links the CLI into `~/.local/bin`. If your shell cannot find `renga`, use `~/.local/bin/renga`. Renga leaves personal files alone. Use `--verbose` to see each change and any files it skips.
 
-The installer writes the [Claude hooks](/agents/claude-code) into Claude Code's `settings.json` (in `CLAUDE_CONFIG_DIR`, else `~/.claude`). It prints the block for a paste only if it refuses the file. With [AGENT_RULES](/reference/configuration#rule-levels) set in `renga.conf`, it also writes strengthening and neutral permission changes there. At a terminal it lists changes for you to confirm under Add, Update and Remove, all ticked. Unticking a rule group saves its override. Unticking a Claude hook saves `CLAUDE_HOOK_<TARGET>=off`; delete that line to re-enable it. Non-terminal runs leave weakening rule changes on a `left` line for you to apply by hand. With `AGENT_RULES` unset or the file refused, it names the reason instead, and `--verbose` prints the rule set to paste. When the Codex directory exists, the same levels write Codex's `rules/renga.rules` ([Codex](/agents/codex#rules)). It removes old shipped hook copies only after rewiring the hooks, and only when every registration it can find can be read and parsed and none names a file under the Claude hooks directory. It reads your Claude settings, your Codex `hooks.json`, and the `.claude/settings.json` and `.claude/settings.local.json` of every project in `~/.claude.json`. Personal files and the directory stay. The installer never creates that directory.
+For unattended setup, pass a comma-separated list such as `./install.sh --agents codex,claude`. Older installs without a saved list still use directory detection on unattended runs. See [Configuration](/reference/configuration#installer) for flags and custom locations.
 
 ## Update
 
 ```sh
-./skills/playbook/bin/renga update
+renga update
 ```
 
-Run it from the checkout. It moves the checkout to the newest release, refusing when that release is not on main or its commit is not verified by GitHub, then reruns the installer with no flags and no terminal, so every `renga.conf` choice stays and weakening rule changes wait on a `left` line. It refuses, changing nothing, when `CI` is set, when `RENGA_AUTO_UPDATE=0`, when the checkout has changes or local commits or sits on another branch, or while another update runs. If the installer fails, it moves the checkout back and reruns the old installer, unless the checkout moved during the update, when the rollback stops and leaves it as it is. Before it moves back it saves tracked edits under `refs/skills-update/edits/` and names the ref on the `refused` line as `edits saved in <ref>`, and when git cannot save them the rollback stops with `rollback stopped to keep edits` and leaves the checkout on the new release. `--check` stops before moving anything and prints `available`, `current` or `refused`.
-
-## Other Install Cases
-
-<Accordions>
-  <Accordion title="Custom Locations">
-    Set the installer environment variables listed in [Configuration](/reference/configuration).
-  </Accordion>
-  <Accordion title="Claude Code Is Not Installed">
-    The installer skips the agent copies and the Claude hooks block. It writes Codex hook entries
-    whenever `~/.codex` (or `CODEX_HOME`) exists. It still links skills into every agent tool
-    directory it finds.
-  </Accordion>
-</Accordions>
+Updates and GitHub features need the GitHub CLI (`gh`). It moves the checkout to the newest release, refusing when that release is not on main or its commit is not verified by GitHub, then reruns the installer with no flags and no terminal, so every `renga.conf` choice stays and weakening rule changes wait on a `left` line. It refuses, changing nothing, when `CI` is set, when `RENGA_AUTO_UPDATE=0`, when the checkout has changes or local commits or sits on another branch, or while another update runs. If the installer fails, it moves the checkout back and reruns the old installer, unless the checkout moved during the update, when the rollback stops and leaves it as it is. Before it moves back it saves tracked edits under `refs/skills-update/edits/` and names the ref on the `refused` line as `edits saved in <ref>`, and when git cannot save them the rollback stops with `rollback stopped to keep edits` and leaves the checkout on the new release. `--check` stops before moving anything and prints `available`, `current` or `refused`.
 
 ## Continue Setup
 

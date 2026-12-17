@@ -22,17 +22,46 @@ The foundation comes from [pstack](https://github.com/cursor/plugins/tree/main/p
 
 ## 🚀 Getting Started
 
-Prerequisites: git, gh and Bun 1.4.0 or newer. Installing needs no Python.
+On macOS or Linux, run this in a terminal with Git and curl installed. Setup needs `unzip` if it downloads Bun.
 
-```bash
+```sh
+curl -fsSL https://renga.ryuu.gg/install | sh
+```
+
+Codex, Claude Code and OpenCode start checked. Press **Enter** to install for all three. Use the arrow keys and **Space** to change the selection, **D** to see what changes and **Esc** to cancel.
+
+Start a new session in each agent you chose. In Codex, run `/hooks` and review the Renga entries before trusting them. Restart OpenCode to load its plugin.
+
+Setup adds planning skills and checks that can stop risky commands. On a new install, you handle commits and publishing. Delegation, automatic updates and permission rule management start off. Run `renga install` to change your selection or `renga install --advanced` to change those settings.
+
+If setup says the latest release predates this command, install from source with Bun 1.4.0 or newer. Keep the checkout in place.
+
+```sh
 git clone https://github.com/ryuudotgg/skills && cd skills && ./install.sh
 ```
 
-At a terminal with no flags and `CI` unset, the installer asks for the delivery mode, whether Renga updates itself, optional reviewers and which providers can run delegated work. By default, Claude can run Claude models and Codex can run GPT models. Choose the model families each provider can use. Clear all providers to turn off delegation. Renga picks a supported model and effort for each task. You can switch the lead without changing these permissions.
+### Set up with an agent
 
-When the Claude, Codex or OpenCode directory exists, it also asks for Deny, Ask, Customize or Don't manage and saves the rules level as `AGENT_RULES`. It previews rule changes, with any roster change beside them, and asks you to confirm before writing. Canceling writes nothing. With any flag but `--verbose`, or a non-terminal stdin or stdout, it skips these questions. At a terminal a flagged run still asks the hub question for `--with hub` when no hub is set, and still asks you to confirm weakening rule changes. Every run first installs the CLI's runtime dependencies from the checkout with `bun install --frozen-lockfile --ignore-scripts --production --filter @renga/cli`, which reads Bun's cache and reaches the network only for a package it does not hold.
+Paste this into your agent.
 
-By default nothing is staged, committed, pushed or posted for you. The installer saves each choice or flag below to `~/.agents/renga.conf` and keeps it on reruns. [Delivery Modes](https://renga.ryuu.gg/delivery) covers what each one lets the agent do.
+> Help me set up Renga using the [setup instructions](https://github.com/ryuudotgg/skills#agent-setup-instructions). Show me what will change and give me the command to run.
+
+#### Agent setup instructions
+
+1. Offer Codex, Claude Code and OpenCode together. Start with all three selected, or the saved `INSTALL_AGENTS` list on a rerun. For older installs with no list, start with the agents already present. Let the person choose any combination.
+2. Show only the selected changes. Codex gets skill links in `~/.codex/skills` and four hooks in `~/.codex/hooks.json`. Claude Code gets skill links in `~/.claude/skills`, agents in `~/.claude/agents` and four hooks in `~/.claude/settings.json`. OpenCode gets a plugin, agents and commands under `~/.config/opencode`. Account for [custom paths](https://renga.ryuu.gg/reference/configuration#installer). Mention the shared skills in `~/.agents/skills`, the CLI link in `~/.local/bin` and the saved selection in `~/.agents/renga.conf`. Existing settings and personal hooks stay in place.
+3. Give the person one command to run in their own terminal. Replace the list below with their choices. If Renga is already installed, use `renga install --agents` followed by the list. Never run setup, edit the settings or grant trust on their behalf.
+4. After setup, walk them through the restart and trust steps above for just their agents. Check the install output for skipped files before reporting success.
+
+```sh
+curl -fsSL https://renga.ryuu.gg/install | sh -s -- --agents codex,claude,opencode
+```
+
+### Advanced setup
+
+The [installer](https://renga.ryuu.gg/getting-started) downloads a release under `~/.local/share/renga` and supplies a private Bun runtime if needed. If you already have a checkout, run `./install.sh` there with Bun 1.4.0 or newer. Keep the checkout in place. GitHub features and updates use the GitHub CLI (`gh`).
+
+The commands below run from the checkout. Once installed, you can also use `renga install` with the same flags. [Delivery Modes](https://renga.ryuu.gg/delivery) covers what each mode lets the agent do.
 
 ```bash
 ./install.sh --with prs                                                                                   # commit, push and open PRs
@@ -40,7 +69,7 @@ By default nothing is staged, committed, pushed or posted for you. The installer
 ./install.sh --with coderabbit                                                                            # CodeRabbit reviews, which switches on prs mode
 ./install.sh --with macroscope                                                                            # Macroscope reviews, which switches on prs mode
 ./install.sh --with linear                                                                                # Linear issue links and review status, which switches on prs mode
-./install.sh --arms "claude codex"                                                                        # restore the default providers
+./install.sh --arms "claude codex"                                                                        # allow delegation to Claude and Codex
 ./install.sh --arms "claude codex opencode:gpt antigravity:gemini"                                        # also allow GPT through OpenCode and Gemini through Antigravity in T3
 ./install.sh --arms "codex:gpt,claude"                                                                    # allow both families through Codex alone
 ./install.sh --arms "opencode sol=openai/gpt-6.2-sol#high"                                                # use only OpenCode, pinned to this model and variant
@@ -51,9 +80,7 @@ By default nothing is staged, committed, pushed or posted for you. The installer
 
 Each `--arms` value replaces the whole roster. Automatic grants apply only to the named provider and require a compatible host and model. To pin OpenCode models instead, choose them from the local catalog. An unavailable pin stays saved. Run `renga arms` to see default provider lines (`cli=`), explicit family lists (`grant=`) and exact pins (`sol=` and other tiers).
 
-The installer writes Claude and Codex hooks when their tool directories exist. It replaces shipped retired hooks and leaves personal entries alone. It prints the Claude hooks block only if it refuses the settings file. When the OpenCode config directory exists, it writes a hash-tracked `plugins/renga.ts` stub that runs the guards, the session brief and the reply guard, translates `agents/` into v2 subagents and writes one slash command per skill flagged `disable-model-invocation`, leaving personal files untouched. With `AGENT_RULES` set in `renga.conf`, it writes strengthening and neutral changes to the Claude permissions, the Codex rules and the OpenCode rule groups. At a terminal it lists changes for you to confirm, all ticked. Unticking a rule group saves its override. Unticking a Claude hook saves `CLAUDE_HOOK_<TARGET>=off`; delete that line to re-enable it. Non-terminal runs leave weakening rule changes for hand edits. The [Claude Code](https://renga.ryuu.gg/agents/claude-code), [Codex](https://renga.ryuu.gg/agents/codex) and [OpenCode](https://renga.ryuu.gg/agents/opencode) pages cover wiring and trust.
-
-To update, run `./skills/playbook/bin/renga update` from the checkout. It moves the checkout to the newest release, refusing when that release is not on main or its commit is not verified by GitHub, then reruns the installer with no flags, so your saved choices stay. It changes nothing when the checkout has local changes or commits or sits on another branch, and if the installer fails it goes back to the old release and reruns that installer, unless the checkout moved during the update, when it stops and leaves the checkout as it is. Before it goes back it saves tracked edits under `refs/skills-update/edits/` and names that ref on the refused line, and when git cannot save them it stops there, leaving the checkout on the new release. `--check` only says whether a release is waiting.
+To update, run `renga update`. See [Getting Started](https://renga.ryuu.gg/getting-started#update) for release checks and rollback.
 
 ### Commands
 

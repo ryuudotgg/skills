@@ -19,23 +19,17 @@ import {
 import { automaticProfiles, inactiveGrants } from "../arm-profiles.ts";
 import { extensionVerdict, lines, type DeliveryConfig, type DeliveryMode } from "../delivery.ts";
 import { levelsFor, overrideKey, readRuleGroups, type RuleGroup } from "../deny-set.ts";
-import { tilde } from "../terminal.ts";
 import { JOIN_USAGE } from "../areas/hub.ts";
 import {
   declinedLevel,
   driftCategory,
-  groupSummaries,
   parseLevels,
   withOverrides,
   type DriftCategory,
   type planClaudeRules,
 } from "./claude-rules.ts";
-import { codexSummaries, type CodexChange, type planCodexRules } from "./codex-rules.ts";
-import {
-  openCodeSummaries,
-  type OpenCodeChange,
-  type planOpenCodeRules,
-} from "./opencode-rules.ts";
+import { handEdits, type CodexChange, type planCodexRules } from "./codex-rules.ts";
+import type { OpenCodeChange, planOpenCodeRules } from "./opencode-rules.ts";
 import type { Choices } from "./install.ts";
 import { hubTarget, HubTargetError, inviteOf, type HubSetup } from "./hub.ts";
 import type { Network } from "../hub/network.ts";
@@ -52,7 +46,6 @@ type RulesPreview = (
   mode: DeliveryMode,
   choice: RulesChoice,
 ) => {
-  conf: string;
   claude?: ReturnType<typeof planClaudeRules>;
   codex?: ReturnType<typeof planCodexRules>;
   opencode?: ReturnType<typeof planOpenCodeRules>;
@@ -77,9 +70,12 @@ export function promptsInstalled(): boolean {
 }
 
 type Clack = typeof import("@clack/prompts") &
-  Pick<typeof import("@clack/core"), "GroupMultiSelectPrompt" | "wrapTextWithPrefix">;
+  Pick<
+    typeof import("@clack/core"),
+    "GroupMultiSelectPrompt" | "MultiSelectPrompt" | "wrapTextWithPrefix"
+  >;
 
-async function prompts(): Promise<Clack> {
+export async function prompts(): Promise<Clack> {
   if (promptsInstalled()) {
     try {
       const [clack, core] = await Promise.all(
@@ -89,6 +85,7 @@ async function prompts(): Promise<Clack> {
       return {
         ...clack,
         GroupMultiSelectPrompt: core.GroupMultiSelectPrompt,
+        MultiSelectPrompt: core.MultiSelectPrompt,
         wrapTextWithPrefix: core.wrapTextWithPrefix,
       };
     } catch (error) {
@@ -111,16 +108,90 @@ export type DriftAnswer = {
 
 type ReplanRules = (answer: DriftAnswer) => RulesPlan | undefined;
 
-function short(path: string): string {
-  return tilde(process.env.HOME ?? "")(path);
+function byAgent(sections: readonly (readonly [string, readonly string[]])[]): string {
+  return sections
+    .flatMap(([name, lines]) => (lines.length ? [name, ...lines.map((line) => `  ${line}`)] : []))
+    .join("\n");
 }
 
-function byFile(files: readonly (readonly [string | undefined, readonly string[]])[]): string {
-  return files
-    .flatMap(([path, lines]) =>
-      path && lines.length ? [short(path), ...lines.map((line) => `  ${line}`)] : [],
-    )
-    .join("\n");
+export function ruleLabel(group: RuleGroup) {
+  switch (group.id) {
+    case "renga-conf":
+      return "Edit Renga settings";
+
+    case "renga-git-config":
+      return "Change Renga settings for this project";
+
+    case "renga-cli":
+      return "Run Renga commands that do not publish";
+
+    default:
+      return group.label;
+  }
+}
+
+function groupLabel(groups: readonly RuleGroup[], id: string) {
+  const group = groups.find((group) => group.id === id);
+  return group ? ruleLabel(group) : id;
+}
+
+const permission = {
+  deny: "block",
+  forbidden: "block",
+  ask: "ask first",
+  prompt: "ask first",
+  allow: "allow without asking",
+  off: "let me manage permissions",
+  absent: "no rule",
+  "deny-until-guard": "block until command checks are on",
+};
+
+function permissionChange(
+  label: string,
+  changes: readonly (Change | CodexChange | OpenCodeChange)[],
+) {
+  const effects = new Set<string>();
+  for (const change of changes) {
+    const from = Array.isArray(change.from)
+      ? change.from
+      : change.from === "absent"
+        ? []
+        : [change.from];
+
+    if (change.group === handEdits) {
+      effects.add("remove your edits");
+      continue;
+    }
+
+    if (change.to === "absent") {
+      for (const value of from)
+        if (value === "deny" || value === "forbidden") effects.add("stop blocking");
+        else if (value === "allow") effects.add("stop allowing automatically");
+        else effects.add("stop asking");
+
+      continue;
+    }
+
+    const before = from.map((value) => permission[value]).join(" and ");
+    const after = permission[change.to];
+    if (!before) effects.add(after);
+    else if (before === after) effects.add(`refresh rule to ${before}`);
+    else effects.add(`${after} instead of ${before}`);
+  }
+
+  const warning = changes.some((change) => change.class === "weakening")
+    ? ", fewer restrictions"
+    : "";
+
+  return `${label} (${[...effects].join(", ")}${warning})`;
+}
+
+function claudePermissions(groups: readonly RuleGroup[], changes: readonly Change[]) {
+  return [...Map.groupBy(changes, (change) => change.group)].map(([group, changes]) => ({
+    group,
+    changes,
+    label: permissionChange(groupLabel(groups, group), changes),
+  }));
 }
 
 type Choice = { value: string; label: string };
@@ -185,21 +256,15 @@ async function promptDrift(
   replan: ReplanRules,
   hooks: readonly HookChange[] = plan.hooks.changes,
 ): Promise<DriftAnswer | undefined> {
-  const byGroup = Map.groupBy(changes, (change) => change.group);
+  const byGroup = claudePermissions(plan.rules.groups, changes);
   const options: Record<DriftCategory, { value: string; label: string }[]> = {
     add: [],
     update: [],
     remove: [],
   };
 
-  for (const { group, summary } of groupSummaries(changes)) {
-    const label = plan.rules.groups.find(({ id }) => id === group)!.label;
-    const weakening = byGroup.get(group)!.some((change) => change.class === "weakening");
-    options[driftCategory(byGroup.get(group)!)].push({
-      value: group,
-      label: `${label}: ${summary}${weakening ? " (weakening)" : ""}`,
-    });
-  }
+  for (const { group, changes, label } of byGroup)
+    options[driftCategory(changes)].push({ value: group, label });
 
   const byHook = Map.groupBy(hooks, (change) => change.target);
   for (const [target, changes] of byHook)
@@ -209,12 +274,15 @@ async function promptDrift(
     });
 
   const headings = { add: "Add", update: "Update", remove: "Remove" } as const;
-  const groups = [...byGroup.keys()];
+  const heading = cancels
+    ? "Changes to Claude Code (Esc cancels the whole install)"
+    : "Claude Code settings changed during the install";
+
   const ticked = await checklist(
     clack,
-    cancels
-      ? `Changes to ${short(plan.path)} (Esc cancels the whole install)`
-      : `${short(plan.path)} changed during the install`,
+    byGroup.length
+      ? `${heading}\nPermission choices also apply to other selected agents.`
+      : heading,
     Object.fromEntries(
       (["add", "update", "remove"] as const)
         .filter((category) => options[category].length)
@@ -229,9 +297,9 @@ async function promptDrift(
     hooksConfirmed: hooks.filter((change) => ticked.includes(`hook:${change.target}`)),
     confirmed: changes.filter((change) => ticked.includes(change.group)),
     overrides: Object.fromEntries(
-      groups
-        .filter((group) => !ticked.includes(group))
-        .map((group) => [group, declinedLevel(plan.rules, group, byGroup.get(group)!)]),
+      byGroup
+        .filter(({ group }) => !ticked.includes(group))
+        .map(({ group, changes }) => [group, declinedLevel(plan.rules, group, changes)]),
     ),
   };
 
@@ -240,13 +308,10 @@ async function promptDrift(
     const rules = replanned?.kind === "plan" ? replanned.changes : [];
     if (!isDeepStrictEqual(rules, plan.changes))
       clack.note(
-        groupSummaries(rules)
-          .map(
-            ({ group, summary }) =>
-              `${plan.rules.groups.find(({ id }) => id === group)!.label}: ${summary}`,
-          )
+        claudePermissions(plan.rules.groups, rules)
+          .map(({ label }) => label)
           .join("\n"),
-        "Rules after hook declines",
+        "Permissions with your checks turned off",
       );
   }
 
@@ -269,16 +334,15 @@ export async function confirmOpenCodeDrift(
 ): Promise<OpenCodeChange[] | undefined> {
   const clack = await prompts();
   clack.note(
-    byFile([
-      [
-        plan.path,
-        openCodeSummaries(changes).map(
-          ({ change, summary }) =>
-            `${plan.slots.find((slot) => slot.group.id === change.group)!.group.label}: ${summary} (weakening)`,
+    changes
+      .map((change) =>
+        permissionChange(
+          ruleLabel(plan.slots.find((slot) => slot.group.id === change.group)!.group),
+          [change],
         ),
-      ],
-    ]),
-    "Changes",
+      )
+      .join("\n"),
+    "OpenCode permissions",
   );
 
   const answer = await clack.confirm({ message: "Apply these OpenCode changes?" });
@@ -289,23 +353,15 @@ export async function confirmOpenCodeDrift(
 
 export async function confirmCodexDrift(
   root: string,
-  plan: Extract<ReturnType<typeof planCodexRules>, { kind: "plan" }>,
   changes: CodexChange[],
 ): Promise<CodexChange[] | undefined> {
   const groups = readRuleGroups(root);
-  const label = (group: string) => groups.find(({ id }) => id === group)?.label ?? group;
-
   const clack = await prompts();
   clack.note(
-    byFile([
-      [
-        plan.path,
-        codexSummaries(changes).map(
-          ({ change, summary }) => `${label(change.group)}: ${summary} (weakening)`,
-        ),
-      ],
-    ]),
-    "Changes",
+    changes
+      .map((change) => permissionChange(groupLabel(groups, change.group), [change]))
+      .join("\n"),
+    "Codex permissions",
   );
 
   const answer = await clack.confirm({ message: "Apply these Codex changes?" });
@@ -331,17 +387,17 @@ async function promptRules(
   const initial = previous.length ? "customize" : (saved?.global ?? "deny");
 
   const selected = await clack.select<Levels["global"] | "customize">({
-    message: "Rules level (Esc cancels the whole install)",
+    message: "How should agents handle risky actions? (Esc cancels the whole install)",
     initialValue: initial,
     options: [
-      { value: "deny", label: "Deny" },
+      { value: "deny", label: "Block risky actions" },
       {
         value: "ask",
-        label: "Ask",
-        hint: "still prompts in bypass mode, refuses in headless runs",
+        label: "Ask me first",
+        hint: "even when other prompts are off. Block if no one can answer",
       },
       { value: "customize", label: "Customize" },
-      { value: "off", label: "Don't manage", hint: "leave agent rules to you" },
+      { value: "off", label: "Let me manage permissions" },
     ],
   });
 
@@ -350,12 +406,12 @@ async function promptRules(
   const rules: RulesChoice = { levels: { global: "deny", groups: {} }, release: false };
   if (selected === "customize") {
     const global = await clack.select<Levels["global"]>({
-      message: "Default rules level",
+      message: "What should agents do by default?",
       initialValue: saved?.global ?? "deny",
       options: [
-        { value: "deny", label: "Deny" },
-        { value: "ask", label: "Ask" },
-        { value: "off", label: "Off" },
+        { value: "deny", label: "Block risky actions" },
+        { value: "ask", label: "Ask me first" },
+        { value: "off", label: "Let me manage permissions" },
       ],
     });
 
@@ -367,12 +423,12 @@ async function promptRules(
 
       const base = group.kind === "allow" && global !== "off" ? "allow" : global;
       const level = await clack.select<Level>({
-        message: group.label,
+        message: ruleLabel(group),
         initialValue: saved?.groups[group.id] ?? base,
         options: levelsFor(group.kind).map((value) => ({
           value,
-          label: value[0]!.toUpperCase() + value.slice(1),
-          hint: `${group.cells[mode]} in ${mode} mode`,
+          label: permission[value],
+          hint: `usual setting is ${permission[group.cells[mode]]}`,
         })),
       });
 
@@ -389,18 +445,18 @@ async function promptRules(
     removal.codex = removal.codex.filter((change) => change.from !== "absent");
     removal.opencode = removal.opencode.filter((change) => change.from !== "absent");
     if (removal.claude.length || removal.codex.length || removal.opencode.length) {
-      const files = [
-        ...(removal.claude.length ? ["settings.json"] : []),
-        ...(removal.codex.length ? ["renga.rules"] : []),
-        ...(removal.opencode.length ? ["OpenCode global config"] : []),
+      const apps = [
+        ...(removal.claude.length ? ["Claude Code"] : []),
+        ...(removal.codex.length ? ["Codex"] : []),
+        ...(removal.opencode.length ? ["OpenCode"] : []),
       ];
 
       const action = await clack.select({
-        message: `Owned rules in ${files.length > 1 ? `${files.slice(0, -1).join(", ")} and ${files.at(-1)}` : files[0]}`,
+        message: `Renga permissions in ${new Intl.ListFormat("en-GB").format(apps)}`,
         initialValue: "leave",
         options: [
-          { value: "remove", label: "Remove owned entries" },
-          { value: "leave", label: "Leave entries in place" },
+          { value: "remove", label: "Remove the rules Renga added" },
+          { value: "leave", label: "Keep the current rules" },
         ],
       });
 
@@ -424,16 +480,20 @@ async function promptRules(
     (line, index) => !overrides.includes(line) || previous.indexOf(line) !== index,
   );
 
-  const armsRows = arms ? (rosterChange(config.content, arms) ?? []) : [];
-  const armsChanged = armsRows.length > 0;
-  const autoUpdateRows = autoUpdateChange(config.content, autoUpdate) ?? [];
-
-  const conf = [
-    `AGENT_RULES=${rules.levels.global}`,
-    ...overrides,
-    ...cleared.map((key) => `${key} cleared`),
-    ...(armsChanged ? armsRows : []),
-    ...autoUpdateRows,
+  const armsChanged = arms && rosterChange(config.content, arms) !== undefined;
+  const updateChanged = autoUpdateChange(config.content, autoUpdate) !== undefined;
+  const label = (id: string) => groupLabel(groups, id);
+  const settings = [
+    `Default for risky actions (${permission[rules.levels.global]})`,
+    ...Object.entries(rules.levels.groups).map(
+      ([id, level]) => `${label(id)} (${permission[level]})`,
+    ),
+    ...cleared.map((key) => {
+      const group = groups.find(({ id }) => overrideKey(id) === key);
+      return `Reset ${group ? ruleLabel(group) : key}`;
+    }),
+    ...(armsChanged ? [helpers(arms)] : []),
+    ...(updateChanged ? [updates[autoUpdate]] : []),
   ];
 
   const claude = result.claude;
@@ -450,26 +510,20 @@ async function promptRules(
     !changes.opencode.length &&
     !dropsOverride &&
     !armsChanged &&
-    !autoUpdateRows.length
+    !updateChanged
   )
     return { rules };
 
-  const label = (group: string) => groups.find(({ id }) => id === group)?.label ?? group;
-  const codexLines = codexSummaries(changes.codex).map(({ change, summary }) => {
-    const weakening = change.class === "weakening" ? " (weakening)" : "";
-    return `${label(change.group)}: ${summary}${weakening}`;
-  });
-
-  const opencodeLines = openCodeSummaries(changes.opencode).map(({ change, summary }) => {
-    const weakening = change.class === "weakening" ? " (weakening)" : "";
-    return `${label(change.group)}: ${summary}${weakening}`;
-  });
-
-  const hostLines = [...codexLines, ...opencodeLines];
   const others = [
-    [result.codex?.path, codexLines],
-    [result.opencode?.path, opencodeLines],
-    [result.conf, conf],
+    [
+      "Codex permissions",
+      changes.codex.map((change) => permissionChange(label(change.group), [change])),
+    ],
+    [
+      "OpenCode permissions",
+      changes.opencode.map((change) => permissionChange(label(change.group), [change])),
+    ],
+    ["Renga settings", settings],
   ] as const;
 
   const codexConfirmed = (declined: Readonly<Record<string, Level>> = {}) =>
@@ -485,13 +539,14 @@ async function promptRules(
   if (claude && (promptable.length || claude.hooks.changes.length) && !rules.release) {
     const saved = lines(config.content).filter((line) => /^AGENT_RULES(?:_.*)?=/.test(line));
     if (
-      hostLines.length ||
+      changes.codex.length ||
+      changes.opencode.length ||
       dropsOverride ||
       armsChanged ||
-      autoUpdateRows.length ||
-      saved.join("\n") !== conf.join("\n")
+      updateChanged ||
+      saved.join("\n") !== [`AGENT_RULES=${rules.levels.global}`, ...overrides].join("\n")
     )
-      clack.note(byFile(others), "Changes");
+      clack.note(byAgent(others), "Changes");
 
     const answer = await promptDrift(
       clack,
@@ -519,17 +574,10 @@ async function promptRules(
     };
   }
 
-  const summaries = groupSummaries(promptable).map(({ group, summary }) => {
-    const weakening = promptable.some(
-      (change) => change.group === group && change.class === "weakening",
-    );
-
-    return `${label(group)}: ${summary}${weakening ? " (weakening)" : ""}`;
-  });
-
+  const summaries = claudePermissions(groups, promptable).map(({ label }) => label);
   clack.note(
-    byFile([
-      [claude?.path, [...summaries, ...(claude?.hooks.changes.map(hookSummary) ?? [])]],
+    byAgent([
+      ["Claude Code", [...summaries, ...(claude?.hooks.changes.map(hookSummary) ?? [])]],
       ...others,
     ]),
     "Changes",
@@ -626,6 +674,18 @@ async function promptPins(clack: Clack, saved: Roster) {
   return pins;
 }
 
+function helpers(roster: Roster) {
+  const selected = providers.flatMap((provider) => {
+    const families = automaticFamilies(roster, provider);
+    return families.length ? [`${providerNames[provider]} (${families.join(", ")})`] : [];
+  });
+
+  if (roster.opencode.sol) selected.push(`OpenCode pinned (${tierTokens(roster).join(" ")})`);
+  return selected.length
+    ? `Share tasks with ${selected.join(", ")}`
+    : "Keep tasks with the current agent";
+}
+
 async function promptArms(
   clack: Clack,
   config: DeliveryConfig,
@@ -638,7 +698,7 @@ async function promptArms(
   );
 
   const selected = await clack.multiselect<Provider>({
-    message: "Arms for delegated work",
+    message: "Which agents can help with tasks?",
     options: providers.map((value) => ({
       value,
       label: providerNames[value],
@@ -686,7 +746,7 @@ async function promptArms(
     const previous = automaticFamilies(saved, provider);
     const bare = provider === "claude" || provider === "codex" ? bareFamilies[provider] : undefined;
     const families = await clack.multiselect<ModelFamily>({
-      message: `Allow through ${providerNames[provider]} (automatic)`,
+      message: `Models available through ${providerNames[provider]}`,
       options: lineages
         .filter((value) => automaticProfiles.has(value) || previous.includes(value))
         .map((value) => ({
@@ -709,13 +769,7 @@ async function promptArms(
     return undefined;
   }
 
-  const summary = providers.flatMap((provider) => {
-    const families = automaticFamilies(roster, provider);
-    return families.length ? [`${providerNames[provider]} automatic: ${families.join(", ")}`] : [];
-  });
-
-  if (roster.opencode.sol) summary.push(`OpenCode pinned: ${tierTokens(roster).join(" ")}`);
-  clack.note(summary.join("\n") || "No delegated work", "Delegation");
+  clack.note(helpers(roster), "Your choices");
 
   for (const note of inactiveGrants(roster)) clack.log.warn(note);
 
@@ -836,6 +890,12 @@ export async function promptHub(): Promise<HubSetup | "later" | undefined> {
   return askHub(await prompts());
 }
 
+const updates = {
+  off: "Never check for updates",
+  notify: "Check daily and tell me when an update is ready",
+  on: "Install updates and run new code automatically without asking",
+};
+
 export async function promptChoices(
   root: string,
   config: DeliveryConfig,
@@ -844,11 +904,11 @@ export async function promptChoices(
 ): Promise<Choices | undefined> {
   const clack = await prompts();
   const mode = await clack.select<DeliveryMode>({
-    message: "Delivery mode",
+    message: "Who should publish your changes?",
     initialValue: config.mode,
     options: [
-      { value: "hands-off", label: "hands-off" },
-      { value: "prs", label: "prs" },
+      { value: "hands-off", label: "I will commit and publish changes myself" },
+      { value: "prs", label: "Let agents commit, push and open pull requests" },
     ],
   });
 
@@ -856,16 +916,9 @@ export async function promptChoices(
 
   const saved = readAutoUpdate(config.content);
   const autoUpdate = await clack.select<AutoUpdate>({
-    message: "Auto update",
+    message: "How should Renga handle updates?",
     initialValue: saved.kind === "set" ? saved.value : "notify",
-    options: [
-      { value: "off", label: "Off: never check for releases" },
-      { value: "notify", label: "Notify: check daily and say when a release is out" },
-      {
-        value: "on",
-        label: "On: install each release, whose code then runs in every hook without asking",
-      },
-    ],
+    options: (["off", "notify", "on"] as const).map((value) => ({ value, label: updates[value] })),
   });
 
   if (clack.isCancel(autoUpdate)) return undefined;
@@ -879,7 +932,7 @@ export async function promptChoices(
 
   const selected = options.length
     ? await clack.multiselect<string>({
-        message: "Optional skills and reviewers",
+        message: "Which extras do you want?",
         options: options.map((name) => ({ value: name, label: name })),
         initialValues: config.names.filter((name) => options.includes(name)),
         required: false,
@@ -898,8 +951,7 @@ export async function promptChoices(
 
   const { arms } = delegation;
   if (arms && !preview) {
-    clack.note(`ARMS_ROSTER=${serializeRoster(arms)}`, "Changes");
-    const confirmed = await clack.confirm({ message: "Apply delegation changes?" });
+    const confirmed = await clack.confirm({ message: "Save these choices?" });
     if (clack.isCancel(confirmed) || !confirmed) return undefined;
   }
 

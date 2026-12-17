@@ -3,7 +3,7 @@ title: "Codex"
 description: "Wire the hooks into Codex and trust them."
 ---
 
-Codex runs the same hooks as Claude Code. Every entry runs the renga CLI through the `AGENTS_DIR` link. Whenever `~/.codex` (or `CODEX_HOME`) exists, the installer writes the entries below to its `hooks.json`. Trust new or replaced entries once. The installer replaces both owned comment and dash shims with one `renga hook post-tool-use` command. If you wired the shims yourself, replace both with that command.
+Codex runs the same hooks as Claude Code. Every entry runs the renga CLI through the `AGENTS_DIR` link. When you select Codex, the installer writes the entries below to `~/.codex/hooks.json` (or `hooks.json` under `CODEX_HOME`). Trust new or replaced entries once. The installer replaces both owned comment and dash shims with one `renga hook post-tool-use` command. If you wired the shims yourself, replace both with that command.
 
 It also replaces the owned commit guard and reply guard shell hooks with `renga hook pre-tool-use` and `renga hook stop`. If you wired either yourself, replace it with its CLI command. Do not add the CLI command beside it.
 

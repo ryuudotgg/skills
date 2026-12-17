@@ -269,7 +269,7 @@ function blockedLines(notes: readonly Note[], rules: RulesInput, path: string): 
     const own = Object.hasOwn(rules.levels.groups, group);
     const count = entries.size === 1 ? "1 entry in" : `${entries.size} entries in`;
     const verb = entries.size === 1 ? "blocks" : "block";
-    return `note   ${group} is off (${own ? overrideKey(group) : "AGENT_RULES"}=off) and ${count} ${path} ${verb} ${rules.mode} mode; run ./install.sh with no flags and ${own ? "set it under Customize" : "pick Deny or Ask"} to lift it`;
+    return `note   ${group} is off (${own ? overrideKey(group) : "AGENT_RULES"}=off) and ${count} ${path} ${verb} ${rules.mode} mode; run renga install --advanced in a terminal with CI unset and ${own ? "set it under Customize" : "pick Deny or Ask"} to lift it`;
   });
 }
 

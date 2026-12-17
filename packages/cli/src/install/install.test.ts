@@ -189,6 +189,230 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map(removeTemporary));
 });
 
+test.each(["codex", "claude", "opencode", "claude,codex"])(
+  "--agents %s limits hooks, links, migrations and subsequent installs",
+  async (selection) => {
+    const value = installHome();
+    const opencode = join(value.home, "My OpenCode");
+    value.env.OPENCODE_CONFIG_DIR = opencode;
+    const dirs = { claude: value.claude, codex: value.codex, opencode };
+    const files = { claude: "settings.json", codex: "hooks.json", opencode: "plugins/renga.ts" };
+
+    const cursor = join(value.home, ".cursor/skills");
+    mkdirSync(cursor, { recursive: true });
+    mkdirSync(opencode);
+    writeFileSync(join(opencode, ".skills-install.json"), '{"files":{}}');
+
+    const selected = selection.split(",");
+    const first = await install(value, ["--agents", selection]);
+    expect(first.code, first.stderr).toBe(0);
+    expect(first.stdout.includes("next   Start a new Claude Code session")).toBe(
+      selected.includes("claude"),
+    );
+
+    expect(first.stdout.includes("next   Restart OpenCode")).toBe(selected.includes("opencode"));
+
+    const conf = readFileSync(value.conf, "utf8");
+    expect(conf).toContain(
+      `INSTALL_AGENTS=${selection === "claude,codex" ? "codex,claude" : selection}\n`,
+    );
+
+    const again = await install(value);
+    expect(again.code, again.stderr).toBe(0);
+    expect(again.stdout).not.toContain("config ");
+    expect(again.stdout).not.toContain("next   ");
+
+    expect(readFileSync(value.conf, "utf8")).toBe(conf);
+    expect(readdirSync(cursor)).toEqual([]);
+
+    for (const agent of ["codex", "claude", "opencode"] as const) {
+      expect(existsSync(join(dirs[agent], "skills/playbook"))).toBe(
+        agent !== "opencode" && selected.includes(agent),
+      );
+
+      expect(existsSync(join(dirs[agent], files[agent]))).toBe(selected.includes(agent));
+    }
+
+    expect(existsSync(join(opencode, ".skills-install.json"))).toBe(!selected.includes("opencode"));
+    expect(existsSync(join(value.claude, "agents"))).toBe(selected.includes("claude"));
+  },
+);
+
+test("explicit choices override quick setup defaults", async () => {
+  const value = installHome();
+  const result = await install(value, [
+    "--agents",
+    "codex",
+    "--auto-update",
+    "notify",
+    "--arms",
+    "claude",
+  ]);
+
+  expect(result.code, result.stderr).toBe(0);
+
+  const saved = readFileSync(value.conf, "utf8");
+  expect(saved).toContain("AUTO_UPDATE=notify\n");
+  expect(saved).toContain("ARMS_ROSTER=claude\n");
+  expect(saved).toContain("INSTALL_AGENTS=codex\n");
+});
+
+test("selection keeps custom and previously linked tools without adding excluded hosts", async () => {
+  const value = installHome();
+  const cursor = join(value.home, ".cursor/skills");
+  const custom = join(value.home, "tools/skills");
+  const extra = join(value.home, "extra");
+  mkdirSync(cursor, { recursive: true });
+
+  expect((await install(value)).code).toBe(0);
+  const cursorLink = join(cursor, "playbook");
+  expect(existsSync(cursorLink)).toBe(true);
+
+  rmSync(join(cursor, "plans"));
+  const skipped = join(value.claude, "skills/plans");
+  rmSync(skipped);
+
+  value.env.SEED_DIRS = `${custom} ${join(value.claude, "skills")}`;
+  mkdirSync(extra);
+  value.env.EXTRA_DIRS = extra;
+  const selected = await install(value, ["--agents", "codex"]);
+  expect(selected.code, selected.stderr).toBe(0);
+
+  for (const dir of [custom, extra, value.codex + "/skills"])
+    expect(existsSync(join(dir, "playbook"))).toBe(true);
+
+  delete value.env.EXTRA_DIRS;
+  expect((await install(value)).code).toBe(0);
+  expect(existsSync(join(cursor, "plans"))).toBe(true);
+  expect(existsSync(skipped)).toBe(false);
+  expect(existsSync(join(value.claude, "skills/playbook"))).toBe(true);
+});
+
+test("selecting agents migrates a linked former config without rewriting its legacy keys", async () => {
+  const value = installHome();
+  delete value.env.RENGA_CONF;
+  const original = join(value.home, "settings");
+  const settings = "DELIVERY=prs\nAGENT_RULES=deny\nAGENT_RULES_SKILLS_CLI=off\n";
+  writeFileSync(original, settings);
+
+  mkdirSync(dirname(value.conf));
+  symlinkSync(original, join(dirname(value.conf), "skills.conf"));
+  const result = await install(value, ["--agents", "claude"]);
+  expect(result.code, result.stderr).toBe(0);
+
+  expect(readlinkSync(value.conf)).toBe(original);
+  const saved = readFileSync(original, "utf8");
+  expect(saved).toContain("AGENT_RULES_SKILLS_CLI=off");
+  expect(saved).toContain("INSTALL_AGENTS=claude");
+});
+
+test("a saved selection fences config changes and leaves personal hooks alone", async () => {
+  const value = installHome();
+  mkdirSync(dirname(value.conf));
+  writeFileSync(value.conf, "INSTALL_AGENTS=codex\nAGENT_RULES=deny\nAUTO_UPDATE=notify\n");
+  const settings = join(value.claude, "settings.json");
+  writeFileSync(settings, '{"hooks":{"Stop":[]}}');
+
+  const result = await install(value, ["--with", "prs"]);
+  expect(result.code, result.stderr).toBe(0);
+
+  expect(readFileSync(settings, "utf8")).toBe('{"hooks":{"Stop":[]}}');
+  expect(readFileSync(value.conf, "utf8")).toContain("AUTO_UPDATE=notify\n");
+  expect(existsSync(join(value.codex, "rules/renga.rules"))).toBe(true);
+  expect(readdirSync(value.claude)).toEqual(["settings.json"]);
+});
+
+test.each(["", "codex,", "claude,claude", "all"])(
+  "invalid agent choice %j never falls back to all tools",
+  async (invalid) => {
+    const value = installHome();
+    expect((await install(value, ["--agents", invalid])).code).not.toBe(0);
+    expect(existsSync(value.agents)).toBe(false);
+
+    mkdirSync(dirname(value.conf));
+    writeFileSync(value.conf, `INSTALL_AGENTS=${invalid}\n`);
+    expect((await install(value)).code).not.toBe(0);
+    expect(existsSync(value.agents)).toBe(false);
+  },
+);
+
+function launcherTools(home: string) {
+  const path = join(home, "launcher-tools");
+  mkdirSync(path);
+
+  for (const tool of ["dirname", "readlink", "git"])
+    symlinkSync(Bun.which(tool)!, join(path, tool));
+
+  return path;
+}
+
+test("the installed CLI finds the private runtime with a minimal hook PATH", async () => {
+  const value = installHome();
+  const runtime = join(value.home, ".local/share/renga/bin");
+  mkdirSync(runtime, { recursive: true });
+  const marker = join(value.home, "private-bun");
+  writeFileSync(
+    join(runtime, "bun"),
+    `#!/bin/sh\n: > "${marker}"\nexec "${process.execPath}" "$@"\n`,
+    { mode: 0o755 },
+  );
+
+  value.env.PATH = launcherTools(value.home);
+
+  const result = await runCommand(
+    [join(repo, "skills/playbook/bin/renga"), "install", "--agents", "codex"],
+    { cwd: value.home, env: value.env },
+  );
+
+  expect(result.code, result.stderr).toBe(0);
+  expect(existsSync(join(value.codex, "hooks.json"))).toBe(true);
+
+  rmSync(marker);
+  const installed = await runCommand([join(value.home, ".local/bin/renga"), "delivery"], {
+    cwd: value.home,
+    env: value.env,
+  });
+
+  expect(installed).toMatchObject({ code: 0, stdout: "hands-off\n" });
+  expect(existsSync(marker)).toBe(true);
+
+  rmSync(marker);
+  const system = await runCommand([join(value.home, ".local/bin/renga"), "delivery"], {
+    cwd: value.home,
+    env: { ...value.env, PATH: `${dirname(process.execPath)}:${value.env.PATH}` },
+  });
+
+  expect(system.code).toBe(0);
+  expect(existsSync(marker)).toBe(false);
+});
+
+test.each(["install.sh", "skills/playbook/bin/renga"])(
+  "%s skips a stale private Bun link and uses the compatible home runtime",
+  async (entry) => {
+    const value = installHome();
+    value.env.PATH = launcherTools(value.home);
+    const privateBin = join(value.home, ".local/share/renga/bin");
+    const homeBin = join(value.home, ".bun/bin");
+
+    mkdirSync(privateBin, { recursive: true });
+    mkdirSync(homeBin, { recursive: true });
+    const stale = join(value.home, "old-bun");
+    writeFileSync(stale, "#!/bin/sh\nexit 42\n", { mode: 0o755 });
+    symlinkSync(stale, join(privateBin, "bun"));
+
+    symlinkSync(process.execPath, join(homeBin, "bun"));
+    const args = entry === "install.sh" ? [] : ["delivery"];
+    const result = await runCommand([join(repo, entry), ...args], {
+      cwd: value.home,
+      env: value.env,
+    });
+
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("hands-off\n");
+    expect(readlinkSync(join(privateBin, "bun"))).toBe(stale);
+  },
+);
+
 test("CLAUDE_CONFIG_DIR supplies agents and the default skills seed", async () => {
   const value = await fixture();
   const claude = join(value.home, "alt");
@@ -381,6 +605,7 @@ test("CLAUDE_CONFIG_DIR state ignores unreadable home state", async () => {
 test("printed deny lists stay byte stable in both modes", async () => {
   const value = installHome();
   const installer = [
+    '  "Bash(curl -fsSL https://renga.ryuu.gg/install *)",',
     '  "Bash(./install.sh *)",',
     '  "Bash(sh install.sh *)",',
     '  "Bash(sh ./install.sh *)",',
@@ -1958,7 +2183,7 @@ test.each([
   [
     ["--with"],
     2,
-    "usage: install.sh [--with <name>]... [--without <name>]... [--arms <value>] [--auto-update off|notify|on] [--hub-url <url> [--hub-network public|tailscale|local]] [--verbose]\n",
+    "usage: install.sh [--advanced | --agents <names>] [--with <name>]... [--without <name>]... [--arms <value>] [--auto-update off|notify|on] [--hub-url <url> [--hub-network public|tailscale|local]] [--verbose]\n",
   ],
   [["--with=nosuch"], 1, "install.sh: no optional skill named nosuch\n"],
   [["--with", "prs", "--without", "prs"], 1, "install.sh: prs is in both --with and --without\n"],
@@ -2068,7 +2293,7 @@ test("non-terminal install preserves the saved roster without reading a catalog"
 
   const result = await install(value, [], value.root);
   expect(result.code).toBe(0);
-  expect(result.stdout).not.toContain("Arms for delegated work");
+  expect(result.stdout).not.toContain("Which agents can help with tasks?");
   expect(readFileSync(value.conf, "utf8")).toBe(saved);
 });
 
@@ -2083,7 +2308,7 @@ test.each(["--arms", "--arms="])("%s replaces the roster without a prompt", asyn
   const result = await install(value, args, value.root);
 
   expect(result.code).toBe(0);
-  expect(result.stdout).not.toContain("Arms for delegated work");
+  expect(result.stdout).not.toContain("Which agents can help with tasks?");
   expect(readFileSync(value.conf, "utf8")).toContain("# keep\n");
   expect(readFileSync(value.conf, "utf8").match(/^ARMS_ROSTER=.*$/gm)).toEqual([
     "ARMS_ROSTER=claude opencode luna=vendor/plain sol=vendor/main#high",
@@ -2277,7 +2502,7 @@ test.each([
   expect(notes).toEqual(
     state
       ? [
-          `note   ${state}, so Renga never updates itself; run ./install.sh with no flags at a terminal with CI unset to choose, or pass --auto-update off|notify|on`,
+          `note   ${state}, so Renga never updates itself; run renga install --advanced at a terminal with CI unset to choose, or pass --auto-update off|notify|on`,
         ]
       : [],
   );
@@ -2361,10 +2586,7 @@ test("bootstrap missing Bun diagnostic and home fallback", async () => {
   });
 
   expect(fallback.code).toBe(0);
-  expect(fallback.stderr).toBe(
-    `dash: no dashboard build for ${version}: cannot read the release of v${version}: gh is not installed\n`,
-  );
-
+  expect(fallback.stderr).toBe("");
   expect(fallback.stdout).toContain("mode   hands-off\n");
 });
 

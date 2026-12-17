@@ -24,5 +24,5 @@ export default function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api/|og/|llms|_next/|.*\\.(?!md$)[^/]+$).*)"],
+  matcher: ["/((?!api/|og/|llms|install$|_next/|.*\\.(?!md$)[^/]+$).*)"],
 };
