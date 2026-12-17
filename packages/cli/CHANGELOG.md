@@ -1,3 +1,30 @@
+## 2.5.0
+
+*December 17, 2026*
+
+### 🚨 Heads up
+
+- **Advanced setup moves to `--advanced`** ([#699](https://github.com/ryuudotgg/skills/pull/699))\
+  At a terminal, `renga install` opens the agent picker. Use `renga install --advanced` to configure delivery, delegation, updates and rules.
+
+### ✨ New
+
+- **Open a pull request as a draft** ([#696](https://github.com/ryuudotgg/skills/pull/696))\
+  `renga publish --draft` opens a standalone pull request as a draft. Run it again with `--draft` to push changes to the same pull request and keep it in draft.
+- **Rename a plans folder** ([#698](https://github.com/ryuudotgg/skills/pull/698))\
+  `renga plans rename` moves a project folder on this machine. Both names open the same history, and other machines keep their own folder names.
+- **Choose where to install Renga** ([#699](https://github.com/ryuudotgg/skills/pull/699))\
+  `curl -fsSL https://renga.ryuu.gg/install | sh` downloads a release and starts with Codex, Claude Code and OpenCode selected. Renga remembers your choices for updates and accepts `--agents` to select them directly.
+
+### 🎨 Improved
+
+- **Confirm setup in chat** ([#701](https://github.com/ryuudotgg/skills/pull/701))\
+  Your agent can run Renga setup on your computer after you confirm the apps and changes. If a permission rule blocks setup, your agent gives you the command to run yourself.
+- **See what to do after setup** ([#699](https://github.com/ryuudotgg/skills/pull/699))\
+  The terminal tells you which apps to reopen and when to review checks in Codex. Permission prompts explain what each choice allows, and `--verbose` shows the files involved.
+- **Shorter setup in agent chat** ([#700](https://github.com/ryuudotgg/skills/pull/700))\
+  The README prompt asks your agent to explain what changes in plain language and give you one command for the apps you choose. You can ask for file paths and other details.
+
 ## 2.4.0
 
 *December 14, 2026*
