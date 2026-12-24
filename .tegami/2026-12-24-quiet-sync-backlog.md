@@ -5,7 +5,7 @@ packages:
 
 ### 🐛 A large file no longer stops sync
 
-The short sync after each verb and at session start now sends plan updates first and larger pieces of files last, and leaves pieces over 190 KiB for `renga hub sync`. Before, one large file could hold back every update queued behind it. On a machine still waiting for a file, `renga hub sync` now says so.
+Plan updates reach your other machines while a large file waits: the short sync after each verb and at session start sends them first and leaves file pieces over 190 KiB for `renga hub sync`. On a machine still waiting for a file, `renga hub sync` tells you to run it on the machine that has the file.
 
 ### 🎨 The session brief says when sync is behind
 

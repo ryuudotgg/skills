@@ -33,7 +33,14 @@ import {
   tombstone,
 } from "../plans/outbox.ts";
 import { stagingName } from "../plans/staging.ts";
-import { appendEvent, locatorOf, openStore, sha256, write } from "../plans/store.ts";
+import {
+  appendEvent,
+  insertRevision,
+  locatorOf,
+  openStore,
+  sha256,
+  write,
+} from "../plans/store.ts";
 import { applyRemoteEvents, syncMeta, type AuthoredEvent, type Verifier } from "../plans/sync.ts";
 import { startHubFixture, type HubFixture } from "../test/hub-fixture.ts";
 import {
@@ -2049,6 +2056,57 @@ test("a quiet sync lands what it has when asking after absent files stalls", asy
   await quietSync(b, fixture.url).catch((error) => expect(error).toBeInstanceOf(Spent));
   expect(readFileSync(join(b.root, "Skills/001-one.md"), "utf8")).toEndWith("A one\n");
   expect(readFileSync(join(b.root, "Skills", "notes", "small.txt"), "utf8")).toBe("small\n");
+});
+
+test("a sync cut short still names the files another machine has yet to send", async () => {
+  const fixture = await hub();
+  const { a, b, stall } = await stallingPair(fixture);
+  mkdirSync(join(a.root, "Skills", "notes"));
+  writeFileSync(join(a.root, "Skills", "notes", "large.bin"), Buffer.alloc(300_000, 7));
+  await quietSync(a, fixture.url);
+
+  queueBlob(b, 100_000);
+  stall.on = (path, init) => init.method === "PUT" && path.startsWith("/v1/blobs/");
+  b.lines.length = 0;
+  const cut = { budget: 2_500, publishQuarantine: false, quiet: false };
+  expect(await syncVerb(b.deps, fixture.url, cut)).toBe(75);
+
+  expect(b.lines.at(-2)).toStartWith("1 blobs not on the hub yet, run renga hub sync");
+  expect(b.lines.at(-1)).toStartWith("left ");
+});
+
+test("a file counts as absent only once every copy was asked about", async () => {
+  const fixture = await hub();
+  const { b, stall } = await stallingPair(fixture);
+  const queue = b.store.db.query(
+    "INSERT INTO blob_fetches (sha256, locator, event, queued, attempts) VALUES (?, ?, ?, ?, 1)",
+  );
+
+  const digestOf = (index: number) => index.toString(16).padStart(64, "0");
+  const locator = () => randomUUID().replaceAll("-", "");
+  for (let index = 0; index < 999; index++) queue.run(digestOf(index), locator(), "-", 1);
+
+  const events = b.store.db.query("SELECT id FROM events LIMIT 2").all() as { id: string }[];
+  for (const { id } of events)
+    insertRevision(b.store, {
+      event: id,
+      project: "Skills",
+      path: "Skills/ctx-late.md",
+      sha256: digestOf(999),
+      captured: "2026-11-01T00:00:00Z",
+      machine: b.store.machine,
+      size: 1,
+      locator: locator(),
+    });
+
+  queue.run(digestOf(999), locator(), "-", 2);
+
+  stall.on = (path, init) =>
+    path === "/v1/blobs/have" &&
+    (JSON.parse(String(init.body)) as { ids: string[] }).ids.length < 2;
+
+  const cut = { budget: 2_500, publishQuarantine: false, quiet: false };
+  expect((await syncOnce(b.deps, fixture.url, cut)).absentBlobs).toBe(999);
 });
 
 test("a sync does not blame another machine for a file the hub holds but this one cannot open", async () => {

@@ -774,16 +774,16 @@ export async function syncVerb(deps: Deps, url: string, options: SyncOptions): P
   deps.out(summary(report));
   if (report.halt !== undefined) throw report.halt;
 
-  if (report.partial) {
-    deps.out(leftLine(report));
-    return PARTIAL;
-  }
-
   const { absentBlobs } = report;
   if (absentBlobs > 0)
     deps.out(
       `${absentBlobs} blobs not on the hub yet, run renga hub sync on the machine that has them`,
     );
+
+  if (report.partial) {
+    deps.out(leftLine(report));
+    return PARTIAL;
+  }
 
   if (report.reconciled) deps.out("reconciled");
   return 0;
