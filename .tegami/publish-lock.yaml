@@ -1,42 +1,26 @@
 core:changelogs:
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Open a pull request as a draft\n\n`renga publish --draft` opens a standalone pull request as a draft. Run it again with `--draft` to push changes to the same pull request and keep it in draft.\n"
-    filename: 2026-12-15-publish-as-draft.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Rename a plans folder\n\n`renga plans rename` moves a project folder on this machine. Both names open the same history, and other machines keep their own folder names.\n"
-    filename: 2026-12-16-rename-project-folders.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Confirm setup in chat\n\nYour agent can run Renga setup on your computer after you confirm the apps and changes. If a permission rule blocks setup, your agent gives you the command to run yourself.\n"
-    filename: 2026-12-17-confirm-agent-setup.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: minor\n---\n\n### ✨ Choose where to install Renga\n\n`curl -fsSL https://renga.ryuu.gg/install | sh` downloads a release and starts with Codex, Claude Code and OpenCode selected. Renga remembers your choices for updates and accepts `--agents` to select them directly.\n\n### 🎨 See what to do after setup\n\nThe terminal tells you which apps to reopen and when to review checks in Codex. Permission prompts explain what each choice allows, and `--verbose` shows the files involved.\n\n### 🚨 Advanced setup moves to `--advanced`\n\nAt a terminal, `renga install` opens the agent picker. Use `renga install --advanced` to configure delivery, delegation, updates and rules.\n"
-    filename: 2026-12-17-simple-agent-setup.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🎨 Shorter setup in agent chat\n\nThe README prompt asks your agent to explain what changes in plain language and give you one command for the apps you choose. You can ask for file paths and other details.\n"
-    filename: 2026-12-17-agent-chat-setup.md
+  - content: "---\npackages:\n  \"@renga/cli\":\n    type: patch\n---\n\n### 🐛 A large file no longer stops sync\n\nPlan updates reach your other machines while a large file waits: the short sync after each verb and at session start sends them first and leaves file pieces over 190 KiB for `renga hub sync`. On a machine still waiting for a file, `renga hub sync` tells you to run it on the machine that has the file.\n\n### 🎨 The session brief says when sync is behind\n\nWhen something has waited more than a day to reach the hub, the session brief shows how much is waiting and since when, and Claude Code and Codex show you the same line.\n"
+    filename: 2026-12-24-quiet-sync-backlog.md
     v: 0.0.0
 core:packages:
   - id: npm:renga
     updated: false
-  - id: npm:@renga/hub
-    updated: true
-  - id: npm:@renga/dashboard
-    updated: true
-  - id: npm:@renga/docs
-    updated: false
   - changelogIds:
-      - 2026-12-15-publish-as-draft.md
-      - 2026-12-16-rename-project-folders.md
-      - 2026-12-17-confirm-agent-setup.md
-      - 2026-12-17-simple-agent-setup.md
-      - 2026-12-17-agent-chat-setup.md
+      - 2026-12-24-quiet-sync-backlog.md
     id: npm:@renga/cli
     updated: true
   - id: npm:@renga/core
     updated: false
+  - id: npm:@renga/hub
+    updated: true
+  - id: npm:@renga/docs
+    updated: false
+  - id: npm:@renga/dashboard
+    updated: true
 npm:packages:
   - id: npm:renga
-  - id: npm:@renga/hub
-  - id: npm:@renga/dashboard
-  - id: npm:@renga/docs
   - id: npm:@renga/cli
   - id: npm:@renga/core
+  - id: npm:@renga/hub
+  - id: npm:@renga/docs
+  - id: npm:@renga/dashboard
