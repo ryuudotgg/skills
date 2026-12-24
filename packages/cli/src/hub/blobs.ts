@@ -3,6 +3,7 @@ import {
   blobFor,
   deletionSent,
   fetchFailed,
+  missedFetches,
   pendingDeletions,
   queuedFetches,
   queuedUploads,
@@ -11,6 +12,7 @@ import {
   sentBlob,
   tombstones,
   uploaded,
+  uploadLocators,
   type QueuedBlob,
 } from "../plans/outbox.ts";
 import { isDeleted, type Store } from "../plans/store.ts";
@@ -66,6 +68,10 @@ export async function holdings(run: Run, locators: readonly string[]): Promise<H
 const SETTLED_BLOB = new Set(["blob-conflict", "blob-deleted"]);
 
 const UPLOAD_BYTES = 64 * 1024 * 1024;
+
+const EARLY_BLOB = 48 * 1024;
+
+const LATE_BLOB = 190 * 1024;
 
 const refreshes = new WeakMap<Run, Promise<void>>();
 async function pastEpoch(run: Run, stale: number): Promise<void> {
@@ -180,10 +186,14 @@ function probeOf(blobs: readonly QueuedBlob[]): QueuedBlob | undefined {
   return bySize.find((blob) => wireBytes(blob) >= SAMPLE_BODY) ?? bySize[0];
 }
 
-export async function flushUploads(run: Run): Promise<void> {
+export async function flushUploads(
+  run: Run,
+  largest = run.budget.probes ? Number.MAX_SAFE_INTEGER : EARLY_BLOB,
+): Promise<void> {
   const { store } = run.deps;
   for (;;) {
-    const queued = queuedUploads(store, BYTES_BATCH, UPLOAD_BYTES, [...run.report.heldBlobs]);
+    const held = [...run.report.heldBlobs];
+    const queued = queuedUploads(store, BYTES_BATCH, UPLOAD_BYTES, held, largest);
     if (queued.length === 0) return;
 
     const { missing } = await holdings(
@@ -203,6 +213,32 @@ export async function flushUploads(run: Run): Promise<void> {
       sending.filter((blob) => blob !== probe),
       (blob) => uploadQueued(run, blob),
     );
+  }
+}
+
+function outOfTime(run: Run, error: unknown): boolean {
+  return error instanceof Spent || (error instanceof Unanswered && run.budget.left() <= 0);
+}
+
+export async function flushLate(run: Run): Promise<void> {
+  const { store } = run.deps;
+  const left = run.budget.probes ? [] : uploadLocators(store, HAVE);
+  if (left.length === 0) return;
+
+  try {
+    const { missing } = await holdings(
+      run,
+      left.map((blob) => blob.locator),
+    );
+
+    uploaded(
+      store,
+      left.filter((blob) => !missing.has(blob.locator)).map((blob) => blob.sha256),
+    );
+
+    await flushUploads(run, LATE_BLOB);
+  } catch (error) {
+    if (!outOfTime(run, error)) throw error;
   }
 }
 
@@ -302,15 +338,52 @@ async function drain(run: Run, queue: FetchQueue): Promise<void> {
   }
 }
 
-export async function fetchBlobs(run: Run): Promise<void> {
-  const { store } = run.deps;
-  await drain(run, {
+function fetchQueue(store: Store, absent: ReadonlySet<string>): FetchQueue {
+  return {
     batch: BYTES_BATCH,
-    next: (limit) => queuedFetches(store, limit),
+    next: (limit) => queuedFetches(store, limit, [...absent]),
     queued: (fetch) =>
       store.db.query("SELECT 1 FROM blob_fetches WHERE sha256 = ?").get(fetch.sha256) !== null,
     failed: (digests) => fetchFailed(store, digests),
-  });
+  };
+}
+
+export async function fetchBlobs(run: Run): Promise<void> {
+  const { store } = run.deps;
+  const missed = missedFetches(store).map((fetch) => fetch.locator);
+  await drain(run, fetchQueue(store, new Set(missed)));
+}
+
+export async function fetchMissed(run: Run): Promise<void> {
+  const { store } = run.deps;
+  const missed = missedFetches(store);
+  const lacking = new Set<string>();
+  try {
+    for (const slice of chunks(missed, HAVE)) {
+      const { missing } = await holdings(
+        run,
+        slice.map((fetch) => fetch.locator),
+      );
+
+      for (const locator of missing) lacking.add(locator);
+
+      fetchFailed(
+        store,
+        slice.filter((fetch) => missing.has(fetch.locator)).map((fetch) => fetch.sha256),
+      );
+
+      const present = slice.filter((fetch) => !missing.has(fetch.locator));
+      const sent = new Set(present.map((fetch) => fetch.locator));
+      const others = missed.map((fetch) => fetch.locator).filter((locator) => !sent.has(locator));
+      await drain(run, fetchQueue(store, new Set(others)));
+    }
+  } catch (error) {
+    if (!outOfTime(run, error)) throw error;
+  }
+
+  const digests = (fetches: typeof missed) => new Set(fetches.map((fetch) => fetch.sha256));
+  const open = digests(missed.filter((fetch) => !lacking.has(fetch.locator)));
+  run.report.absentBlobs = digests(missed).difference(open).size;
 }
 
 function settled(store: Store, fetch: Fetch): boolean {

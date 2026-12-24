@@ -36,6 +36,7 @@ import {
   hold,
   isHeld,
   lastSync,
+  markDrained,
   openConflicts,
   previousOf,
   publishQuarantine,
@@ -59,6 +60,7 @@ import {
   tailOf,
   unsealed,
   unsealAfter,
+  waiting,
   savedPace,
   withhold,
   type OpenConflict,
@@ -93,7 +95,9 @@ import { hubLeases, leaserOf, standingConflicts, syncLeases } from "./leases.ts"
 import { ForkDetected, readLocal, readPending, verifiedLocal } from "./vault.ts";
 import {
   fetchBlobs,
+  fetchMissed,
   fetchTranscripts,
+  flushLate,
   flushUploads,
   mebibytes,
   tooSlow,
@@ -345,6 +349,7 @@ async function pushOutbox(run: Run): Promise<void> {
     await pushBatch(run);
   }
 
+  markDrained(run.deps.store, new Date(clockOf(run.deps).now()).toISOString());
   await flushUploads(run);
 
   if (stopped(run.deps.store)?.device === run.current.device) stop(run.deps.store, undefined);
@@ -634,6 +639,19 @@ export async function syncOnce(deps: Deps, url: string, options: SyncOptions): P
   return run.report;
 }
 
+function landPulled(run: Run): void {
+  const { deps, report, budget } = run;
+  const landings = landWorkingCopies(deps.store, run.root, deps.beforeRename);
+  const files = landFiles(deps.store, run.root, budget.deadline, clockOf(deps).now);
+  report.landed.push(...landings.landed, ...files.landed);
+  report.conflicts.push(...landings.conflicts, ...files.conflicts);
+
+  const known = new Set(report.refusedPaths.map((refused) => refused.path));
+  report.refusedPaths.push(
+    ...[...landings.refused, ...files.refused].filter((refused) => !known.has(refused.path)),
+  );
+}
+
 async function exchange(run: Run, options: SyncOptions): Promise<void> {
   const { deps } = run;
   const restored = await diverged(run);
@@ -654,12 +672,11 @@ async function exchange(run: Run, options: SyncOptions): Promise<void> {
   await pullEvents(run);
   await leaseStep(run);
   await fetchBlobs(run);
+  landPulled(run);
 
-  const landings = landWorkingCopies(deps.store, run.root, deps.beforeRename);
-  const files = landFiles(deps.store, run.root, run.budget.deadline, clockOf(deps).now);
-  run.report.landed = [...landings.landed, ...files.landed];
-  run.report.conflicts = [...landings.conflicts, ...files.conflicts];
-  run.report.refusedPaths.push(...landings.refused, ...files.refused);
+  const pending = fetchCount(deps.store);
+  await fetchMissed(run);
+  if (fetchCount(deps.store) < pending) landPulled(run);
 
   await publishHeld(run, options);
 
@@ -669,6 +686,7 @@ async function exchange(run: Run, options: SyncOptions): Promise<void> {
   authorDeletions(deps.store, run.root);
   await pushOutbox(run);
   await sendDeletions(run);
+  await flushLate(run);
 
   if (!options.quiet) await fetchTranscripts(run);
 }
@@ -681,6 +699,7 @@ export function emptyReport(): SyncReport {
     heldBlobs: new Set(),
     pulledEvents: 0,
     pulledBlobs: 0,
+    absentBlobs: 0,
     landed: [],
     conflicts: [],
     leaseConflicts: [],
@@ -754,6 +773,12 @@ export async function syncVerb(deps: Deps, url: string, options: SyncOptions): P
 
   deps.out(summary(report));
   if (report.halt !== undefined) throw report.halt;
+
+  const { absentBlobs } = report;
+  if (absentBlobs > 0)
+    deps.out(
+      `${absentBlobs} blobs not on the hub yet, run renga hub sync on the machine that has them`,
+    );
 
   if (report.partial) {
     deps.out(leftLine(report));
@@ -975,6 +1000,25 @@ export async function shortSyncWithin(
 
   if (!finished) abandonSync();
   return finished;
+}
+
+const BEHIND = 24 * 60 * 60 * 1000;
+
+export async function behindLine(
+  env: NodeJS.ProcessEnv,
+  now = Date.now(),
+): Promise<string | undefined> {
+  const root = plansDir(env);
+  if (hubSetting(env, "HUB_URL") === undefined || !existsSync(join(root, "plans.db"))) return;
+
+  const store = openStore(join(root, "plans.db"), { busyMs: SHORT_BUDGET / 4, drain: false });
+  try {
+    const left = waiting(store);
+    if (left === undefined || !(now - Date.parse(left.since) >= BEHIND)) return;
+    return `Hub: ${left.count} waiting to sync, the oldest since ${left.since.slice(0, 10)}, run renga hub sync`;
+  } finally {
+    store.db.close();
+  }
 }
 
 export async function unseenLines(env: NodeJS.ProcessEnv): Promise<string[]> {

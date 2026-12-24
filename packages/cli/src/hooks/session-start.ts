@@ -166,6 +166,15 @@ async function hubLines(): Promise<string[]> {
   }
 }
 
+async function behind(): Promise<string | undefined> {
+  try {
+    const { behindLine } = await import("../hub/sync.ts");
+    return await behindLine(process.env);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function sessionStart(args: readonly string[], ctx: Context): Promise<number> {
   if (args[0] === "--record" && (args[1] === "check" || args[1] === "apply") && args[2])
     return recordUpdate(process.env, ctx.root, args[1], args[2]);
@@ -182,12 +191,16 @@ export async function sessionStart(args: readonly string[], ctx: Context): Promi
 
   lines.push(...hub);
 
+  const late = await behind();
+  if (late) lines.push(late);
   if (notice) lines.splice(1, 0, notice);
+
+  const shown = [notice, late].filter(Boolean).join("\n");
 
   process.stdout.write(
     `${JSON.stringify({
       hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: lines.join("\n") },
-      ...(notice ? { systemMessage: notice } : {}),
+      ...(shown ? { systemMessage: shown } : {}),
     })}\n`,
   );
 
