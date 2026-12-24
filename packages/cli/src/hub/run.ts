@@ -36,6 +36,7 @@ export type SyncReport = {
   heldBlobs: Set<string>;
   pulledEvents: number;
   pulledBlobs: number;
+  absentBlobs: number;
   landed: Landed[];
   conflicts: Conflicted[];
   leaseConflicts: LeaseConflictLine[];
@@ -102,6 +103,7 @@ export type BudgetOptions = {
 export class Budget {
   readonly deadline: number;
   readonly hard: number;
+  readonly probes: boolean;
   spent = false;
 
   readonly #now: () => number;
@@ -124,6 +126,7 @@ export class Budget {
 
     this.deadline = now() + ms;
     this.hard = this.deadline + grace;
+    this.probes = ms > PROBE_MS;
     this.#saved = saved?.rate;
     this.#slack = Math.min(saved?.slack ?? 0, ms / 4);
   }

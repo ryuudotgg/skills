@@ -44,6 +44,7 @@ const KEYS = {
   held: "hub_held",
   stopped: "hub_stopped",
   synced: "hub_synced",
+  drained: "hub_drained",
   reconciled: "hub_reconciled",
   reconcile: "hub_reconcile",
   rechecked: "hub_rechecked",
@@ -124,6 +125,10 @@ export function stopped(store: Store): Stopped | undefined {
 
 export function stop(store: Store, stop: Stopped | undefined): void {
   write(store, () => writeMeta(store, "stopped", stop && JSON.stringify(stop)));
+}
+
+export function markDrained(store: Store, at: string): void {
+  write(store, () => writeMeta(store, "drained", at));
 }
 
 export function lastSync(store: Store): string | undefined {
@@ -394,6 +399,7 @@ export function queuedUploads(
   limit: number,
   bytes: number,
   held: readonly string[] = [],
+  largest = Number.MAX_SAFE_INTEGER,
 ): QueuedBlob[] {
   const rows = store.db
     .query(
@@ -404,10 +410,11 @@ export function queuedUploads(
            coalesce(length(b.bytes), 0) AS size
          FROM blob_uploads u LEFT JOIN blobs b ON b.sha256 = u.sha256
          WHERE u.sha256 NOT IN (SELECT value FROM json_each(?))
+           AND coalesce(length(b.bytes), 0) <= ?
        ) picked LEFT JOIN blobs b ON b.sha256 = picked.sha256
        WHERE picked.running - picked.size < ? ORDER BY picked.queued, picked.sha256 LIMIT ?`,
     )
-    .all(JSON.stringify(held), bytes, limit) as {
+    .all(JSON.stringify(held), largest, bytes, limit) as {
     sha256: string;
     locator: string | null;
     bytes: Uint8Array | null;
@@ -422,6 +429,17 @@ export function queuedUploads(
       ? []
       : [outgoing({ sha256, locator, bytes, transcript: transcript === 1 })],
   );
+}
+
+type Located = { readonly sha256: string; readonly locator: string };
+
+export function uploadLocators(store: Store, limit: number): Located[] {
+  return store.db
+    .query(
+      `SELECT u.sha256, b.locator FROM blob_uploads u JOIN blobs b ON b.sha256 = u.sha256
+       ORDER BY u.queued, u.sha256 LIMIT ?`,
+    )
+    .all(limit) as Located[];
 }
 
 export function uploaded(store: Store, digests: readonly string[]): void {
@@ -581,24 +599,39 @@ export function unopenedEvents(store: Store, after: number, limit: number): Seal
 
 export type Fetch = { readonly sha256: string; readonly locator: string; readonly event: string };
 
-export function queuedFetches(store: Store, limit: number): Fetch[] {
+const FETCHES = `blob_fetches f LEFT JOIN (
+    SELECT sha256, locator, event FROM (
+      SELECT r.sha256, r.locator, r.event FROM revisions r
+      JOIN events e ON e.id = r.event AND e.quarantined IS NULL
+      UNION ALL
+      SELECT c.sha256, c.locator, c.event FROM file_chunks c
+      JOIN events e ON e.id = c.event AND e.quarantined IS NULL
+    ) WHERE locator NOT IN (${DELETED_LOCATORS}) GROUP BY sha256, locator
+  ) live ON live.sha256 = f.sha256`;
+
+export function queuedFetches(
+  store: Store,
+  limit: number,
+  absent: readonly string[] = [],
+): Fetch[] {
   return store.db
     .query(
       `SELECT f.sha256, coalesce(live.locator, f.locator) AS locator,
          coalesce(live.event, f.event) AS event
-       FROM blob_fetches f
-       LEFT JOIN (
-         SELECT sha256, locator, event FROM (
-           SELECT r.sha256, r.locator, r.event FROM revisions r
-           JOIN events e ON e.id = r.event AND e.quarantined IS NULL
-           UNION ALL
-           SELECT c.sha256, c.locator, c.event FROM file_chunks c
-           JOIN events e ON e.id = c.event AND e.quarantined IS NULL
-         ) WHERE locator NOT IN (${DELETED_LOCATORS}) GROUP BY sha256
-       ) live ON live.sha256 = f.sha256
-       ORDER BY f.attempts, f.queued, f.sha256 LIMIT ?`,
+       FROM ${FETCHES}
+       WHERE coalesce(live.locator, f.locator) NOT IN (SELECT value FROM json_each(?))
+       GROUP BY f.sha256 ORDER BY f.attempts, f.queued, f.sha256 LIMIT ?`,
     )
-    .all(limit) as Fetch[];
+    .all(JSON.stringify(absent), limit) as Fetch[];
+}
+
+export function missedFetches(store: Store): Located[] {
+  return store.db
+    .query(
+      `SELECT f.sha256, coalesce(live.locator, f.locator) AS locator FROM ${FETCHES}
+       WHERE f.attempts > 0 ORDER BY f.attempts, f.queued, f.sha256`,
+    )
+    .all() as Located[];
 }
 
 export function fetchFailed(store: Store, digests: readonly string[]): void {
@@ -789,6 +822,34 @@ export function counts(store: Store, open: readonly OpenConflict[] = openConflic
 
 export function fetchCount(store: Store): number {
   return (store.db.query("SELECT count(*) AS n FROM blob_fetches").get() as { n: number }).n;
+}
+
+export type Waiting = { readonly count: number; readonly since: string };
+
+export function waiting(store: Store): Waiting | undefined {
+  const { device, pushed } = syncMeta(store);
+  if (device === undefined) return undefined;
+
+  const { count, since } = store.db
+    .query(
+      `SELECT count(*) AS count, min(at) AS since FROM (
+         SELECT max(ts, ?1) AS at FROM events WHERE ${UNSENT} AND seq > ?2
+         UNION ALL
+         SELECT max(ts, ?1) FROM events WHERE author = ?3 AND sequence > ?4 AND quarantined IS NULL
+         UNION ALL
+         SELECT strftime('%Y-%m-%dT%H:%M:%SZ', queued / 1000, 'unixepoch') FROM blob_uploads)`,
+    )
+    .get(
+      readMeta(store, "drained") ?? lastSync(store) ?? "",
+      unsealedThrough(store, device),
+      device,
+      pushed,
+    ) as {
+    count: number;
+    since: string | null;
+  };
+
+  return since === null ? undefined : { count, since };
 }
 
 export type Backlog = { readonly events: number; readonly blobs: number };

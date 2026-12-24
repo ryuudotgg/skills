@@ -4,8 +4,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COLUMNS, ISSUE_FILED, issuePlan, LOG_HEADER } from "@renga/core";
 import { importStore } from "./import.ts";
-import { held, hold, publishQuarantine, quarantinedCount, release, unsealed } from "./outbox.ts";
-import { appendEvent, openStore, type Store } from "./store.ts";
+import {
+  finishSync,
+  held,
+  hold,
+  markDrained,
+  missedFetches,
+  publishQuarantine,
+  quarantinedCount,
+  queuedFetches,
+  release,
+  unsealed,
+  waiting,
+} from "./outbox.ts";
+
+import { appendEvent, insertRevision, openStore, type Store } from "./store.ts";
+import { setSyncMeta } from "./sync.ts";
 
 const A = "a".repeat(32);
 const B = "b".repeat(32);
@@ -116,4 +130,52 @@ test("a marked device that is current holds its whole outbox", async () => {
 
   release(store, B);
   expect(held(store)).toEqual({ devices: [A], through });
+});
+
+test("a fetch falls back to another copy when one is not on the hub", async () => {
+  const { store } = await plans();
+  const digest = "d".repeat(64);
+  const [first, second] = [file(store, 1), file(store, 2)];
+  for (const [event, locator] of [
+    [first, A],
+    [second, B],
+  ] as const)
+    insertRevision(store, {
+      event,
+      project: "Skills",
+      path: "Skills/001-one.md",
+      sha256: digest,
+      captured: "2026-11-01T00:00:00Z",
+      machine: store.machine,
+      size: 1,
+      locator,
+    });
+
+  store.db.run(
+    "INSERT INTO blob_fetches (sha256, locator, event, queued, attempts) VALUES (?, ?, ?, 1, 1)",
+    [digest, A, first],
+  );
+
+  expect(missedFetches(store).map((fetch) => fetch.locator)).toEqual([A, B]);
+  expect(queuedFetches(store, 10, [A])).toEqual([{ sha256: digest, locator: B, event: second }]);
+  expect(queuedFetches(store, 10, [B])).toEqual([{ sha256: digest, locator: A, event: first }]);
+  expect(queuedFetches(store, 10, [A, B])).toEqual([]);
+});
+
+test("an old event has waited only since the outbox last emptied", async () => {
+  const { store } = await plans();
+  file(store, 1);
+  expect(waiting(store)).toBeUndefined();
+
+  setSyncMeta(store, { device: C });
+  expect(waiting(store)).toEqual({ count: 1, since: "2026-11-01T00:00:01Z" });
+
+  finishSync(store, "2026-11-20T00:00:00.000Z", false);
+  expect(waiting(store)).toEqual({ count: 1, since: "2026-11-20T00:00:00.000Z" });
+
+  markDrained(store, "2026-12-01T00:00:00.000Z");
+  expect(waiting(store)).toEqual({ count: 1, since: "2026-12-01T00:00:00.000Z" });
+
+  file(store, 60 * 60 * 24 * 40);
+  expect(waiting(store)).toEqual({ count: 2, since: "2026-12-01T00:00:00.000Z" });
 });

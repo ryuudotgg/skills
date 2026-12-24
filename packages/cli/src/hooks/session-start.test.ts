@@ -13,6 +13,8 @@ import {
   writeFixture,
 } from "../test/fixtures.ts";
 import { removeTemporary, runCommand, suiteEnvironment } from "../test/process.ts";
+import { hub, machine, runCleanup, sync } from "../test/hub-machines.ts";
+import { init } from "../hub/enroll.ts";
 
 const bin = resolve(import.meta.dir, "../../../../skills/playbook/bin/renga");
 const header = "id\tslug\tstatus\tpri\teffort\tblocked_by\tctx\tbranch\tupdated\tnote\n";
@@ -706,5 +708,52 @@ describe("update notice", () => {
 
     expect((await finished()).line).toBe("refused the update died on SIGKILL");
     expect(await runs()).toEqual(["update --check"]);
+  });
+});
+
+describe("hub backlog", () => {
+  afterEach(runCleanup);
+
+  test("names what has waited over a day to sync, in the brief and to the operator", async () => {
+    const fixture = await hub();
+    const m = await machine({ "Skills/001-one.md": "# 001 one\n" });
+    await init(m.deps, fixture.url, fixture.initCode ?? "", "A");
+
+    const env = {
+      HOME: join(m.root, ".home"),
+      PLANS_DIR: m.root,
+      HUB_KEYS: "file",
+      HUB_NETWORK: "local",
+      HUB_URL: fixture.url,
+    };
+
+    await mkdir(join(m.root, "Skills", "notes"));
+    await writeFile(join(m.root, "Skills", "notes", "large.bin"), Buffer.alloc(300_000, 7));
+
+    const aged = (hours: number) => {
+      const at = Date.now() - hours * 3_600_000;
+      expect(m.store.db.run("UPDATE blob_uploads SET queued = ?", [at]).changes).toBe(1);
+      return new Date(at).toISOString().slice(0, 10);
+    };
+
+    const fresh = JSON.parse(await brief(undefined, repo, env));
+    expect(fresh.systemMessage).toBeUndefined();
+
+    aged(23);
+    const recent = JSON.parse(await brief(undefined, repo, env));
+    expect(recent.hookSpecificOutput.additionalContext).not.toContain("Hub:");
+    expect(recent.systemMessage).toBeUndefined();
+
+    const since = aged(25);
+    const late = JSON.parse(await brief(undefined, repo, env));
+    expect(late.systemMessage).toMatch(
+      new RegExp(`^Hub: \\d+ waiting to sync, the oldest since ${since}, run renga hub sync$`),
+    );
+
+    expect(late.hookSpecificOutput.additionalContext).toEndWith(`\n${late.systemMessage}`);
+
+    await sync(m, fixture.url);
+    const cleared = JSON.parse(await brief(undefined, repo, env));
+    expect(cleared.systemMessage).toBeUndefined();
   });
 });

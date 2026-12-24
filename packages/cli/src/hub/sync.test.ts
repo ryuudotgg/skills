@@ -1484,7 +1484,7 @@ test("a backlog drains over partial runs that each end inside the budget", async
   expect(readFileSync(join(fixture.dir, "hub.log"), "utf8")).not.toContain("AbortError");
 });
 
-function queueBlob(m: Backlog, size: number): void {
+function queueBlob(m: Pick<Machine, "store">, size: number): void {
   const bytes = new Uint8Array(size);
   for (let at = 0; at < size; at += 65_536) crypto.getRandomValues(bytes.subarray(at, at + 65_536));
 
@@ -1953,6 +1953,171 @@ test("a quiet sync sizes event batches to the blind allowance", async () => {
   const [blind] = posted;
   expect(blind?.events).toBeGreaterThan(1);
   expect(blind?.bytes).toBeLessThanOrEqual(131_072);
+});
+
+test("a quiet sync sends events past a blob too large for it", async () => {
+  const fixture = await hub();
+  const { m } = await recordingMachine(fixture);
+  mkdirSync(join(m.root, "Skills", "notes"));
+  writeFileSync(
+    join(m.root, "Skills", "notes", "sent.bin"),
+    Buffer.concat([1, 2].map(() => crypto.getRandomValues(new Uint8Array(60_000)))),
+  );
+
+  await sync(m, fixture.url);
+
+  queueBlob(m, 1024 * 1024);
+  await appendLog("Skills", "001", "nudge", "behind a large blob", { PLANS_DIR: m.root });
+
+  await quietSync(m, fixture.url);
+
+  const device = syncMeta(m.store).device ?? "";
+  expect(backlog(m.store, device, [])).toEqual({ events: 0, blobs: 1 });
+
+  await sync(m, fixture.url);
+  expect(backlog(m.store, device, [])).toEqual({ events: 0, blobs: 0 });
+});
+
+test("a quiet sync settles a queued chunk the hub already holds", async () => {
+  const fixture = await hub();
+  const { m } = await recordingMachine(fixture);
+  const path = join(m.root, "Skills", "notes", "long.bin");
+  const head = Buffer.concat(
+    Array.from({ length: 16 }, () => crypto.getRandomValues(new Uint8Array(65_536))),
+  );
+
+  mkdirSync(dirname(path));
+  writeFileSync(path, Buffer.concat([head, Buffer.from("first tail")]));
+  await sync(m, fixture.url);
+
+  writeFileSync(path, Buffer.concat([head, Buffer.from("a second, longer tail")]));
+  await quietSync(m, fixture.url);
+
+  expect(backlog(m.store, syncMeta(m.store).device ?? "", [])).toEqual({ events: 0, blobs: 0 });
+});
+
+type Jam = { on: (path: string, init: Parameters<Fetch>[1]) => boolean };
+
+async function stallingPair(fixture: HubFixture) {
+  const stall: Jam = { on: () => false };
+  const pair = await syncedPair(fixture, (url, init) => {
+    if (!stall.on(new URL(url).pathname, init)) return fetch(url, init);
+
+    return new Promise((_, reject) => {
+      init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+    });
+  });
+
+  return { ...pair, stall };
+}
+
+test("a quiet sync trades plan updates before a file that stalls", async () => {
+  const fixture = await hub();
+  const { a, b, stall } = await stallingPair(fixture);
+  await edit(a, "Skills/001-one.md", "A one\n");
+  await sync(a, fixture.url);
+
+  queueBlob(b, 100_000);
+  await appendLog("Skills", "001", "nudge", "ahead of a slow file", { PLANS_DIR: b.root });
+  stall.on = (path, init) => init.method === "PUT" && path.startsWith("/v1/blobs/");
+  await quietSync(b, fixture.url);
+
+  const device = syncMeta(b.store).device ?? "";
+  expect(backlog(b.store, device, [])).toEqual({ events: 0, blobs: 1 });
+  expect(readFileSync(join(b.root, "Skills/001-one.md"), "utf8")).toEndWith("A one\n");
+
+  stall.on = () => false;
+  await quietSync(b, fixture.url);
+  expect(backlog(b.store, device, [])).toEqual({ events: 0, blobs: 0 });
+});
+
+test("a quiet sync lands what it has when asking after absent files stalls", async () => {
+  const fixture = await hub();
+  const { a, b, stall } = await stallingPair(fixture);
+  mkdirSync(join(a.root, "Skills", "notes"));
+  writeFileSync(join(a.root, "Skills", "notes", "large.bin"), Buffer.alloc(300_000, 7));
+
+  await quietSync(a, fixture.url);
+  await quietSync(b, fixture.url);
+  expect(fetchCount(b.store)).toBe(1);
+
+  await edit(a, "Skills/001-one.md", "A one\n");
+  writeFileSync(join(a.root, "Skills", "notes", "small.txt"), "small\n");
+  await quietSync(a, fixture.url);
+
+  stall.on = (path) => path === "/v1/blobs/have";
+  await quietSync(b, fixture.url).catch((error) => expect(error).toBeInstanceOf(Spent));
+  expect(readFileSync(join(b.root, "Skills/001-one.md"), "utf8")).toEndWith("A one\n");
+  expect(readFileSync(join(b.root, "Skills", "notes", "small.txt"), "utf8")).toBe("small\n");
+});
+
+test("a sync does not blame another machine for a file the hub holds but this one cannot open", async () => {
+  const fixture = await hub();
+  let damaged = false;
+  const { a, b } = await syncedPair(fixture, async (url, init) => {
+    const response = await fetch(url, init);
+    if (!damaged || init.method !== "GET" || !new URL(url).pathname.startsWith("/v1/blobs/"))
+      return response;
+
+    const { envelope } = (await response.json()) as { envelope: string };
+    const sealed = Buffer.from(envelope, "base64");
+    sealed[sealed.length - 1] = (sealed.at(-1) ?? 0) ^ 1;
+    return Response.json({ envelope: sealed.toString("base64") });
+  });
+
+  await edit(a, "Skills/001-one.md", "A one\n");
+  await sync(a, fixture.url);
+
+  damaged = true;
+  const lines = await sync(b, fixture.url);
+  expect(fetchCount(b.store)).toBe(1);
+  expect(lines.filter((line) => line.includes("not on the hub yet"))).toEqual([]);
+
+  damaged = false;
+  await sync(b, fixture.url);
+  expect(fetchCount(b.store)).toBe(0);
+});
+
+test("a quiet sync does not ask again for each file another machine has yet to send", async () => {
+  const fixture = await hub();
+  const fetched: string[] = [];
+  const { a, b } = await syncedPair(fixture, (url, init) => {
+    const { pathname } = new URL(url);
+    if (init.method === "GET" && pathname.startsWith("/v1/blobs/")) fetched.push(pathname);
+    return fetch(url, init);
+  });
+
+  const notes = join("Skills", "notes");
+  mkdirSync(join(a.root, notes));
+
+  for (let index = 0; index < 12; index++)
+    writeFileSync(
+      join(a.root, notes, `${index}.bin`),
+      Buffer.concat(
+        Array.from({ length: 5 }, () => crypto.getRandomValues(new Uint8Array(60_000))),
+      ),
+    );
+
+  await quietSync(a, fixture.url);
+  await quietSync(b, fixture.url);
+  expect(fetchCount(b.store)).toBe(12);
+
+  await edit(a, "Skills/001-one.md", "A one\n");
+  await quietSync(a, fixture.url);
+  fetched.length = 0;
+  await quietSync(b, fixture.url);
+
+  expect(readFileSync(join(b.root, "Skills/001-one.md"), "utf8")).toEndWith("A one\n");
+  expect(fetched).toHaveLength(1);
+
+  expect(await sync(b, fixture.url)).toContain(
+    "12 blobs not on the hub yet, run renga hub sync on the machine that has them",
+  );
+
+  await sync(a, fixture.url);
+  await sync(b, fixture.url);
+  expect(fetchCount(b.store)).toBe(0);
+  expect(readdirSync(join(b.root, notes))).toHaveLength(12);
 });
 
 test("a short sync abandoned past its limit is recorded for the process", async () => {
